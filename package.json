@@ -1,0 +1,15 @@
+{
+  "name": "daily-workbench",
+  "version": "0.1.0",
+  "description": "Eight local daily planning layouts with fictional example data",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22.21.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test smoke.test.mjs"
+  }
+}

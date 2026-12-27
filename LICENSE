@@ -1,0 +1,44 @@
+Daily Workbench Noncommercial Reference License
+Version 1.0, 27 December 2026
+
+Copyright (c) 2026 GuoqingZhang99. All rights reserved except as stated below.
+
+1. Scope
+
+This license applies to the original software, documentation and examples
+in this repository to the extent that the copyright holder can license them.
+Third-party materials remain under their own licenses. See
+THIRD_PARTY_NOTICES.md and public/icon-license.txt.
+
+2. Permission to study and cite
+
+You may view and read the work, make a local copy or update that copy by
+cloning, pulling or downloading this repository, and run that copy locally
+for your own noncommercial study, evaluation and reference. You may cite
+the work by identifying Daily Workbench, GuoqingZhang99, the version or
+commit you consulted, and the repository URL.
+
+Keep this license and the applicable notices with every permitted copy.
+
+3. Limits
+
+No commercial use is licensed. This includes incorporation into commercial
+products, paid services or client deliverables, and use in commercial
+operations. Except as expressly allowed above, no right is granted to
+redistribute or republish the work, make or distribute derivative works,
+incorporate its code or assets into another project, sublicense it, or
+offer it as a hosted service. Other uses require separate permission
+from the copyright holder.
+
+4. Existing rights
+
+Nothing here limits rights granted by applicable law or GitHub's Terms of
+Service, including viewing and forking through GitHub as permitted by those
+terms. This license does not restrict independently created work or ideas
+and methods to the extent they are not protected by copyright.
+
+5. No warranty
+
+The work is provided as is, without warranties of any kind. To the extent
+permitted by law, the copyright holder is not liable for claims or damages
+arising from access to or use of the work.

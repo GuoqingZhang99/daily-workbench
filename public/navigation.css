@@ -1,0 +1,68 @@
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100% }
+body {
+  --header: 44px; --rail: 228px;
+  display: grid;
+  grid-template-rows: var(--header) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--wb-ink); background: var(--wb-base);
+  font: 13px/1.5 "Segoe UI Variable", "Microsoft YaHei UI", system-ui, sans-serif;
+}
+header, header nav, header a, header button {
+  display: flex; align-items: center; gap: 4px;
+}
+header {
+  grid-column: 1/-1; padding: 4px 10px; gap: 8px;
+  border-bottom: 1px solid var(--wb-stroke); background: var(--wb-soft);
+}
+header nav { min-width: 0; flex: 1 }
+header :is(a, button), #review-rail a {
+  justify-content: center; border: 0; border-radius: 6px; text-decoration: none;
+  color: var(--wb-dim); background: transparent; cursor: pointer; font: inherit;
+}
+header :is(a, button) { height: 30px; padding: 4px 8px; white-space: nowrap }
+header nav a { min-width: 0; max-width: 104px; flex: 1; font-size: 12px; padding-inline: 4px }
+header button[hidden] { display: none }
+header :is(a, button):hover, #review-rail a:hover { background: var(--wb-chosen) }
+:is(a, button):focus-visible { outline: 2px solid var(--wb-fg) }
+header nav a[aria-current], #review-rail a[aria-current], #review-toggle[aria-expanded=true] {
+  color: var(--wb-fg); background: var(--wb-chosen); font-weight: 650;
+}
+#again, #review-toggle { background: var(--wb-panel); border: 1px solid var(--wb-stroke); font-size: 12px }
+#review-theme { width: 30px }
+#full { font-size: 17px }
+.sample { font-size: 12px; color: var(--wb-dim); white-space: nowrap }
+.sample::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 6px 2px 0; background: #329078; border-radius: 100% }
+iframe { display: none; width: 100%; height: 100%; border: 0; min-height: 0 }
+iframe.show { display: block }
+#review-rail { width: min(90vw, var(--rail)); overflow: auto; padding: 10px; background: var(--wb-soft); border-right: 1px solid var(--wb-stroke) }
+#review-rail h1 { margin: 8px 10px; font-size: 17px }
+#review-rail :is(p, footer) { margin: 10px; color: var(--wb-dim); line-height: 1.7; font-size: 12px }
+#review-rail footer { padding-top: 10px; border-top: 1px solid var(--wb-stroke) }
+#review-rail a { display: grid; grid-template-columns: 18px 1fr; align-items: center; padding: 6px 10px; margin: 2px 0 }
+#review-rail em { grid-column: 2; font-size: 11.5px; font-style: normal; font-weight: 400; color: var(--wb-dim) }
+#review-dismiss { display: none }
+@media (min-width: 951px) { .guide-open { grid-template-columns: var(--rail) minmax(0, 1fr) } }
+@media (max-width: 950px) {
+  .sample, #review-toggle span, #again span { display: none }
+  header { gap: 4px; padding-inline: 5px }
+  header nav { gap: 2px }
+  #review-rail, #review-dismiss { position: fixed; inset: var(--header) auto 0 0; z-index: 3 }
+  #review-dismiss:not([hidden]) { display: block; width: 100%; border: 0; background: #10233a30; z-index: 2 }
+}
+@media (max-width: 750px) {
+  header nav a span { display: none }
+  header nav a[aria-current] span { display: inline }
+  header nav a[aria-current] { flex: 2.2 }
+  header small { font-size: 12px }
+  header :is(a, button) { padding-inline: 4px }
+}
+@media (max-width: 510px) {
+  body { --header: 74px }
+  header { display: grid; grid-template-columns: auto 1fr 32px auto 28px; grid-template-rows: 30px 30px; gap: 3px }
+  .sample, #review-toggle span, #again span { display: inline }
+  .sample { text-align: center; font-size: 11px }
+  header nav { grid-row: 2; grid-column: 1/-1 }
+  header nav a[aria-current] span { display: none }
+  header nav a[aria-current] { flex: 1 }
+}

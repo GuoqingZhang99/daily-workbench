@@ -1,0 +1,64 @@
+/* The same six dots move individual records or entire sections. Absolute
+   grips leave the original task grid and status buttons on their baseline. */
+#app .split [data-mt-kind],#app .split [data-mt-locked],#detail [data-mt-kind],#detail [data-mt-locked]{position:relative;padding-left:14px}
+#app [data-mt-kind],#detail [data-mt-kind]{cursor:grab}
+#app :is(.sec,.filter){position:relative;padding-left:14px}
+#app .daily-section-grip,#app .daily-grip,#detail .daily-grip{
+  position:absolute;left:0;top:50%;transform:translateY(-50%);cursor:grab;width:13px;min-height:0;
+  height:25px;display:grid;place-items:center;padding:0;border:0;border-radius:4px;color:#93a0b8;touch-action:none
+}
+:is(.daily-section-grip,.daily-grip)::before{
+  display:block;content:'';width:9px;height:15px;
+  background:radial-gradient(circle,currentColor 1px,transparent 1.25px) center / 4px 5px
+}
+#app :is(.daily-section-grip,.daily-grip):hover,#detail .daily-grip:hover{background:var(--pale);color:var(--blue)}
+#app .pointer-moving,#detail .pointer-moving,#app section:has(.daily-section-grip.pointer-moving){opacity:.5}
+:is(#app,#detail) .mt-before,#app [data-daily-landing=before]{box-shadow:inset 0 2px var(--blue)}
+:is(#app,#detail) .mt-after,#app [data-daily-landing=after]{box-shadow:inset 0 -2px var(--blue)}
+#app .split .review{order:10}
+#app .split :is(.left,.right){container-type:inline-size}
+@media(min-width:600px) and (max-width:854px){
+ #app .split .task{grid-template-columns:18px minmax(0,1fr) 20% 46px 41px 46px;gap:4px}
+ #app .split .task .state-indicator{display:inline-flex;font-size:11.5px}
+}
+#detail .daily-positions>div{display:flex;align-items:center;gap:3px;border-bottom:1px solid var(--line);padding-block:6px}
+#detail .daily-positions>div span{margin-right:auto}
+#detail .daily-positions button{color:var(--blue-dark);padding-inline:6px}
+#detail [data-daily-reset]{margin-top:10px}
+#detail .daily-agenda{min-height:38px}
+#detail .daily-wait,#detail .daily-agenda{max-height:33dvh;overflow:auto;scrollbar-width:thin}
+#detail .daily-wait .record span,#detail .daily-agenda .record span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:599px){
+ #app .split section[id]{order:var(--compact-order)}
+ #app .split :is(.left,.right){container-type:normal}
+ #app .filter{gap:7px}
+ #app .split .task{grid-template-columns:18px minmax(0,1fr) 19% 46px 41px 46px;gap:3px}
+ #app .split .task .state-indicator{display:inline-flex;font-size:11px}
+}
+@media(max-width:380px){
+ #app .split .task{grid-template-columns:18px minmax(0,1fr) 46px 40px 46px}
+ #app .split .task .project-key{display:none}
+}
+@media(max-width:378px){#app .filter>button small{display:none}}
+/* Keep the project title and its next action on one line after adding the
+   grab area. A compact progress meter frees space for both text columns. */
+@container (max-width:440px){
+ #app .split .project-row{grid-template-columns:38% minmax(0,1fr) 17%;gap:4px}
+ #app .split .p-title b,#app .split .next span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@container (max-width:410px){
+ #app .split .task{grid-template-columns:18px minmax(0,1fr) 19% 46px 40px 46px;gap:3px}
+ #app .split .task .state-indicator{display:inline-flex;font-size:11px}
+ #app .split .filter{gap:7px}
+ #app .split .arrange svg{display:none}
+}
+@container (max-width:361px){
+ #app .split .task{grid-template-columns:18px minmax(0,1fr) 46px 40px 46px}
+ #app .split .task .project-key{display:none}
+}
+@container (max-width:335px){
+ #app .split .filter>button small{display:none}
+ #app .split .task{grid-template-columns:18px minmax(0,1fr) 40px 45px}
+ #app .split .task .due{display:none}
+ #app .split .sec{gap:3px;flex-wrap:wrap}
+}

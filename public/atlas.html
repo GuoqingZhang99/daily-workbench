@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>日常工作台 · 分区总台</title>
+  <link rel="stylesheet" href="./atlas-desk.css">
+  <link rel="stylesheet" href="./atlas-menu.css">
+</head>
+<body class="atlas">
+  <div id="desk">
+    <aside id="rail" aria-label="工作区菜单"></aside>
+    <div class="workspace">
+      <header id="top"></header>
+      <main id="surface"></main>
+    </div>
+  </div>
+  <dialog id="panel" aria-labelledby="panelTitle"></dialog>
+  <output aria-live="polite" id="message"></output>
+  <script type="module" src="./atlas-desk.js"></script>
+</body>
+</html>

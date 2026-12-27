@@ -1,0 +1,12 @@
+/* Only loaded by the shared preview shell. The compact layout's original
+   aside remains in the DOM as the source of its template-specific drawer. */
+#app>.rail,#app>.shell .logo,#app>.shell .desktop-title{display:none}
+#app>.shell .menu,#app>.shell nav{display:flex}
+@media(min-width:1120px){
+ #app{display:block;min-height:100dvh}
+ #app>.shell{display:flex;align-items:center;padding:0 var(--pad);gap:10px;height:46px}
+ #app>.shell nav{flex:none}
+ #app>.shell .head-tools{flex:1;min-width:0}
+ #app>.shell .search{max-width:345px}
+ #app>main{width:100%;max-width:none}
+}

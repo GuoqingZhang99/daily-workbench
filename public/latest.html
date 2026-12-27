@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>日常工作台</title>
+  <link rel="stylesheet" href="./navigation.css">
+  <link rel="stylesheet" href="./workbench-theme.css">
+  <script type="module" src="./navigation.js"></script>
+</head>
+<body>
+  <header>
+    <button type="button" id="review-toggle" aria-controls="review-rail" aria-expanded="false" title="排版指南"><span>排版指南</span></button>
+    <nav aria-label="日常工作台排版"></nav>
+    <span class="sample" title="各套排版独立，刷新恢复示例数据">本机演示</span>
+    <button type="button" id="review-theme" data-wb-theme aria-label="全局外观" hidden></button>
+    <button type="button" id="again" aria-label="重置当前排版的示例数据" title="清除当前排版的试用改动，恢复示例数据">↻<span>重置</span></button>
+    <a id="full" target="_blank" rel="noopener" aria-label="单独打开当前排版" title="在新标签中打开独立示例">↗</a>
+  </header>
+  <aside id="review-rail" aria-label="排版指南" hidden>
+    <h1>日常工作台</h1>
+    <p>每套排版都有独立的示例。切换时保留改动，刷新页面后恢复初始数据。</p>
+    <div class="choices"></div>
+    <footer>拖动任务的抓手可调整顺序或安排时段。日历占用和助手功能均为本机模拟。</footer>
+  </aside>
+  <button type="button" id="review-dismiss" aria-label="关闭排版指南" hidden></button>
+  <noscript>日常工作台需要开启 JavaScript。</noscript>
+</body>
+</html>

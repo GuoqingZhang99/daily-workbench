@@ -1,0 +1,51 @@
+/* Shared across the app and the eight design studies. Keep the trigger visible. */
+.desk-stage-menu {
+  --sm-row:24px;
+  --sm-ink:var(--wb-ink,#22304a);
+  --sm-muted:var(--wb-dim,#637088);
+  --sm-selected:var(--wb-fg,#4549bb);
+  --sm-soft:var(--wb-chosen,#ecedff);
+  --sm-line:var(--wb-stroke,#dfe4ee);
+  --sm-hover:var(--wb-soft,#f3f6fa);
+  position:fixed;inset:auto;z-index:2000;box-sizing:border-box;
+  margin:0;padding:4px;width:min(154px,100vw - 16px);max-width:none;
+  max-height:calc(100dvh - 16px);overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;scrollbar-width:thin;
+  font:12.5px/1.3 "Segoe UI Variable Text","Microsoft YaHei UI",system-ui,sans-serif;
+  color:var(--sm-ink);background:var(--wb-panel,#fff);
+  border:1px solid var(--sm-line);border-radius:9px;
+  box-shadow:0 4px 14px #1b254019,0 1px 3px #1b25400d;
+}
+.desk-stage-menu .sm-option{
+  box-sizing:border-box;width:100%;min-width:0;
+  display:flex;align-items:center;justify-content:flex-start;gap:7px;
+  height:var(--sm-row);min-height:var(--sm-row);margin:0;padding:0 6px;
+  border:0;border-radius:5px;white-space:nowrap;font:inherit;line-height:1.2;
+  color:inherit;background:none;text-align:left;cursor:pointer;
+}
+.desk-stage-menu .sm-option:disabled{opacity:.55;cursor:default}
+.desk-stage-menu .sm-option:hover:not(:disabled){color:var(--sm-ink);background:var(--sm-hover)}
+.desk-stage-menu .sm-option[aria-checked=true]{
+  color:var(--sm-selected);background:var(--sm-soft);font-weight:600;
+}
+.desk-stage-menu .sm-option:focus-visible{outline:1.5px solid var(--sm-selected);outline-offset:-1.5px}
+.desk-stage-menu .sm-option svg{display:block;width:14px;height:14px;flex:none;pointer-events:none}
+.desk-stage-menu .sm-option .sm-check{margin-left:auto;color:inherit;width:13px;height:13px}
+.desk-stage-menu .sm-option[aria-checked=false] .sm-check{visibility:hidden}
+.desk-stage-menu .sm-markers{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px 0 2px;border-top:1px solid var(--sm-line);margin-top:4px}
+.desk-stage-menu .sm-markers .sm-option{gap:4px;justify-content:center;font-size:12px;padding:0 3px;background:var(--sm-hover)}
+.desk-stage-menu .sm-markers .sm-check{width:11px;height:11px;margin:0}
+.desk-stage-menu .sm-markers .sm-option[aria-checked=true]{color:var(--sm-selected);background:var(--sm-soft)}
+.desk-stage-menu .sm-markers .sm-option:hover{box-shadow:0 0 0 1px var(--sm-selected) inset}
+.desk-stage-menu .sm-schedule{color:var(--sm-muted)}
+.desk-stage-menu .sm-schedule>small{margin-left:auto;font-size:11px;line-height:1.2;white-space:nowrap}
+.desk-stage-menu .sm-schedule svg:last-child{margin-left:auto;width:12px}
+.desk-stage-menu .sm-option svg:first-child{color:var(--sm-muted)}
+.desk-stage-menu [data-select-stage=doing] svg:first-child{color:var(--sm-selected)}
+.desk-stage-menu [data-select-stage=question] svg:first-child,.desk-stage-menu [data-select-flag=urgent] svg:first-child{color:var(--wb-warm,#a16313)}
+.desk-stage-menu [data-select-stage=done] svg:first-child{color:var(--wb-done,#187760)}
+.desk-stage-menu [data-select-stage=waiting] svg:first-child{color:var(--wb-warm,#925483)}
+.desk-stage-menu [data-select-flag=important] svg:first-child,.desk-stage-menu [data-select-stage=cancelled] svg:first-child{color:var(--wb-urgent,#b34936)}
+.desk-stage-menu [role=alert]{font-size:12px;line-height:1.5;color:var(--wb-urgent,#994328);padding:6px;overflow-wrap:anywhere}
+@media(max-width:520px){.desk-stage-menu{--sm-row:29px;width:min(158px,100vw - 16px)}}
+@media(pointer:coarse){.desk-stage-menu{--sm-row:36px;font-size:13px;width:min(174px,100vw - 16px)}}
