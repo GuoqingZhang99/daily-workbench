@@ -1,0 +1,133 @@
+/* Lists and card workspaces share the book readout. Keep the list's gold
+   progress bar and the reader's accent distinct from their empty tracks. */
+:is(.book-card,.lib-book) .meter>div{background:var(--accent)}
+.book-card .meter.gold>div{background:currentColor}
+:root[data-wb-surface=dark] .book-spine{
+  background:var(--wb-caution);color:var(--wb-warm);border-left-color:currentColor
+}
+:root[data-wb-surface=dark] :is(.book-card,.lib-book) .meter{background:var(--wb-stroke)}
+:root[data-wb-surface=dark] .book-card .meter.gold>div{background:var(--wb-warm)}
+:root[data-wb-surface=dark] .book-card+.book-card{border-color:var(--wb-rule)}
+
+/* Card details, filter counts and low-emphasis labels also need enough
+   contrast against a selected card in daylight. */
+.lib-work{--lib-muted:var(--wb-dim)}
+.lib-work :is(.lib-group h3 span,.lib-meter,.lib-shortcut){color:var(--lib-muted)}
+.lib-work .lib-switch span{opacity:1}
+.lib-work :is([data-lib-query],[data-lib-text])::placeholder{color:var(--lib-muted)}
+:root .lib-work .lib-footer .primary:disabled{
+  background-color:var(--wb-soft)!important;color:var(--wb-dim)!important;
+  box-shadow:inset 0 0 0 1px var(--wb-stroke);opacity:1
+}
+:root[data-wb-tinted] .lib-work{--lib-green:var(--wb-fg)}
+:root[data-wb-tinted] .sd-library-switch a:is(:hover,.on){color:var(--wb-fg)}
+:root[data-wb-tinted] .sd-library-switch a.on{border-color:currentColor}
+:root[data-wb-tinted] .lib-card.current strong{color:var(--wb-fg)}
+:root[data-wb-tinted] .lib-card.current,
+:root[data-wb-tinted] .lib-work .lib-act:is(:hover,[data-on],[aria-pressed=true],[aria-expanded=true]):not(.primary){
+  color:var(--wb-fg);background:var(--wb-chosen)
+}
+:root[data-wb-tinted] .lib-find label:focus-within{border-color:var(--wb-fg)}
+:root[data-wb-tinted] .lib-dropping{outline-color:var(--wb-fg)}
+:root[data-wb-tinted] .lib-work .lib-dropping [data-lib-text]{background:var(--wb-chosen)}
+
+:root[data-wb-surface=dark] .sd-library-switch{border-color:var(--wb-stroke)}
+:root[data-wb-surface=dark] .sd-library-switch a{color:var(--wb-dim)}
+:root[data-wb-surface=dark] .lib-work{--lib-rule:var(--wb-stroke);color:var(--wb-ink)}
+:root[data-wb-surface=dark] .lib-work :is(.lib-split,.lib-reader,.lib-start){
+  background:var(--wb-panel);border-color:var(--lib-rule)
+}
+:root[data-wb-surface=dark] .lib-source{background:var(--wb-base)}
+:root[data-wb-surface=dark] .lib-find label{
+  color:var(--wb-dim);background:var(--wb-soft);border-color:var(--lib-rule)
+}
+:root[data-wb-surface=dark] .lib-work .lib-find input[type=search],
+:root[data-wb-surface=dark] .lib-work .lib-reader:not(.lib-dropping)>[data-lib-text]{
+  background:transparent;color:var(--wb-ink)
+}
+:root[data-wb-surface=dark] .lib-work :is(.lib-icon,.lib-switch button,.lib-excerpt,.lib-group h3,.lib-summary,.lib-editor-head){color:var(--wb-dim)}
+:root[data-wb-surface=dark] .lib-card:not(.current):hover{background:var(--wb-soft)}
+:root[data-wb-surface=dark] .lib-card-ops .lib-icon:is(:hover,:focus-visible){
+  background:var(--wb-soft);box-shadow:inset 0 0 0 1px var(--wb-fg)
+}
+:root[data-wb-surface=dark] .lib-kind{color:var(--wb-fg);background:var(--wb-chosen)}
+:root[data-wb-surface=dark] .lib-card.is-book .lib-kind,
+:root[data-wb-surface=dark] .lib-alert{color:var(--wb-warm);background:var(--wb-caution)}
+:root[data-wb-surface=dark] .lib-card.is-life .lib-kind{color:var(--wb-done);background:var(--wb-confirm)}
+:root[data-wb-surface=dark] .lib-card-info em{color:var(--wb-warm)}
+:root[data-wb-surface=dark] .lib-reader .lib-links>.lib-act,
+:root[data-wb-surface=dark] .lib-reader .lib-book [data-do=read]{color:var(--wb-fg);border-color:var(--lib-rule)}
+:root[data-wb-surface=dark] .lib-linked{background:var(--wb-soft)}
+:root[data-wb-surface=dark] .lib-linked a{color:var(--wb-ink)}
+:root[data-wb-surface=dark] .lib-linked a:hover{color:var(--wb-fg)}
+:root[data-wb-tinted] .lib-work .lib-linked .lib-icon:hover{color:var(--bad);background:var(--sand)}
+:root[data-wb-surface=dark] .lib-choice input[type=radio]{background:transparent;accent-color:var(--wb-fg)}
+:root[data-wb-surface=dark] .lib-compare textarea[readonly]{background:var(--wb-base)}
+
+/* Links to the review period or record sheet sit outside the panorama. */
+:root[data-wb-tinted] .review-data .chiplink,
+:root[data-wb-tinted] :is(.page-head,.action-list) .btn.fx-soft{
+  color:var(--wb-fg);background:var(--wb-chosen);border-color:var(--wb-stroke)
+}
+.review-data .chiplink:hover,:is(.page-head,.action-list) .btn.fx-soft:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* The assistant's expandable change log inherits a light preformatted block
+   from the original desk, independently of the surrounding proposal card. */
+#chat .proposal details summary,#chat .ai-change-values :is(del,svg),
+#chat #ask-form textarea::placeholder,#chat #context-select::placeholder{color:var(--ai-muted)}
+:root[data-wb-surface=dark] #chat .proposal details pre{color:var(--wb-ink);background:var(--wb-base)}
+:root[data-wb-surface=dark] #chat .ai-pick-head #context-select{background:transparent}
+:root[data-wb-surface=dark] #chat .btn.outline{background:var(--wb-panel);border-color:var(--wb-stroke);color:var(--wb-ink)}
+:root[data-wb-surface=dark] #chat .btn.outline:hover{background:var(--wb-chosen);color:var(--wb-fg)}
+:root[data-wb-surface=dark] #toast .bin-undo{color:var(--wb-done)}
+
+/* The standalone #assistant route shows Today beside the conversation.
+   Its selected dates use a solid fill, while links use the text accent. */
+#today :is(.td-filter button:not(.on) span,.td-count),#today .td-entry input::placeholder{color:var(--wb-dim)}
+#today :is(.td-symbol,.td-feedback-line>i){color:var(--bold)}
+:root[data-wb-tinted] #today :is(.td-day.chosen,.td-primary,.td-task-buttons .td-play:hover){
+  background:var(--wb-solid);color:white
+}
+:root[data-wb-surface=dark] #today{
+  --rule:var(--wb-stroke);--meta:var(--wb-dim);--sub:var(--wb-dim);--text:var(--wb-ink);
+}
+:root[data-wb-surface=dark] #today :is(.td-days,.td-task:hover,.td-filter button span,.td-count,.td-entry select){
+  background:var(--wb-soft)
+}
+:root[data-wb-surface=dark] #today :is(.td-icon,.td-note svg,.td-day:not(.chosen,.today) span,.td-entry){color:var(--wb-dim)}
+:root[data-wb-surface=dark] #today :is(.td-day:not(.chosen,.today) b,.td-task:not(.completed) .td-task-name>a){color:var(--wb-ink)}
+:root[data-wb-surface=dark] #today :is(.td-actions .td-icon,.td-task,.td-task-buttons .td-play,.td-project,.td-feedback-line,.td-note){border-color:var(--rule)}
+:root[data-wb-surface=dark] #today :is(.td-day:not(.chosen):hover,.td-icon:hover,.td-nav .btn:hover,.td-focus:hover,.td-running,.td-review,.td-filter .on span,.td-entry button,.btn:not(.primary):hover){
+  background:var(--wb-chosen);color:var(--wb-fg);border-color:var(--wb-stroke)
+}
+:root[data-wb-surface=dark] #today :is(.td-review span,.td-actions .td-atlas,.td-task .td-task-name>a:hover){color:var(--wb-fg)}
+:root[data-wb-surface=dark] #today .td-task .round{background:var(--wb-base);border-color:var(--wb-muted)}
+:root[data-wb-surface=dark] #today .td-task .round.checked{color:var(--wb-done);background:var(--wb-confirm);border-color:currentColor}
+:root[data-wb-surface=dark] #today .td-task .round.is-doing:before{background:var(--wb-fg)}
+:root[data-wb-surface=dark] #today :is(.td-task .round:hover,.td-entry:focus-within){
+  background:var(--wb-soft);border-color:var(--wb-fg);box-shadow:0 0 0 3px var(--wb-chosen)
+}
+:root[data-wb-surface=dark] #today :is(.td-due,.td-high){color:var(--wb-urgent)}
+:root[data-wb-surface=dark] #today .td-high svg{stroke:currentColor;fill:var(--wb-caution)}
+:root[data-wb-surface=dark] #today .td-urgent{color:var(--wb-warm)}
+:root[data-wb-surface=dark] #today .td-urgent svg{fill:currentColor}
+:root[data-wb-surface=dark] #today .td-details em{color:var(--wb-done)}
+:root[data-wb-surface=dark] #today .td-linemeter,
+:root[data-wb-surface=dark] #today .td-event:not(:last-child)::after{background:var(--wb-stroke)}
+:root[data-wb-surface=dark] #today .td-event .td-node{background:var(--wb-base)}
+:root[data-wb-surface=dark] #today :is(.td-project,.td-event,.td-feedback-line){
+  --tint:color-mix(in srgb,var(--tone) 22%,var(--wb-base));
+  --bold:color-mix(in srgb,var(--tone) 38%,white)
+}
+:root[data-wb-surface=dark] #today .td-project .td-linemeter i{background:var(--bold)}
+:root[data-wb-surface=dark] #today .td-live-focus{--tone:var(--wb-done);--tint:var(--wb-confirm);--bold:var(--wb-done)}
+
+@media(max-width:460px){
+  body[data-screen=feedback] .tools .seg{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  body[data-screen=feedback] main .data-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px}
+  body[data-screen=feedback] main .data-row .pill{grid-column:2;justify-self:start}
+  body[data-screen=feedback] main .data-row .peek-btn{justify-self:end}
+}
+@media(max-width:310px){
+  #chat .chat-head:has(.ai-count) .ai-logo{display:none}
+}

@@ -1,0 +1,5 @@
+/* The preview shell owns the sidebar and the layout switcher. */
+body.workspace-pane{--side:0px}
+body.workspace-pane #rail,
+body.workspace-pane #desk .scrim,
+body.workspace-pane #desk .home-modes{display:none}

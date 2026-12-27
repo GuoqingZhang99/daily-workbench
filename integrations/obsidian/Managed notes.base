@@ -1,0 +1,71 @@
+filters:
+  and:
+    - 'file.ext == "md"'
+    - 'body_id'
+    - 'kind == "book" || kind == "note" || kind == "life"'
+formulas:
+  openNote: 'link(file, if(title, title, file.name))'
+  category: 'if(kind == "book", "阅读", if(kind == "life", "生活", "笔记"))'
+  desk: 'link("http://127.0.0.1:43130/#item/" + body_id, "工作台")'
+  record: 'if(kind == "life", "", link("http://127.0.0.1:43130/#record/" + body_id, "资料页"))'
+properties:
+  formula.openNote:
+    displayName: 正文
+  formula.category:
+    displayName: 类型
+  formula.desk:
+    displayName: 关联详情
+  formula.record:
+    displayName: 全景资料
+  file.mtime:
+    displayName: 文件修改时间
+views:
+  - type: table
+    name: 全部正文
+    order:
+      - formula.openNote
+      - formula.category
+      - file.mtime
+      - formula.desk
+      - formula.record
+    sort:
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: 阅读
+    filters:
+      and:
+        - 'kind == "book"'
+    order:
+      - formula.openNote
+      - file.mtime
+      - formula.desk
+      - formula.record
+    sort:
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: 笔记
+    filters:
+      and:
+        - 'kind == "note"'
+    order:
+      - formula.openNote
+      - file.mtime
+      - formula.desk
+      - formula.record
+    sort:
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: 生活
+    filters:
+      and:
+        - 'kind == "life"'
+    order:
+      - formula.openNote
+      - file.mtime
+      - formula.desk
+    sort:
+      - property: file.mtime
+        direction: DESC

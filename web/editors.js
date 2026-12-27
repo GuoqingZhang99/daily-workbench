@@ -1,0 +1,334 @@
+import {stageOf,stages} from './task-state.js';
+import {guardCalendar} from './google-calendar.js';
+import {I,h,btn,iconBtn,mono,labels,kinds,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,membership,projectInfo,option,stateChoices,relationTitles} from './ui.js';
+export const field=(label,name,value='',type='text',props='')=>`<label class="field"><span>${label}</span><input type="${type}" name="${name}" value="${h(value)}" ${props}></label>`;
+export const area=(label,name,value='',size=3,req='')=>`<label class="field"><span>${label}</span><textarea name="${name}" rows="${size}" ${req}>${h(value)}</textarea></label>`;
+export const select=(label,name,opts,value='',props='')=>`<label class="field"><span>${label}</span><select name="${name}" ${props}>${opts.map(([v,t])=>option(v,t,value)).join('')}</select></label>`;
+const box=(label,k,on=false,value='1')=>`<label class="checklabel"><input type="checkbox" name="${k}" value="${h(value)}" ${on?'checked':''}><span>${h(label)}</span></label>`;
+const brief=t=>'<p class="muted small">'+h(t)+'</p>';
+const two=(...x)=>'<div class="columns">'+x.join('')+'</div>';
+export function editors(app){
+ const dlg=document.querySelector('#modal');
+ const {toast,api,execute,navigate}=app;
+ const show=(title,content,onSubmit=null,submit='保存',wide=false)=>{
+   dlg.className=wide?'wide':'';
+   dlg.innerHTML=`<form id="editor"><div class="modal-head"><h2>${h(title)}</h2>${iconBtn('dismiss','close','关闭')}</div>
+     <div class="modal-body">${content}</div><div class="form-error" role="alert" hidden></div>
+     ${onSubmit?`<div class="modal-foot">${btn('dismiss','取消','','quiet')}<button class="btn primary" type="submit">${h(submit)}</button></div>`:''}</form>`;
+   if(!dlg.open)dlg.showModal();
+   const form=dlg.querySelector('form');
+   form.onsubmit=async e=>{
+     e.preventDefault();if(!onSubmit)return;
+     const error=dlg.querySelector('.form-error');error.hidden=true;
+     const submitBtn=form.querySelector('[type=submit]');submitBtn.disabled=true;
+     try{
+       const f=new FormData(form);
+       const response=await onSubmit(Object.fromEntries(f),f,form);
+       if(response!==false&&form.isConnected)dlg.close()
+     }catch(err){error.textContent=err.message;error.hidden=false;error.scrollIntoView({block:'nearest'})}
+     finally{submitBtn.disabled=false}
+   };
+   dlg.querySelector('input:not([type=checkbox]),textarea,select')?.focus();
+ };
+ const confirm=(title,body,fn,ok='确认')=>show(title,body,fn,ok);
+ const choices=(items,first='不关联')=>[...(first!==false?[['',first]]:[]),...items.map(i=>[i.id,i.title])];
+ function action(type,id='',el){
+   const {s,v}=app,i=s.map.get(id),date=v.date||s.today;
+   const base=s.version;
+   const save=actions=>execute(actions,base);
+   const available=s.byKind.task.filter(active);
+   const current=i?.details||{};
+   const revise=(kind,item=null,parent='')=>{
+     const editing=!!item,d=item?.details||{},task=kind==='task',fb=kind==='feedback',book=kind==='book',doc=['note','life'].includes(kind),work=['project','plan','goal'].includes(kind),pk={task:'project',project:'plan',plan:'goal'}[kind];
+     const html=(editing?'':select('类型','kind',Object.entries(labels),kind))+
+       field(task?'要做什么':book?'书名':'标题','title',item?.title||'','text','required maxlength="240"')+
+       (pk?select('所属'+labels[pk],'parent',choices(s.items.filter(x=>x.kind===pk&&(active(x)||x.id===item?.parent))),item?.parent||parent):'')+
+       (fb?two(field('反馈来源','from',d.from),field('收到日期','received',d.received||s.today,'date','required'))+
+       field('复查日期','checkOn',d.checkOn,'date')+box('私密反馈，仅本人可见，不交给助手或插件','private',d.private??true):'')+
+       (book?field('作者','author',d.author)+two(field('总量','pages',d.pages||'','number','min="0"'),field('单位','unit',d.unit||'页')):'')+
+       (doc?two(field('日期','on',d.on||date,'date','required'),field(kind==='life'?'类别':'来源',kind==='life'?'category':'source',d.category||d.source)):'' )+
+       (work||task?two(field('开始日','start',item?.start||'','date'),field('期限','due',item?.due||'','date'))+
+         two(select('优先级','priority',priorities.map((n,i)=>[i,n]),item?.priority||0),field(task?'预计分钟':kind==='project'?'预定任务数':kind==='goal'?'预定规划数':'预定项目数','estimate',d.estimate||'','number','min="0"')):'')+
+       (task?field('负责人','owner',d.owner):'')+
+       (task||kind==='project'?select('四象限','quadrant',[['','未选择'],...['重要紧急','重要不紧急','紧急不重要','不紧急不重要'].map(t=>[t,t])],d.quadrant??(task&&!editing?s.map.get(parent)?.details.quadrant:'')):'')+
+       (kind==='project'?field('当前阶段','phase',d.phase):'')+
+       (work?area('希望交付什么，如何判断完成','criterion',d.criterion,2):'')+
+       area(fb?'反馈内容':doc?'摘要':'补充说明','summary',d.summary,3)+
+       (fb?area('可以分享的脱敏摘要','shareable',d.shareable,2):'')+
+       (!editing&&!work&&!task?select('关联项目、目标或书籍','related',choices(s.items.filter(x=>['project','goal','book'].includes(x.kind)&&!x.archived&&(x.kind==='book'||active(x)))),parent):'')+
+       (task&&!editing?'<div class="row wrap gap">'+box('加入指定日计划','day',v.name==='home')+box('加入该周计划','week')+box('作为项目下一步','next')+'</div>'+
+         field('计划日期 · 单独勾选日计划或周计划才会加入','plannedDay',date,'date','required')+'<div id="suggestion"></div>':'')+
+       (doc&&!editing?area('Markdown 正文','body','',5)+brief('先保存记录，再单独保存正文。'):'');
+     show(editing?'编辑'+labels[kind]:'新建'+labels[kind],html,async o=>{
+       const details={};
+       for(const key of ['criterion','summary','estimate','owner','quadrant','from','received','checkOn','phase','pages','unit','author','on','source','category','shareable'])if(key in o)details[key]=['estimate','pages'].includes(key)?Number(o[key]):o[key];
+       if(fb)details.private=!!o.private;
+       const a={op:editing?'update':'create',title:o.title,details};
+       if(editing){a.id=item.id;a.rev=item.rev}else{a.kind=kind;if(o.related)a.links=[o.related]}
+       if(pk)a.parent=o.parent||null;
+       if(task||work)Object.assign(a,{start:o.start||null,due:o.due||null,priority:Number(o.priority)});
+       const acts=[a];
+       for(const unit of ['day','week'])if(o[unit])acts.push({op:'commit',id:'$0',day:o.plannedDay||date,unit});
+       if(o.next){
+        if(!a.parent)throw Error('请先选择所属项目');acts.push({op:'next',project:a.parent,nextId:'$0'})
+       }
+       const result=await save(acts);
+       if(!editing&&o.body){
+         const created=result.result[0].id;
+         try{await api('/bodies/'+created,'PUT',{text:o.body,hash:null});await app.refresh()}
+         catch(e){show('记录已建，正文未保存',brief(e.message)+area('请保留这份草稿','draft',o.body,12));return false}
+       }
+       if(!editing&&!task&&v.name!=='item')navigate('item/'+result.result[0].id)
+     },editing?'保存修改':'创建',doc);
+     if(!editing)dlg.querySelector('[name=kind]').onchange=e=>{
+       const title=dlg.querySelector('[name=title]').value;revise(e.target.value);
+       dlg.querySelector('[name=title]').value=title
+     };
+     if(task&&!editing){
+       const owner=dlg.querySelector('[name=parent]'),quad=dlg.querySelector('[name=quadrant]');
+       let custom=false;
+       quad.onchange=()=>{custom=true};
+       owner.onchange=()=>{
+         const project=s.map.get(owner.value),area=dlg.querySelector('#suggestion');
+         if(!custom)quad.value=project?.details.quadrant||'';
+         area.replaceChildren();
+         if(!project?.start)return;
+         const count=(s.children.get(project.id)||[]).filter(t=>t.kind==='task').length;
+         const suggested=shift(project.start,count);
+         const warning=suggested<s.today?'，该日已过':project.due&&suggested>project.due?'，已超过项目期限':'';
+         area.innerHTML=brief('以项目开始日为起点，已有 '+count+' 项任务。按每天一项建议排在 '+suggested+warning+'。不修改截止日。')+
+           '<button type="button" class="btn text">采用建议日期</button>';
+         area.querySelector('button').onclick=()=>{
+           dlg.querySelector('[name=plannedDay]').value=suggested;
+           dlg.querySelector('[name=day]').checked=true
+         }
+       };
+       owner.onchange();
+     }
+     dlg.querySelector('[name=title]').focus();
+   };
+   if(type==='create')return revise(id||'task',null,el?.dataset.parent||'');
+   if(type==='edit')return revise(i.kind,i);
+   if(type==='focusnote'){
+     const running=s.busy?.target===id;
+     const other=s.busy&&!running;
+     show('为当前任务记笔记',mono(i.title)+
+       field('笔记标题','title',i.title.slice(0,195)+' · 过程笔记','text','required maxlength="240"')+
+       area('记录这次准备做什么','summary','',2)+
+       (running?brief('这项任务已经开始计时。'):other?brief('另有活动正在计时，本次只建笔记。'):box('同时开始计时，投入归入原任务','start',true))+
+       brief('自动关联原任务和所属项目。不重复创建任务。'),
+       async o=>{
+         const links=[id];if(i.parent&&!s.map.get(i.parent)?.archived)links.push(i.parent);
+         const a=[{op:'create',kind:'note',title:o.title,links,details:{source:'任务过程',summary:o.summary,on:s.today}}];
+         if(o.start)a.push({op:'activity',type:'start',id});
+         const r=await save(a);
+         navigate('item/'+r.result[0].id)
+       },'创建笔记');return
+   }
+   if(type==='carry'){
+      const r=v.report;
+      const candidates=[...new Set([...r.missed,...r.planned.filter(c=>c.active).map(c=>c.target)])].map(k=>s.map.get(k)).filter(active);
+      if(!candidates.length)return show('没有需要转入的任务',brief('当前周期已计划的任务都已处理。'));
+      const unit=r.unit,when=shift(r.last,1);
+      show('安排未完成事项',brief('复用原任务，不更改本期承诺、已有时段或期限。已经加入的任务会自动跳过。')+
+        field(unit==='week'?'放入所选日期的当周计划':'放入哪一天','dest',when,'date','required')+
+        '<div class="checklist">'+candidates.map(t=>box(t.title,'items',false,t.id)).join('')+'</div>',(o,f)=>{
+         const keys=f.getAll('items');
+         if(!keys.length||keys.length>60)throw Error('请选择 1 到 60 项');
+         const next=unit==='week'?monday(o.dest):o.dest;
+         if(next<=r.first)throw Error('请选择后续周期');
+         const acts=keys.filter(k=>!membership(s,k,unit,next)).map(k=>({op:'commit',unit,id:k,day:next}));
+         if(!acts.length)throw Error('所选任务都已加入该计划');
+         return save(acts)
+        },'加入后续计划');return
+   }
+   if(type==='search'){
+     show('搜索工作台',field('查找任务、项目、笔记或反馈','query','','search','placeholder="输入标题、项目阶段或摘要"')+'<div id="results"></div>');
+     const q=dlg.querySelector('input'),render=()=>{
+      const needle=q.value.trim().toLowerCase();
+      dlg.querySelector('#results').innerHTML=s.items.filter(t=>[t.title,t.details.phase,t.details.summary].join(' ').toLowerCase().includes(needle)).slice(0,35).map(t=>`<a class="data-row row" href="#item/${t.id}">${I(kinds[t.kind])}<strong class="grow">${h(t.title)}</strong>${pill(labels[t.kind])}</a>`).join('')||empty('无匹配结果')
+     };q.oninput=render;render();return;
+   }
+   if(type==='toggle')return save([{op:'state',id,rev:i.rev,state:i.state==='done'?'open':'done'}]);
+   if(type==='archive')return confirm(i.archived?'恢复记录':'归档记录',mono(i.title)+brief('归档会改变默认显示范围，不会把任务标成完成。'),()=>save([{op:'update',id,rev:i.rev,archived:!i.archived}]));
+   if(type==='state'){
+     const states=stateChoices(i);
+     show('更改状态',mono(i.title)+select('状态','state',states.map(k=>[k,i.kind==='task'?stages[k]:names[k]]),i.kind==='task'?stageOf(i):i.state)+area('变更原因或项目验收结果','reason','',2),
+       o=>save([i.kind==='task'?{op:'task-stage',id,rev:i.rev,stage:o.state,reason:o.reason}:{op:'state',id,rev:i.rev,state:o.state,reason:o.reason,accept:i.kind==='project'&&o.state==='done'}]),'确认状态');return
+   }
+   if(type==='taskmenu'){
+     show(i.title,`<div class="action-list">${btn('state','更改状态','circle','',id)}
+     ${btn('schedule','安排时段','calendar','',id)}
+     ${btn('putday',membership(s,id,'day',date)?'移出当日计划':'加入 '+fmt(date)+' 日计划','list','',id)}
+     ${btn('putweek',membership(s,id,'week',date)?'移出当周计划':'加入当周计划','calendar','',id)}
+     ${i.parent?btn('setnext','作为项目下一步','arrow','',id):''}
+     ${btn('defer','调整计划日期','clock','',id)}${btn('repeat','另建一次执行','plus','',id)}
+     ${btn('edit','编辑任务与期限','edit','',id)}${btn('trashtask','移到回收站','back','danger',id)}</div>`);return
+   }
+   if(type==='putday'||type==='putweek'){
+     const unit=type==='putday'?'day':'week';dlg.close();return save([{op:'commit',id,unit,day:date,active:!membership(s,id,unit,date)}])
+   }
+   if(type==='setnext'){const proj=s.map.get(i.parent);return confirm('指定项目下一步',brief(proj.title+' · 原有下一步将被替换')+mono(i.title),()=>save([{op:'next',project:i.parent,nextId:id}]))}
+   if(type==='plan'||type==='weekplan'){
+     const unit=type==='plan'?'day':'week',d=id||date;
+     const list=s.byKind.task.filter(t=>active(t)||membership(s,t.id,unit,d));
+     show(unit==='day'?'选择日计划':'选择周计划',brief(fmt(d)+' · 改变计划不会改写已确认的期初清单。')+
+      '<div class="checklist">'+(list.map(t=>box(t.title+(active(t)?'':'（已结束）'),'tasks',membership(s,t.id,unit,d),t.id)).join('')||empty('请先建立任务'))+'</div>',
+       (o,f)=>{const ids=f.getAll('tasks');const acts=list.filter(t=>ids.includes(t.id)!==membership(s,t.id,unit,d)).map(t=>({op:'commit',id:t.id,active:ids.includes(t.id),unit,day:d}));if(acts.length)return save(acts)});return
+   }
+   if(type==='freeze')return confirm('确认原计划',brief('保存 '+fmt(id)+' 的'+(el.dataset.unit==='week'?'周':'日')+'计划作为复盘依据。确认后可继续调整安排，原清单保持不变。'),()=>save([{op:'baseline',day:id,unit:el.dataset.unit}]));
+   if(type==='defer'||type==='repeat'){
+     const repeat=type==='repeat';
+     show(repeat?'另建一次执行':'调整计划日期',mono(i.title)+(repeat?'':field('原日期','from',date,'date','required'))+field('新日期','to',shift(date,1),'date','required')+brief(repeat?'会建立一条新任务，并加入该日计划。原任务保持不变。':'移动当天的承诺与时段，保留原截止日期。'),
+       o=>save([repeat?{op:'repeat',id,day:o.to}:{op:'defer',id,from:o.from,to:o.to}]));return
+   }
+   if(type==='schedule'||type==='slotedit'){
+     const slot=type==='slotedit'?s.slots.find(r=>r.id===id):null;
+     const opts=s.items.filter(t=>active(t)&&['task','project','book','life','note'].includes(t.kind));
+     show(slot?'调整时段':'安排时间', (slot?mono(titleOf(s,slot.target)):select('安排对象','target',choices(opts,'请选择任务或活动'),id,'required'))+
+       field('日期','day',slot?.day||date,'date','required')+two(field('开始时间','time',slot?.time||'09:00','time','required'),field('分钟','minutes',slot?.minutes||i?.details.estimate||30,'number','min=1 max=1440 required'))+
+       box('允许与已有时段重叠','overlap')+brief('时段不改变任务期限。')+(slot?btn('unslot','移除此时段','','text danger',id):''),
+       o=>{guardCalendar(v,o);return save([{op:'slot',id:slot?.id,rev:slot?.rev,target:o.target,day:o.day,time:o.time,minutes:Number(o.minutes),overlap:!!o.overlap}])});return
+   }
+   if(type==='unslot')return confirm('移除此时段',brief('保留任务、期限和计划。'),()=>save([{op:'slot',id,remove:true}]));
+   if(type==='nextstep'){
+      show('项目下一步',select('从未完成任务选择','nextId',choices(available.filter(t=>t.parent===id),'使用下方文字或留空'),current.nextId)+area('或直接描述一个动作','text',current.nextText,2)+brief('选中任务时，以该任务为准。'),o=>save([{op:'next',project:id,...o}]));return
+   }
+   if(type==='progress'){
+     show('确认项目进展',mono(i.title)+area('已取得的结果','result','',3,'required')+field('依据','evidence','','text','required placeholder="例如版本、验收记录或本人确认"')+
+       select('引用已有资料','source',choices(s.items.filter(x=>!x.details.private&&!x.archived&&x.id!==id&&['book','note','life','task'].includes(x.kind))))+
+       field('发生日期','day',s.today,'date','max="'+s.today+'" required')+field('阻碍','blocker')+box('只补录历史，不更新当前结论','past'),o=>save([{op:'progress',project:id,...o,current:!o.past}]),'确认并记录');return
+   }
+   if(type==='link'){
+     show('关联已有内容',select('关系','role',[['related','资料关联'],...(['task','project'].includes(i.kind)?[['depends','对方是前置条件']]:[]),...(['task','project','plan'].includes(i.kind)?[['supports','同时支持另一个目标或规划']]:[])])+
+      select('关联对象','target',choices(s.items.filter(t=>t.id!==id&&!t.archived&&!t.details.private).map(x=>({...x,title:labels[x.kind]+' · '+x.title})),'请选择'),'','required'),o=>save([{op:'link',id,...o}]));return
+   }
+   if(type==='unlink'){
+     const edge=s.edges[Number(id)];return confirm('解除关系',brief('两个对象都将保留。'),()=>save([{op:'link',id:edge.src,target:edge.dst,role:edge.role,remove:true}]))
+   }
+   if(type==='breakdown'){
+     const n=current.estimate,first=i.start,last=i.due;
+     if(!first||!last||!n||n>24)return show('按阶段拆分',brief('请先填好开始日、期限和 1 至 24 的预定项目数。')+btn('edit','编辑规划','edit','primary',id));
+     const days=(Date.parse(last)-Date.parse(first))/86400000+1;
+     if(n>days)return show('无法平均分段',brief('预定项目数量超过天数。请调整日期或手动安排。'));
+     const existing=s.children.get(id)||[],start=existing.length;
+     const parts=Array.from({length:n},(_,j)=>({title:i.title+' · '+(j+1),start:shift(first,Math.floor(j*days/n)),due:shift(first,Math.floor((j+1)*days/n)-1)})).slice(start);
+     if(!parts.length)return show('已经拆分',brief('现有项目数量已达到预定数量。'));
+     const conflicts=proposed=>existing.filter(x=>x.start&&x.due&&proposed.some(p=>p.start<=x.due&&x.start<=p.due));
+     const clashes=conflicts(parts);
+     show('拆分为项目',brief('按完整天数均分。已建项不改，新项目沿用规划归属。')+
+       (clashes.length?brief('与已有日期重叠：'+clashes.map(x=>x.title+'（'+x.start+' 至 '+x.due+'）').join('、')):'')+
+       parts.map((p,j)=>'<div class="split-part">'+two(field('项目名','t'+j,p.title,'text','required'),brief(fmt(p.start)+' 至 '+fmt(p.due)))+
+         two(field('开始','s'+j,p.start,'date','required'),field('截至','d'+j,p.due,'date','required'))+'</div>').join('')+
+       box('允许已检查的项目日期重叠','allow'),o=>{
+         const proposed=parts.map((p,j)=>({op:'create',kind:'project',parent:id,title:o['t'+j],start:o['s'+j],due:o['d'+j],details:{quadrant:'重要不紧急'}}));
+         if(proposed.some(p=>p.start<first||p.due>last||p.start>p.due))throw Error('请把每段起止时间放在规划区间内');
+         if(!o.allow&&(conflicts(proposed).length||proposed.some((p,i)=>proposed.slice(0,i).some(t=>p.start<=t.due&&t.start<=p.due))))throw Error('有项目时间重叠，请调整或明确允许。');
+         return save(proposed)
+       },'确认创建 '+parts.length+' 项');return;
+   }
+
+if(type==='decide'){
+     const pre=s.edges.find(e=>(e.src===id||e.dst===id)&&s.map.get(e.src===id?e.dst:e.src)?.kind==='project');
+     const parent=pre&&(pre.src===id?pre.dst:pre.src);
+     show('处理反馈',mono(i.title)+two(select('决定','decision',[['accepted','采纳'],['partial','部分采纳'],['defer','暂缓'],['declined','不采纳']],current.decision||'accepted'),
+       select('处理状态','state',[['following','跟进中'],['verify','待验证'],['closed','已关闭'],['inbox','待处理']],i.state==='inbox'?'following':i.state))+
+       field('复查日期','checkOn',current.checkOn,'date')+area('跟进说明，关闭时必填','note','',2)+
+       select('关联已有任务','target',choices(available))+field('或新建任务（只写脱敏标题）','newTitle')+
+       select('新任务所属项目','parent',choices(pending(s)),parent)+field('新任务安排日（可不填）','scheduled','','date')+
+       box('将新任务设为项目下一步','next')+brief('原文不会复制到任务。完成跟进任务后，反馈等待你验证。'),
+       o=>{
+         if(o.target&&o.newTitle)throw Error('请在关联已有任务和新建任务之间选择一项');
+         if(o.next&&(!o.newTitle||!o.parent))throw Error('请填写新任务并选择所属项目');
+         const a=[];
+         if(o.newTitle)a.push({op:'create',kind:'task',title:o.newTitle,parent:o.parent||null});
+         a.push({op:'decide',id,state:o.state,decision:o.decision,checkOn:o.checkOn,note:o.note,target:o.newTitle?'$0':o.target});
+         if(o.newTitle&&o.scheduled)a.push({op:'commit',id:'$0',unit:'day',day:o.scheduled});
+         if(o.next)a.push({op:'next',project:o.parent,nextId:'$0'});
+         return save(a)
+       },'确认处理');return
+   }
+   if(type==='read'||type==='attempt'||type==='follow'){
+     const mode={read:'reading',attempt:'attempt',follow:'follow'}[type];
+     show(({read:'记录阅读',attempt:'记录一次尝试',follow:'添加跟进'})[type],mono(i.title)+
+       (type==='read'?field('阅读到（'+h(current.unit||'页')+'）','position',current.position||0,'number','min=0 required'):'')+
+       field('发生日期','day',s.today,'date','required max="'+s.today+'"')+
+       (type==='follow'?'':field('额外手动分钟，计时过的部分请勿重复填写','minutes',0,'number','min=0 max=1440'))+
+       area('实际结果或卡点','note','',4,type==='read'?'':'required'),o=>save([{op:'activity',id,type:mode,...o}]));return
+   }
+   if(type==='timer'){
+     if(s.busy?.target===id)return show('结束计时',mono(i.details.private?'私密反馈':i.title)+area('这段时间完成了什么','note','',3)+
+       (i.kind==='task'?box('同时将这项任务标记为完成','finish')+brief('结束和完成一起保存。不会重复建任务，也不会改动原日程或期限。'):''),
+       o=>save([{op:'activity',type:'stop',id,note:o.note},...(o.finish?[{op:'state',id,rev:i.rev,state:'done'}]:[])]),'结束计时');
+     return save([{op:'activity',type:'start',id}])
+   }
+   if(type==='review'){
+     const r=v.report;
+     if(!r)return;
+     show('确认本期复盘',brief(fmt(r.first)+' 至 '+fmt(r.last)+' · 完成 '+r.actual.length+' 项 · 投入 '+r.minutes+' 分钟')+
+      area('实际结果、偏差与原因','reflection','',5,'required')+area('接下来的决定','followup','',3)+
+      field('可选：建立一项新行动','newTitle')+two(select('所属项目','parent',choices(pending(s))),field('安排日','scheduled',shift(s.today,1),'date'))+
+      brief('保存新的复盘版本，已确认的历史不变。'),o=>{
+       const a=[{op:'review',unit:r.unit,day:r.first,reflection:o.reflection,followup:o.followup}];
+       if(o.newTitle){a.push({op:'create',kind:'task',parent:o.parent||null,title:o.newTitle});if(o.scheduled)a.push({op:'commit',id:'$1',unit:'day',day:o.scheduled})}
+       return save(a)
+      },'保存复盘');return
+   }
+   if(type==='body'){
+      return api('/bodies/'+id).then(doc=>{
+        show('编辑正文 · '+i.title,area('Markdown','text',doc.text,14)+brief('保存前检查文件版本。外部编辑后优先保留双方内容。')+
+        `<div class="row gap wrap">${btn('rewrite','改写选区','ai','outline small-btn',id)}${doc.versions?.length>1?select('载入历史到草稿','history',[[doc.hash,'当前正文'],...doc.versions.filter(x=>x.hash!==doc.hash).map(x=>[x.hash,stamp(x.date,s.zone)])]):''}</div><div id="rewrite-box"></div>`,
+        async o=>{
+          await api('/bodies/'+id,'PUT',{hash:doc.hash,text:o.text});toast('正文已保存');await app.refresh()
+        },'保存正文',true);
+        const selector=dlg.querySelector('[name=history]');
+        if(selector)selector.onchange=async()=>{try{const prior=await api('/bodies/'+id+'?version='+selector.value);dlg.querySelector('textarea').value=prior.text}catch(e){toast(e.message)}};
+      })
+   }
+   if(type==='rewrite'){
+     const t=dlg.querySelector('[name=text]'),box=dlg.querySelector('#rewrite-box');
+     const a=t.selectionStart,b=t.selectionEnd,selected=t.value.slice(a,b),before=t.value;
+     if(selected.length>3000){box.textContent='请选取不超过 3000 字的段落。';return}if(!selected){box.textContent='请先在上方正文中选中要调整的文字。';return}
+     box.textContent='本机模型正在整理选区…';
+     return api('/ask','POST',{message:'改写选中的段落，使语言更清晰、简洁，保留原意。',selection:selected,provider:'ollama'}).then(r=>{
+       if(!r.rewrite?.after){box.textContent=r.answer;return}
+       box.innerHTML='<h3>原文</h3>'+mono(selected)+'<h3>建议修改</h3>'+mono(r.rewrite.after)+'<button type="button" class="btn primary" id="replace-text">替换到草稿</button>';
+       box.querySelector('button').onclick=()=>{if(t.value!==before){box.textContent='正文已变化，请重新选择。';return}t.setRangeText(r.rewrite.after,a,b,'end');box.textContent='已放入草稿，保存后才写入正文。'}
+     }).catch(e=>box.textContent=e.message)
+   }
+   if(type==='pair')return show('配对本机设备',brief('令牌仅展示一次。Obsidian 允许处理任务。助手只能读取非私密状态并提出修改，不能执行或确认。')+select('权限范围','scope',[['obsidian','Obsidian · 任务操作'],['agent','本机 AI / MCP · 只读与提案']])+field('设备名称','name','','text','required placeholder="例如本机 Obsidian"'),async o=>{
+      const r=await api('/pair','POST',o);show('一次性显示设备令牌',area('仅交给授权的本机客户端，勿放进笔记','token',r.token,3,'readonly')+brief('设置中可随时撤销。'));await app.refresh();return false
+   },'生成令牌');
+   if(type==='revoke')return confirm('撤销设备',brief('该令牌将立即失效。'),async()=>{await api('/revoke','POST',{id});await app.refresh()});
+   if(type==='backup')return confirm('创建本地备份',brief('备份含私密记录和 Markdown 正文，以明文存放在受管工作区的 backups 目录。'),async()=>{
+     const r=await api('/backup','POST',{});show('备份完成',mono(r.path)+brief('版本 '+r.version+' · '+r.bodies+' 份正文'));return false
+   });
+   if(type==='out')return confirm('导出离线任务包',brief('包含全部未归档任务和所属项目的标题、优先级、状态、期限及版本。不含笔记或反馈正文。文件为明文，有效期 30 天。'),async()=>{
+     const packet=await api('/tasks-out','POST',{});const a=document.createElement('a');
+     a.href=URL.createObjectURL(new Blob([JSON.stringify(packet)],{type:'application/json'}));
+     a.download='desk-tasks-'+s.today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+   },'下载任务包');
+   if(type==='in'){
+     show('比较修改包',brief('选择离线编辑器导出的 desk-edits.json。比较时不会写入任务。')+
+       '<input type="file" accept=".json,application/json" name="edits" required>',async o=>{
+       if(o.edits.size>1100000)throw Error('文件过大，请分批处理');
+       let packet;try{packet=JSON.parse(await o.edits.text())}catch{throw Error('无法解析修改包')}
+       const preview=await api('/tasks-in','POST',packet);
+       const value=(k,v)=>k==='state'?names[v]:k==='priority'?priorities[v]:v||'无';
+       const lines=preview.rows.map((r,j)=>{
+         const entries=Object.entries(r.changes);
+         const delta=entries.map(([k,v])=>({due:'期限',priority:'优先级',state:'状态'})[k]+' '+value(k,r.before[k])+' → '+value(k,v)).join('，');
+         return '<div class="data-row"><div class="grow">'+(r.conflict?'<b>'+h(r.title)+'</b>'+brief(r.reason):box(r.title,'apply',false,String(j)))+brief(delta)+'</div></div>'
+       }).join('');
+       show('逐项确认离线修改',brief('一次最多选择 20 项。完成任务可能清空项目下一步并让关联反馈进入待验证。冲突项保留本机版本。')+lines,async(o,f)=>{
+         const selected=f.getAll('apply').map(v=>preview.rows[Number(v)]);
+         if(!selected.length||selected.length>20||selected.some(r=>!r||r.conflict))throw Error('请勾选 1 至 20 项无冲突的修改');
+         await execute(selected.flatMap(r=>r.actions),preview.version)
+       },'提交所选修改',true);return false
+     },'读取差异');return
+   }
+   if(type==='scan')return api('/scan','POST',{}).then(()=>app.refresh()).then(()=>toast('已检查正文'));
+ }
+ const pending=s=>s.byKind.project.filter(active);
+ return {show,action,confirm};
+}

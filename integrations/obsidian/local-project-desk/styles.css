@@ -1,0 +1,85 @@
+/* No global overrides. Use the vault's theme and density. */
+.lpd {
+  --lpd-gap: var(--size-4-3, 12px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--lpd-gap);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-size: var(--font-ui-medium);
+  color: var(--text-normal);
+}
+.lpd > * { flex-shrink: 0; }
+.lpd :where(p,h5) { margin: 0; }
+.lpd h5 { font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.lpd small, .lpd .lpd-muted {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.lpd a { color: var(--text-accent); text-decoration: none; }
+.lpd a:hover { text-decoration: underline; }
+.lpd :is(input,button,a,select,textarea):focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+.lpd .lpd-actions, .lpd .lpd-task {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2, 8px);
+}
+.lpd .lpd-actions { flex-wrap: wrap; }
+.lpd .lpd-actions button { flex-shrink: 0; }
+.lpd .lpd-brand { color: var(--text-normal); font-size: var(--font-ui-large); font-weight: 600; }
+.lpd .lpd-context {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  padding: var(--lpd-gap);
+}
+.lpd .lpd-title { display: block; font-weight: 600; }
+.lpd .lpd-project {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: var(--lpd-gap);
+  margin-top: var(--lpd-gap);
+}
+.lpd .lpd-project p { margin-block: var(--size-4-1, 4px); }
+.lpd .lpd-task {
+  padding-block: var(--size-4-2, 8px);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.lpd .lpd-task:last-child { border-bottom: 0; }
+.lpd .lpd-task a { color: var(--text-normal); }
+.lpd .lpd-task button { font-size: var(--font-ui-small); flex-shrink: 0; }
+.lpd .lpd-task button:hover { color: var(--interactive-accent); }
+.lpd .lpd-grid {
+  display: grid;
+  gap: var(--lpd-gap);
+  grid-template-columns: repeat(auto-fit,minmax(min(165px,100%),1fr));
+}
+.lpd .lpd-field { display: grid; gap: var(--size-4-1,4px); min-width: 0; }
+.lpd .lpd-field:has(input[type="checkbox"]) { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: var(--size-4-2,8px); }
+.lpd .lpd-field :is(input:not([type="checkbox"]),textarea,select) { width: 100%; min-width: 0; }
+.lpd textarea { min-height: 5em; resize: vertical; }
+.lpd .lpd-result { display: grid; gap: var(--size-4-2,8px); white-space: pre-wrap; }
+.lpd .lpd-cite { display: block; color: var(--text-accent); font-size: var(--font-ui-small); }
+.lpd .lpd-links {
+  border-block: 1px solid var(--background-modifier-border);
+  padding-block: var(--size-4-2,8px);
+}
+.lpd .lpd-links summary { cursor:pointer; font-size:var(--font-ui-small); font-weight:600; }
+.lpd .lpd-jumps { display:flex; flex-wrap:wrap; gap:6px; margin-block:10px; }
+.lpd .lpd-jumps a {
+  border:1px solid var(--background-modifier-border);
+  background:var(--background-secondary);
+  border-radius:var(--radius-s,5px);
+  padding:4px 7px;
+  font-size:var(--font-ui-smaller);
+}
+.lpd .lpd-record { font-size:var(--font-ui-smaller); color:var(--text-accent); }
+.lpd .lpd-match a { display:block; margin-top:8px; }
+.lpd .lpd-task-actions { display:grid; justify-items:center; gap:5px; flex-shrink:0; }
+.lpd .lpd-task-actions .lpd-record { color:var(--text-accent); }
+.lpd .lpd-message { color: var(--text-warning); font-size: var(--font-ui-small); }
+.lpd [hidden], .lpd .lpd-message:empty, .lpd .lpd-result:empty { display: none !important; }

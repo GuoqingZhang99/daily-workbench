@@ -1,0 +1,170 @@
+/* The personal pane reuses these controls in several sidebar destinations.
+   Keep its form and button rules off the eight home layouts. */
+:root[data-wb-surface] :where(.topline,#modal) :is(kbd,.qp-query,.qp-empty),
+:root[data-wb-surface] .topline .sd-search,
+:root[data-wb-surface] :is(.task-row .task-meta i,.completed .task-title,.board h3 span,.peek-btn){
+  color:var(--wb-dim)
+}
+:root[data-wb-surface] :is(#modal,#peek) .btn.primary:disabled{
+  background-color:var(--wb-soft)!important;color:var(--wb-dim)!important;
+  box-shadow:inset 0 0 0 1px var(--wb-stroke);opacity:1;cursor:default
+}
+:root[data-wb-surface] :is(#modal,#peek) :is(.field,.peek-edit) :is(input,textarea,select):focus,
+:root[data-wb-surface] :is(.task-tools form,.qp-query,.sd-cmd>label):focus-within{
+  border-color:var(--wb-fg);box-shadow:0 0 0 2px var(--wb-chosen)
+}
+:root[data-wb-surface] #project-context{--pc-muted:var(--wb-dim)}
+:root[data-wb-surface] #project-context :is(.pc-line,.pc-tabs) svg{color:var(--wb-dim);opacity:1}
+:root[data-wb-surface=light] .journey .pill.green{color:var(--dark)}
+:root[data-wb-surface=light] .sd-metrics strong{color:color-mix(in srgb,var(--sd-fill) 88%,var(--wb-ink))}
+:root[data-wb-surface=light] :is(#query-tasks,#modal) :is(input,textarea)::placeholder{color:var(--wb-dim)}
+
+:root[data-wb-surface=dark] :where(body:not([data-screen=home],[data-screen=assistant]) main,#peek,#modal){
+  --control-edge:color-mix(in srgb,var(--wb-dim) 55%,var(--wb-stroke))
+}
+:root[data-wb-surface=dark] :where(body:not([data-screen=home],[data-screen=assistant]) main,#peek,#modal)
+  :is(.btn.outline,.date-nav,.seg,.task-tools form){
+  color:var(--wb-ink);background-color:var(--wb-soft);border-color:var(--wb-stroke)
+}
+:root[data-wb-surface=dark] :is(.seg,.date-nav) button{color:var(--wb-dim)}
+:root[data-wb-surface=dark] :where(body:not([data-screen=home],[data-screen=assistant]) main,#peek,#modal)
+  :is(.btn,.icon):enabled:hover:not(.primary),
+:root[data-wb-surface=dark] :where(body:not([data-screen=home],[data-screen=assistant]) main,#peek,#modal) a.btn:hover:not(.primary),
+:root[data-wb-surface=dark] :is(.seg .chosen,.tinted,.peek-related:hover,.tree-stats span),
+:root[data-wb-surface=dark] .task-row [data-do=stage-picker]:is(:focus-visible,[aria-expanded=true]){
+  color:var(--wb-fg);background-color:var(--wb-chosen)
+}
+:root[data-wb-surface=dark] .seg .chosen{box-shadow:inset 0 0 0 1px var(--wb-fg)}
+:root[data-wb-surface=dark] :where(.tools,.task-tools,.task-table,#modal .field,#peek .field)
+  :is(select,input:not([type=checkbox],[type=radio]),textarea){
+  border-color:var(--control-edge)
+}
+:root[data-wb-surface=dark] :is(.tools,.task-tools,.task-table) :is(select,input):focus{
+  border-color:var(--wb-fg);box-shadow:0 0 0 2px var(--wb-chosen)
+}
+:root[data-wb-surface=dark] :is(#query-tasks,.qp-query) input{background:transparent;box-shadow:none}
+:root[data-wb-surface=dark] :is(#query-tasks,.qp-query):focus-within{border-color:var(--wb-fg)}
+:root[data-wb-surface=dark] .pill,
+:root[data-wb-surface=dark] .phead h2 .number{
+  color:var(--wb-dim);background-color:var(--wb-rule)
+}
+:root[data-wb-surface=dark] :is(.pill.green,.focus-next,.step-dot.met){
+  color:var(--wb-done);background-color:var(--wb-confirm)
+}
+:root[data-wb-surface=dark] :is(.pill.gold,.da-warning){
+  color:var(--wb-warm);background-color:var(--wb-caution)
+}
+:root[data-wb-surface=dark] :is(.pill.coral,.form-error){
+  color:var(--wb-urgent);background-color:color-mix(in srgb,var(--wb-urgent) 12%,var(--wb-deep))
+}
+:root[data-wb-surface=dark] :is(.tag:not(.running),.da-confirm,.qp-top .qp-full){
+  color:var(--wb-fg);background-color:var(--wb-chosen)
+}
+:root[data-wb-surface=dark] :is(.data-row+.data-row,.task-row+.task-row,.step-dot,.qp-unscheduled){
+  border-color:var(--wb-stroke)
+}
+
+/* Task list, cards and editable table. Keep the row and its cells distinct
+   when a pointer or keyboard moves onto an editable value. */
+:root[data-wb-surface=dark] .task-row .round{background:var(--wb-base);border-color:var(--wb-muted)}
+:root[data-wb-surface=dark] .task-row .round.pr2{border-color:var(--wb-warm)}
+:root[data-wb-surface=dark] .task-row .round.pr3{border-color:var(--wb-urgent)}
+:root[data-wb-surface=dark] .task-row .round.checked{
+  background:var(--wb-confirm);color:var(--wb-done);border-color:var(--wb-done)
+}
+:root[data-wb-surface=dark] .task-row .round:hover{box-shadow:0 0 0 3px var(--wb-chosen);border-color:var(--wb-fg)}
+:root[data-wb-surface=dark] .board section{background:var(--wb-deep)}
+:root[data-wb-surface=dark] .task-card{background:var(--wb-panel);border-color:var(--wb-stroke)}
+:root[data-wb-surface=dark] .task-card:is(:hover,:focus-within){border-color:var(--wb-fg)}
+:root[data-wb-surface=dark] .task-table th{background:var(--wb-soft);color:var(--wb-dim)}
+:root[data-wb-surface=dark] .task-table tr:is(:hover,:focus-within) td{background:var(--wb-chosen)}
+:root[data-wb-surface=dark] .task-table :is(select,input:not([type=checkbox])){background:var(--wb-base)}
+
+/* Project colours are record-specific. Derive the percentage, progress and
+   folder from the same hue in both modes. */
+:root[data-wb-surface=dark] .sd-project{
+  --project-ink:color-mix(in srgb,var(--sd-fill) 45%,var(--wb-ink));
+  background:var(--wb-panel);border-color:var(--wb-stroke)
+}
+:root[data-wb-surface=dark] .sd-project:is(:hover,:focus-within){border-color:var(--project-ink)}
+:root[data-wb-surface=dark] .sd-project .sd-file{
+  color:var(--project-ink);background:color-mix(in srgb,var(--sd-fill) 22%,var(--wb-base))
+}
+:root[data-wb-surface=dark] .sd-project .sd-metrics strong{color:var(--project-ink)}
+:root[data-wb-surface=dark] .sd-project .sd-meter,:root[data-wb-surface=dark] .step-meter i{background:var(--wb-stroke)}
+:root[data-wb-surface=dark] .sd-project .sd-meter span{background:var(--project-ink)}
+:root[data-wb-surface=dark] .sd-project .sd-items{background:var(--wb-soft)}
+:root[data-wb-surface=dark] .step-meter{color:var(--wb-dim)}
+:root[data-wb-surface=dark] .step-meter i.met{background:var(--wb-done)}
+:root[data-wb-surface=dark] :is(.gantt-name,.gantt-top>b,.peek-title){background:var(--wb-panel);color:var(--wb-ink)}
+:root[data-wb-surface=dark] .gantt-days{
+  background-image:linear-gradient(90deg,var(--wb-stroke) 1px,transparent 1px),
+    linear-gradient(90deg,transparent 71.42%,var(--wb-rule) 71.42%)
+}
+:root[data-wb-surface=dark] .gantt-bar{
+  background:color-mix(in srgb,var(--wb-done) 29%,var(--wb-base));color:var(--wb-ink)
+}
+:root[data-wb-surface=dark] .gantt-bar i{background:var(--wb-confirm);box-shadow:inset -1px 0 var(--wb-done)}
+:root[data-wb-surface=dark] .gantt-bar.is-done i{background:var(--wb-stroke)}
+:root[data-wb-surface=dark] .gantt-bar:hover{outline-color:var(--wb-done)}
+:root[data-wb-surface=dark] .gantt-point{background:var(--wb-warm);border-color:var(--wb-base)}
+:root[data-wb-surface=dark] .gantt-point.passed{background:var(--wb-done)}
+
+/* Project details, including asynchronously opened material and links back
+   from a task or a reading note. */
+:root[data-wb-surface=dark] #project-context{
+  --pc-green:var(--wb-fg);--pc-line:var(--wb-stroke)
+}
+:root[data-wb-surface=dark] #project-context:has(.pc-bar){background:var(--wb-panel)}
+:root[data-wb-surface=dark] #project-context :is(.pc-choices,pre){background:var(--wb-base)}
+:root[data-wb-surface=dark] #project-context :is(p,dl,[data-pc]){color:var(--wb-ink)}
+:root[data-wb-surface=dark] #project-context :is(.pc-paths,.pc-other a){color:var(--wb-dim)}
+:root[data-wb-surface=dark] #project-context :is(.pc-private,em){background:var(--wb-caution);color:var(--wb-warm)}
+:root[data-wb-surface=dark] #project-context :is([aria-expanded=true],[aria-pressed=true],[data-pc]:hover,.pc-action a:hover){
+  background:var(--wb-chosen);color:var(--wb-fg)
+}
+
+/* Global search, quick task picker and its nested detail dialog. */
+:root[data-wb-surface=dark] :is(.sd-cmd-list [data-cmd] svg,.quick-panel .qp-open :is(em,svg,small),.qp-items h3 small,.da-info,.ta-back){
+  color:var(--wb-dim)
+}
+:root[data-wb-surface=dark] :is(.qp-items h3,.qp-query input){color:var(--wb-ink)}
+:root[data-wb-surface=dark] :is(.sd-cmd-list [data-cmd].sd-picked,.sd-cmd-list [data-cmd]:hover,.qp-row:hover,.qp-open:hover,.qp-check:hover){
+  background:var(--wb-chosen);color:var(--wb-fg)
+}
+:root[data-wb-surface=dark] #task-actions #ta-options .ta-trash{color:var(--wb-urgent)}
+:root[data-wb-surface=dark] #task-actions #ta-options .ta-trash:hover{background:var(--wb-caution)}
+:root[data-wb-surface=dark] #task-actions :is(.ta-stage,#ta-menu [data-stage]) svg[color]{
+  color:inherit;stroke:currentColor
+}
+:root[data-wb-surface=dark] #task-actions [data-ta=important]:is([aria-pressed=true],[aria-checked=true]) svg{
+  color:var(--wb-urgent);fill:var(--wb-caution)
+}
+:root[data-wb-surface=dark] #task-actions [data-ta=urgent]:is([aria-pressed=true],[aria-checked=true]) svg{
+  color:var(--wb-warm);fill:var(--wb-caution)
+}
+
+.task-card .row,.task-row .task-meta,.sd-project .sd-proof,.journey,.result,.focus-next,.form-error{overflow-wrap:anywhere}
+#query-tasks input{width:14em}
+.task-card .row{gap:3px}
+.task-card .row .icon{width:27px}
+.task-row[data-item]>.icon:last-child{margin-right:0}
+@media(max-width:540px){
+  .gantt-row{grid-template-columns:clamp(115px,40vw,180px) 1fr}
+  .gantt-name{padding-right:6px}
+  .task-row .due{max-width:5em;word-break:keep-all;text-align:right}
+  .task-row .grow>.row{gap:4px}
+  .task-row :is(.peek-btn,[data-do=taskmenu]){width:27px}
+  #modal .modal-foot{flex-wrap:wrap}
+}
+@media(max-width:360px){
+  #modal .columns:has(input[type=date]),#peek .peek-edit{grid-template-columns:minmax(0,1fr)}
+  .gantt .phead h2{flex-basis:100%}
+  .gantt .phead{justify-content:flex-end}
+  body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:0 6px
+  }
+  body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]>.due{
+    grid-area:2/2/3/-1;max-width:none;text-align:left
+  }
+}

@@ -1,0 +1,66 @@
+/* Self-contained for the workbench shell and the isolated preview. */
+dialog.rail-editor{
+  --re-accent:var(--desk-blue,#4e55c9);
+  --re-line:#e2e6ee;--re-quiet:#5d6a83;--re-ink:#1e2b43;
+  position:fixed;inset:0;box-sizing:border-box;margin:auto;
+  width:min(458px,calc(100vw - 24px));max-width:none;height:fit-content;
+  max-height:min(780px,calc(100dvh - 32px));padding:0;overflow:hidden;
+  border:1px solid var(--re-line);border-radius:13px;background:#fff;color:var(--re-ink);
+  box-shadow:0 14px 52px #14254c2b,0 3px 10px #1e2d5110;
+  font:13px/1.5 "Segoe UI Variable Text","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+  text-align:left;letter-spacing:normal
+}
+dialog.rail-editor:not([open]){display:none}
+.rail-editor::backdrop{background:rgba(25,37,60,.3)}
+.rail-editor *{box-sizing:border-box}
+.rail-editor form{max-height:min(778px,calc(100dvh - 34px));display:flex;flex-direction:column;padding:0;margin:0;min-height:0}
+.rail-editor :is(header,footer,.re-add,.re-row){display:flex;align-items:center;gap:8px}
+.rail-editor :is(header,footer,.re-add){flex:none;padding:10px 16px;background:white}
+.rail-editor header{border-bottom:1px solid var(--re-line);min-height:50px}
+.rail-editor header h2{margin:0;font-size:16px;font-weight:650;color:var(--re-ink);letter-spacing:0}
+.rail-editor .re-mode{font-size:12px;color:var(--re-quiet);background:#f1f3f8;padding:2px 7px;border-radius:5px}
+.rail-editor button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:0;border-radius:6px;min-height:32px;min-width:30px;flex:none;padding:4px 9px;color:var(--re-quiet);background:transparent;font:inherit;line-height:1.35;white-space:nowrap;cursor:pointer}
+.rail-editor button:is(.re-close,.re-up,.re-down,.re-remove){width:31px;padding:3px}
+.rail-editor .re-close{margin-left:auto}
+.rail-editor button:disabled{cursor:default;color:#b4bdd0}
+.rail-editor button:enabled:hover{color:var(--re-accent);background:#eff2ff}
+.rail-editor button.re-remove:enabled:hover{color:#aa3b33;background:#ffefee}
+.rail-editor button svg{height:16px;width:16px;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.rail-editor :is(input,select){min-width:0;display:block;width:100%;height:33px;min-height:33px;max-width:none;margin:0;border:1px solid #d4dbe7;color:var(--re-ink);background:white;padding:4px 9px;border-radius:6px;font:inherit;box-shadow:none;text-align:left}
+.rail-editor :focus-visible{outline:2px solid var(--re-accent);outline-offset:1px}
+.rail-editor div.re-add{padding-block:12px;border-bottom:1px solid var(--re-line)}
+.rail-editor div.re-add select{flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.rail-editor div.re-add .re-add{color:var(--re-accent);background:#edf0ff;min-height:33px}
+.rail-editor div.re-add :disabled{opacity:.58}
+.rail-editor .re-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:10px;padding:0 12px;scrollbar-width:thin;scrollbar-color:#ccd4e1 transparent}
+.rail-editor .re-list{padding:0;list-style:none;margin:0}
+.rail-editor .re-row{gap:4px;padding:4px 1px;border-bottom:1px solid #edf0f6;min-height:41px}
+.rail-editor .re-row:last-child{border-bottom:0}
+.rail-editor .re-name{display:flex;min-width:0;flex:1;flex-direction:column;align-items:stretch;margin:0 6px 0 0;padding:0;gap:0}
+.rail-editor .re-symbol{display:grid;place-items:center;width:25px;flex:none;min-width:0;color:#73829c}
+.rail-editor .re-symbol svg{width:16px;height:16px}
+.rail-editor .re-name input{height:28px;min-height:28px;background:transparent;border-color:transparent;padding:2px 6px;font-size:13.5px}
+.rail-editor .re-name input:hover{border-color:#d7dce8}
+.rail-editor .re-name input:focus{border-color:var(--re-accent);background:white}
+.rail-editor .re-name small{color:var(--re-quiet);padding-inline:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.rail-editor .re-name small[hidden]{display:none}
+.rail-editor .re-row:focus-within{background:#f7f8fd}
+.rail-editor .re-empty{padding:24px 8px;text-align:center;color:var(--re-quiet);list-style:none}
+.rail-editor footer{border-top:1px solid var(--re-line);padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.rail-editor footer .re-restore{margin-right:auto;padding-inline:3px}
+.rail-editor footer .re-save{color:white;background:var(--re-accent);min-width:70px;font-weight:600}
+.rail-editor footer .re-save:enabled:hover{color:white;background:#3e44ab}
+.rail-editor .re-live{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.rail-editor .re-error:not(:empty){margin:6px 16px;color:#b73332;font-size:12px}
+@media(max-width:480px){
+ .rail-editor button:is(.re-close,.re-up,.re-down,.re-remove){width:35px;min-height:37px}
+ .rail-editor .re-row{gap:1px}
+ .rail-editor .re-body{padding:0 8px}
+ .rail-editor .re-name{margin-right:3px}
+ .rail-editor :is(header,footer,.re-add){padding-inline:11px}
+ .rail-editor :is(input,select),.rail-editor .re-name input{min-height:34px;font-size:14px}
+}
+@media(max-width:345px){
+ .rail-editor .re-symbol{display:none}
+ .rail-editor button:is(.re-close,.re-up,.re-down,.re-remove){width:31px}
+}

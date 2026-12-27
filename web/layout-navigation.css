@@ -1,0 +1,85 @@
+/* The first row owns the rail. The second opens the current layout's menu. */
+.home-modes [data-do=nav],.topline .sd-menu-button,#rail .sd-rail-edit{
+  flex:none;align-items:center;justify-content:center;gap:5px;min-height:29px;
+  padding:5px 7px;border-radius:7px;color:var(--wb-dim);font-size:12px;white-space:nowrap
+}
+.home-modes [data-do=nav][aria-expanded=true]{background:var(--wb-chosen);color:var(--wb-fg)}
+.home-modes [data-do=nav][aria-expanded=false] svg{transform:scaleX(-1)}
+.topline .sd-menu-button{display:flex;height:32px;width:32px}
+.home-modes [data-do=nav]:hover,.topline .sd-menu-button:hover,#rail .sd-rail-edit:hover{
+  background:var(--wb-chosen);color:var(--wb-fg)
+}
+#rail .sd-rail-add,#rail .sd-rail-edit{display:flex;gap:5px}
+#rail .sd-rail-add{flex:none;flex-direction:column}
+#rail .sd-links{display:flex;flex:1 0 auto;flex-direction:column;min-width:0}
+#rail .nav span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#rail .sd-footer{flex:none}
+@media(min-width:951px){
+  body.rail-mini #rail .sd-rail-edit span{display:none}
+}
+@media(max-width:950px){
+  .home-modes{height:42px}
+  .nav-open .home-modes{position:relative;z-index:13}
+  .nav-open #rail,.nav-open .scrim{top:42px}
+}
+@media(max-width:710px){
+  .home-modes [data-do=nav] span{display:none}
+  .home-modes [data-do=nav]{width:27px;padding:4px}
+  .home-modes a[data-mode=timeline]{flex-grow:1.35}
+}
+@media(max-width:600px){
+  .home-modes a:not([data-mode=timeline]){flex-grow:1}
+  .topline .sd-menu-button{width:26px;padding:3px}
+}
+@media(max-width:420px){
+  .topline .sd-tools .assistant-button{position:relative}
+  .topline .sd-tools .assistant-button i{position:absolute;top:0;right:0;font-size:9px;line-height:13px;padding:0 3px}
+}
+@media(max-width:355px){
+  .topline .sd-tools{gap:2px}
+  .topline .desk-shortcuts :is(a,button){padding-inline:3px}
+}
+/* A docked assistant or preview uses part of the viewport. Fit the controls
+   to the space left in each row, including when the rail is expanded. */
+@media(min-width:1101px){
+  :is(.chat-open,.peek-open) :is(.home-modes,.topline){container:desk-row / inline-size}
+}
+@container desk-row (max-width:1050px){
+  .home-modes .mode-workspace,.topline .demo-label span,.topline .sd-search :is(kbd,span){display:none}
+  .home-modes a{flex:1;padding-inline:3px}
+  .home-modes a[data-mode=timeline]{flex-grow:1.35}
+  .topline:has(.desk-shortcuts) .sd-search{width:32px;padding:0;border:0}
+  .topline .sd-where{display:none}
+}
+@container desk-row (max-width:655px){
+  .home-modes [data-do=nav] span,.home-modes a small,.topline .demo-label,
+  .topline .desk-shortcuts svg,.topline .sd-tools .btn span{display:none}
+  .topline .desk-shortcuts :is(a,button){padding-inline:6px}
+  .topline .sd-tools .btn{padding-inline:6px}
+}
+#modal.menu-panel{
+  position:fixed;inset:0;margin:auto;width:min(475px,94vw);height:fit-content;max-height:89dvh;
+  border:1px solid var(--wb-stroke);border-radius:11px;background:var(--wb-panel);color:var(--wb-ink);
+  box-shadow:0 16px 45px #1f25402b;overscroll-behavior:contain;overflow:hidden
+}
+#modal.menu-panel #editor{max-height:calc(89dvh - 2px)}
+#modal.menu-panel .modal-head{padding:8px 14px}
+#modal.menu-panel .modal-head h2{font-size:16px}
+#modal.menu-panel .modal-body{padding:11px 14px 15px;overscroll-behavior:contain}
+.layout-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 6px}
+.layout-menu .lm-home,.layout-menu .nav-row{display:flex;align-items:center;gap:7px;border-radius:6px}
+.layout-menu .lm-home{grid-column:1/-2;padding:4px;font-weight:600;font-size:14px}
+.layout-menu .primary{margin:0;min-height:30px;justify-self:end;padding:4px 12px}
+.layout-menu h3{
+  grid-column:1/-1;margin:7px 2px 0;padding:8px 5px 0;
+  border-top:1px solid var(--wb-stroke);color:var(--wb-dim);font-size:11.5px
+}
+.layout-menu .nav-row{padding:5px 7px;min-height:32px;font-size:13px;line-height:1.4;color:var(--wb-ink);text-align:left}
+.layout-menu .nav-row:disabled{cursor:default}
+.layout-menu :is(.nav-row,.lm-home):not(:disabled):is(:hover,:focus-visible){color:var(--wb-fg);background:var(--wb-chosen)}
+@media(max-width:468px){
+  #modal.menu-panel .modal-body{padding:10px}
+  .layout-menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+  .layout-menu .lm-home{font-size:12px}
+  .layout-menu .nav-row{font-size:12.5px;gap:6px;min-height:35px}
+}

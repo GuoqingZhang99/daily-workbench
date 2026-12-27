@@ -1,7 +1,7 @@
 {
   "name": "daily-workbench",
-  "version": "0.1.0",
-  "description": "Eight local daily planning layouts with fictional example data",
+  "version": "0.2.0",
+  "description": "A local desktop workbench with eight trial layouts, persistent personal pages and optional calendar and model connections",
   "private": true,
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test smoke.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "mcp": "node integrations/agents/mcp.mjs"
   }
 }

@@ -1,29 +1,18 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>日常工作台</title>
-  <link rel="stylesheet" href="./navigation.css">
-  <link rel="stylesheet" href="./workbench-theme.css">
-  <script type="module" src="./navigation.js"></script>
-</head>
-<body>
-  <header>
-    <button type="button" id="review-toggle" aria-controls="review-rail" aria-expanded="false" title="排版指南"><span>排版指南</span></button>
-    <nav aria-label="日常工作台排版"></nav>
-    <span class="sample" title="各套排版独立，刷新恢复示例数据">本机演示</span>
-    <button type="button" id="review-theme" data-wb-theme aria-label="全局外观" hidden></button>
-    <button type="button" id="again" aria-label="重置当前排版的示例数据" title="清除当前排版的试用改动，恢复示例数据">↻<span>重置</span></button>
-    <a id="full" target="_blank" rel="noopener" aria-label="单独打开当前排版" title="在新标签中打开独立示例">↗</a>
-  </header>
-  <aside id="review-rail" aria-label="排版指南" hidden>
-    <h1>日常工作台</h1>
-    <p>每套排版都有独立的示例。切换时保留改动，刷新页面后恢复初始数据。</p>
-    <div class="choices"></div>
-    <footer>拖动任务的抓手可调整顺序或安排时段。日历占用和助手功能均为本机模拟。</footer>
-  </aside>
-  <button type="button" id="review-dismiss" aria-label="关闭排版指南" hidden></button>
-  <noscript>日常工作台需要开启 JavaScript。</noscript>
-</body>
-</html>
+<html lang="zh-CN" data-workspace-pane><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily Workbench · 日常工作台</title>
+<link rel="stylesheet" href="./workbench-theme.css">
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{font:13px/1.4 "Segoe UI Variable", "Microsoft YaHei UI",system-ui,sans-serif;display:flex;flex-direction:column;color:#212a40;background:white}header,nav,a,button,.clock{display:flex;align-items:center}header{gap:8px;padding:5px 10px;min-height:40px;background:#f7f8fc;border-bottom:1px solid #dfe3ef;flex-shrink:0}nav{flex:1;min-width:0;gap:2px}a,button{background:transparent;color:#53607b;cursor:pointer;text-decoration:none;font:inherit;white-space:nowrap;border:0;border-radius:6px;height:29px;justify-content:center;padding:4px 8px;gap:4px}button:hover,a:hover{background:#e6eaf6}button:focus-visible,a:focus-visible{outline:2px solid #534fd6}nav a{flex:1;font-size:12px;max-width:102px;padding:4px 6px}nav a[aria-current]{background:#e4e6ff;color:#373bb2;font-weight:620}a small{font:600 11px/1 "Segoe UI",sans-serif;opacity:.79}iframe{width:100%;flex:1;display:none;border:0;min-height:0}iframe.show{display:block}.clock{font-size:11px;color:#406859;gap:5px}.clock i{height:6px;width:6px;background:#339773;border-radius:100%}#again{font-size:12px;border:1px solid #dfe3ee;background:white}#again.fresh{background:#373bb2;color:white}#again:disabled{opacity:.6}.clock>span{display:block}#ready{font-size:11px}nav a.preparing{color:#757e92;text-decoration:underline dotted}
+#again:not(.fresh)::before{content:"↻"}
+@media(max-width:850px){header{gap:5px}.clock>span{display:none}nav a{padding:4px;font-size:12px}#again:not(.fresh) span{display:none}}
+@media(max-width:648px){nav a span{display:none}nav a[aria-current] span{display:inline}nav a[aria-current]{flex:1.8}header{padding:4px 6px;gap:3px}nav a small{font-size:12px}nav a{min-width:23px}#ready{display:none}}
+@media(max-width:435px){.clock{display:none}nav a[aria-current]{flex:1}nav a[aria-current] span{display:none}nav a{padding:3px 4px}#again{padding:4px}}
+</style></head>
+<body><header>
+<div class="clock" title="试用排版使用虚构数据。请从侧栏打开个人库保存工作。"><i></i><span>试用排版</span></div>
+<nav aria-label="试用排版"></nav>
+<button type="button" id="again" title="只重置当前排版的示例数据" aria-label="重置当前示例"><span>重置</span></button></header>
+<script type="module" src="./navigation.js"></script>
+<noscript>日常工作台需要开启 JavaScript。</noscript>
+</body></html>

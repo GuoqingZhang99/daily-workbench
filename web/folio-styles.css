@@ -1,0 +1,58 @@
+/* Scoped text emphasis for the formula renderer. Preserve glyph counts,
+   spaces and explicit line breaks without adding badges to the underlying value. */
+.fxs-value{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;line-height:1.65}
+.fxs-value>span{white-space:inherit;overflow-wrap:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.fxs-value .fxs-c{
+  font-family:"Cascadia Mono",Consolas,"Microsoft YaHei UI","PingFang SC",monospace;
+  font-variant-numeric:tabular-nums;white-space:pre-wrap;
+}
+.fxs-value .fxs-b{font-weight:700}
+.fxs-value .fxs-i{font-style:italic}
+.fxs-value .fxs-s{text-decoration-line:line-through}
+.fxs-value .fxs-u{text-decoration-line:underline;text-underline-offset:.13em}
+.fxs-value .fxs-u.fxs-s{text-decoration-line:underline line-through}
+.fxs-value .fxs-fg-black{color:#202827}
+.fxs-value .fxs-fg-white{color:#fff;background-color:#495456}
+.fxs-value .fxs-fg-gray{color:#566263}
+.fxs-value .fxs-fg-brown{color:#75432d}
+.fxs-value .fxs-fg-orange{color:#914609}
+.fxs-value .fxs-fg-yellow{color:#7b5a07}
+.fxs-value .fxs-fg-green{color:#115c42}
+.fxs-value .fxs-fg-blue{color:#115c9b}
+.fxs-value .fxs-fg-purple{color:#714096}
+.fxs-value .fxs-fg-pink{color:#95365e}
+.fxs-value .fxs-fg-red{color:#a2332c}
+.fxs-value .fxs-fg-teal{color:#12645f}
+.fxs-value .fxs-fg-indigo{color:#444793}
+.fxs-value .fxs-fg-cyan{color:#006571}
+.fxs-value .fxs-bg-black{background-color:#232d2b;color:#fff}
+.fxs-value .fxs-bg-white{background-color:#fff}
+.fxs-value .fxs-bg-gray{background-color:#e8ecea}
+.fxs-value .fxs-bg-brown{background-color:#f5e8dd}
+.fxs-value .fxs-bg-orange{background-color:#ffebd7}
+.fxs-value .fxs-bg-yellow{background-color:#fff3bf}
+.fxs-value .fxs-bg-green{background-color:#dff1e6}
+.fxs-value .fxs-bg-blue{background-color:#e2eefb}
+.fxs-value .fxs-bg-purple{background-color:#f0e6fa}
+.fxs-value .fxs-bg-pink{background-color:#fce7ef}
+.fxs-value .fxs-bg-red{background-color:#fce4df}
+.fxs-value .fxs-bg-teal{background-color:#d7f1e9}
+.fxs-value .fxs-bg-indigo{background-color:#e6e8fb}
+.fxs-value .fxs-bg-cyan{background-color:#d8f2f7}
+/* A light text request needs a darker shade of the specified background. */
+.fxs-value .fxs-fg-white.fxs-bg-red{background-color:#97382e}
+.fxs-value .fxs-fg-white.fxs-bg-green{background-color:#135d42}
+.fxs-value .fxs-fg-white.fxs-bg-orange{background-color:#8e480b}
+.fxs-value .fxs-fg-white.fxs-bg-blue{background-color:#1e558b}
+.fxs-value .fxs-fg-white.fxs-bg-purple{background-color:#633988}
+.fxs-value .fxs-fg-white.fxs-bg-yellow{background-color:#735406}
+.fxs-value .fxs-fg-white.fxs-bg-gray,.fxs-value .fxs-fg-white.fxs-bg-white{background-color:#495456}
+.fxs-value .fxs-fg-white.fxs-bg-brown{background-color:#6a422d}
+.fxs-value .fxs-fg-white.fxs-bg-pink{background-color:#8e345a}
+.fxs-value .fxs-fg-white.fxs-bg-teal{background-color:#11615c}
+.fxs-value .fxs-fg-white.fxs-bg-indigo{background-color:#42458c}
+.fxs-value .fxs-fg-white.fxs-bg-cyan{background-color:#00606e}
+@media(forced-colors:active){
+  .fxs-value .fxs-fg-white{text-shadow:none}
+  .fxs-value>span[class*="fxs-bg-"]{outline:1px solid ButtonText}
+}

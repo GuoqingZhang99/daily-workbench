@@ -1,0 +1,275 @@
+/* The panorama is shared by the full desk and the embedded workspace. Its cards,
+   sticky cells and dialogs paint their own surfaces above the desk. */
+#folio .fx-null,
+#folio .fv-details:not([open]) summary,
+#modal .fx-info { color:var(--sub) }
+:root[data-wb-surface=light] #folio .fv-chip:not(.fv-ref) {
+  color:color-mix(in srgb,var(--tone,#156552) 54%,#132520);
+}
+
+/* Only the module picker and data views scroll sideways on a phone. Keep
+   every create action visible, including the fourth button on the landing page. */
+@container folio (max-width:480px) {
+  #folio .sd-addset {
+    width:100%;
+    flex-wrap:wrap;
+    overflow:visible;
+  }
+  #folio .sd-addset>.btn { flex:1 1 auto }
+  #folio .sd-addset:has(:nth-child(4))>.btn { flex-basis:40% }
+  #folio .sd-action-row .sd-tools { margin-inline-start:auto }
+}
+
+/* The route strip and nested tabs need separate active states. */
+:root[data-wb-tinted] #folio :is(.fx-area-tabs .is-on,.fx-soft,.fx-action,.fx-ask,.fx-tab.on:not(:only-child)),
+:root[data-wb-tinted] #modal :is(.fx-soft,.fx-action,.fx-ask) {
+  color:var(--wb-fg);
+  background:var(--wb-chosen);
+  border-color:transparent;
+}
+:root[data-wb-tinted] #folio .fx-routebar .is-on {
+  color:var(--wb-fg);
+  border-color:currentColor;
+}
+:root[data-wb-tinted] #folio .fx-tab.on small { color:inherit }
+:root[data-wb-tinted] #folio .dm-root button.dm-button:is(.dm-primary,.dm-solid),
+:root[data-wb-tinted] #folio .dm-root .dm-day[aria-pressed=true] span {
+  color:white;
+  background:var(--wb-solid);
+  border-color:var(--wb-solid);
+}
+:root[data-wb-tinted] #folio .dm-root button.dm-button:is(.dm-primary,.dm-solid):hover {
+  background:color-mix(in srgb,var(--wb-solid) 88%,black);
+}
+
+/* Keep the landscape and the optional plain cover. */
+:root[data-wb-surface=dark] #folio { --fx-muted:var(--wb-muted) }
+:root[data-wb-surface=dark] #folio .sd-horizon {
+  background-color:var(--wb-panel);
+  box-shadow:inset 0 0 0 1px var(--wb-stroke);
+}
+:root[data-wb-surface]:not([data-cover=plain]) #folio .sd-horizon::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+}
+:root[data-wb-surface=dark] #folio .sd-horizon::before {
+  background:linear-gradient(100deg,rgba(15,22,31,.94),rgba(15,22,31,.81) 32%,rgba(15,22,31,.29) 85%);
+}
+@container folio (max-width:600px) {
+  /* On small covers the foothills sit directly behind the activity count. */
+  :root[data-wb-surface=light] #folio .sd-horizon::before {
+    background:radial-gradient(ellipse 270px 83px at 75px 84%,#fff1d9 18%,#fff1d9e0 55%,transparent);
+  }
+  :root[data-wb-surface=dark] #folio .sd-horizon::before {
+    background:linear-gradient(95deg,rgba(15,22,31,.92),rgba(15,22,31,.73) 57%,rgba(15,22,31,.35));
+  }
+}
+:root[data-wb-surface=dark] #folio :is(.sd-greeting h1,.sd-status) { color:var(--wb-ink) }
+:root[data-wb-surface=dark] #folio :is(.sd-greeting p,.fx-area-tabs .btn:not(.is-on,.fx-original),.fx-routebar .btn:not(.is-on)) { color:var(--wb-dim) }
+:root[data-wb-surface=dark] #folio .fx-routebar a.btn:hover {
+  color:var(--wb-fg);
+  border-color:currentColor;
+  background:transparent;
+}
+:root[data-wb-surface=dark] #folio :is(.sd-work-tools button,.sd-addset .btn:not(.primary),.fx-shortcut .btn,.sd-mods) {
+  background:var(--wb-soft);
+  border-color:var(--wb-stroke);
+  color:var(--wb-ink);
+}
+:root[data-wb-surface=dark] #folio :is(.fx-block,.fx-area,.fx-area-tabs,.fx-watch) {
+  background:var(--wb-panel);
+  border-color:var(--wb-stroke);
+}
+:root[data-wb-surface=dark] #folio :is(.fx-dir,.fx-event,.fx-watchline,.fx-recent>a,.fx-prop,.fx-rule,.fx-button-list) {
+  border-color:var(--wb-rule);
+}
+:root[data-wb-surface=dark] #folio :is(.fx-area,.fx-watch,.sd-live-kpis a):hover { border-color:var(--wb-fg) }
+:root[data-wb-surface=dark] #folio :is(.fx-welcome,.fx-callout) {
+  background:var(--wb-chosen);
+  color:var(--wb-ink);
+}
+:root[data-wb-surface=dark] #folio :is(.fx-welcome,.fx-callout) p { color:var(--wb-dim) }
+:root[data-wb-surface=dark] #folio .fx-ico {
+  color:color-mix(in srgb,var(--fx-ink,var(--wb-fg)) 40%,white);
+  background:color-mix(in srgb,var(--fx-ink,var(--wb-fg)) 24%,var(--wb-base));
+}
+:root[data-wb-surface=dark] :is(#folio,.sd-module-list) .sd-file {
+  color:color-mix(in srgb,var(--sd-fill) 38%,white);
+  background:color-mix(in srgb,var(--sd-fill) 23%,var(--wb-base));
+}
+:root[data-wb-surface=dark] #folio :is(.sd-sheet-icon,.fx-kpis>div,.sd-live-kpis a) {
+  color:var(--wb-done);
+  background:var(--wb-confirm);
+}
+:root[data-wb-surface=dark] #folio :is(.fx-block:nth-child(4n+2) .sd-sheet-icon,.fx-kpis>div:nth-child(4n+2),.sd-live-kpis a:nth-child(2)) {
+  color:var(--wb-warm);
+  background:var(--wb-caution);
+}
+:root[data-wb-surface=dark] #folio :is(.fx-block:nth-child(4n+3) .sd-sheet-icon,.fx-kpis>div:nth-child(4n+3),.sd-live-kpis a:nth-child(3)) {
+  color:#d2b8ff;
+  background:#342c48;
+}
+:root[data-wb-surface=dark] #folio :is(.fx-block:nth-child(4n+4) .sd-sheet-icon,.fx-kpis>div:nth-child(4n+4),.sd-live-kpis a:nth-child(4)) {
+  color:#a7ceff;
+  background:#223750;
+}
+
+/* Databases and linked views use the same .fv renderer. */
+:root[data-wb-surface=dark] #folio .fv {
+  --fv-tint:var(--wb-soft);
+  --fv-line:var(--wb-stroke);
+}
+:root[data-wb-surface=dark] #folio :is(.fv,.fv-scroll,.fv-board,.fx-tabs,.fx-routebar,.sd-addset) {
+  scrollbar-color:var(--wb-muted) transparent;
+}
+:root[data-wb-surface=dark] #folio .fv :is(.fv-top form,.fv-btn,.fv-blank,.fv-card,.fv-table,.fv-table td,.fv-flow-title,.fv-day) {
+  background:var(--wb-panel);
+  border-color:var(--fv-line);
+}
+:root[data-wb-surface=dark] #folio .fv .fv-card header { border-color:var(--wb-rule) }
+:root[data-wb-surface=dark] #folio .fv .fv-card:hover { border-color:var(--wb-fg) }
+:root[data-wb-surface=dark] #folio .fv :is(.fv-blank,.fv-lane,.fv-out,.fv-hbars>div>div,.fv-vbars>div>div) { background:var(--wb-base) }
+:root[data-wb-surface=dark] #folio .fv :is(.fv-top form,.fv-table th,.fv-table tr:hover td,.fv-table select,.fv-table input:not([type=checkbox]),.fv-lane .fv-card select) {
+  background:var(--wb-soft);
+  color:var(--wb-ink);
+  border-color:var(--wb-stroke);
+}
+:root[data-wb-surface=dark] #folio .fv .fv-table :is(td,th):first-child { box-shadow:1px 0 var(--wb-stroke) }
+:root[data-wb-surface=dark] #folio .fv :is(.fv-date,.fv-key>span,.fv-line-key>span,.fv-expand>summary) { color:var(--wb-dim) }
+:root[data-wb-surface=dark] #folio .fv .fv-chip {
+  background:color-mix(in srgb,var(--tone,var(--wb-fg)) 21%,var(--wb-base));
+  color:color-mix(in srgb,var(--tone,var(--wb-fg)) 40%,white);
+}
+:root[data-wb-surface=dark] #folio .fv :is(.fv-new,.fv-run,.fv-today,.fv-day-row,.fv-chip.fv-ref) {
+  background:var(--wb-chosen);
+  color:var(--wb-fg);
+}
+:root[data-wb-surface=dark] #folio .fv .fv-today { box-shadow:inset 0 0 0 1px var(--wb-fg) }
+:root[data-wb-surface=dark] #folio .fv .fv-day-row .fv-open { color:inherit }
+:root[data-wb-surface=dark] #folio .fv .fv-top form:focus-within { outline-color:var(--wb-fg) }
+:root[data-wb-surface=dark] #folio .fv button.fv-btn:disabled {
+  opacity:1;
+  color:var(--wb-muted);
+  background:var(--wb-base);
+}
+:root[data-wb-surface=dark] #folio .fv :is(.fv-top form:focus-within,select:hover,input:not([type=checkbox]):hover) { border-color:var(--wb-fg) }
+:root[data-wb-surface=dark] #folio .fv .fv-track {
+  background:repeating-linear-gradient(to right,var(--wb-stroke) 0 1px,transparent 1px calc(100% / var(--ticks)));
+}
+:root[data-wb-surface=dark] #folio .fv :is(.fv-band,.fv-scheduled span) {
+  background:var(--wb-confirm);
+  color:var(--wb-done);
+}
+:root[data-wb-surface=dark] #folio .fv .fv-band-finished { background:var(--wb-stroke);color:var(--wb-ink) }
+:root[data-wb-surface=dark] #folio .fv .fv-dot { background:var(--wb-done) }
+:root[data-wb-surface=dark] #folio .fv .fv-line { fill:var(--wb-dim) }
+:root[data-wb-surface=dark] #folio .fv .fv-line line { stroke:var(--wb-stroke) }
+
+/* Keep the formula's named foreground and background colours independent.
+   Mixed styles, including background-only spans, retain the source text. */
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-black { color:var(--wb-ink) }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-gray { color:#c3cbd3 }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-brown { color:#edc2a5 }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-orange { color:var(--wb-warm) }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-yellow { color:#f6d57a }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-green { color:var(--wb-done) }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-blue { color:#9ccbff }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-purple { color:#d4baff }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-pink { color:#ffaccd }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-red { color:var(--wb-urgent) }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-teal { color:#7bdfcd }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-indigo { color:#bdc4ff }
+:root[data-wb-surface=dark] .fxs-value .fxs-fg-cyan { color:#83dae8 }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-black { background:var(--wb-deep) }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-white { background:var(--wb-stroke) }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-gray { background:#333b47 }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-brown { background:#3c2b24 }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-orange { background:var(--wb-caution) }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-yellow { background:#3d361b }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-green { background:var(--wb-confirm) }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-blue { background:#203651 }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-purple { background:#342c48 }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-pink { background:#45273a }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-red { background:#452724 }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-teal { background:#183937 }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-indigo { background:#272e4b }
+:root[data-wb-surface=dark] .fxs-value .fxs-bg-cyan { background:#16383f }
+
+/* Life and knowledge panels. Keep chart levels distinct in both directions. */
+:root[data-wb-surface=dark] #folio .dm-root {
+  --dm-pale:var(--wb-chosen);
+  --dm-gold:var(--wb-warm);
+  --dm-line:var(--wb-stroke);
+}
+:root[data-wb-surface=dark] #folio .dm-root :is(.dm-box,.dm-stats,.dm-intro,.dm-menu summary,.dm-menu-sheet,.dm-period) {
+  background:var(--wb-panel);
+}
+:root[data-wb-surface=dark] #folio .dm-root .dm-tinted { background:linear-gradient(110deg,var(--wb-chosen),var(--wb-panel)) }
+:root[data-wb-surface=dark] #folio .dm-root .dm-tinted .dm-stats { background:transparent }
+:root[data-wb-surface=dark] #folio .dm-root :is(.dm-tag,.dm-paper,.dm-day:not([aria-pressed=true]) span,.dm-button.dm-soft) {
+  background:var(--wb-soft);
+  border-color:var(--dm-line);
+}
+:root[data-wb-surface=dark] #folio .dm-root :is(.dm-row,.dm-subrow,.dm-category,.dm-comparison,.dm-habit,.dm-bar-group>span) { border-color:var(--dm-line) }
+:root[data-wb-surface=dark] #folio .dm-root :is(.dm-track,[data-level="0"]) { background:var(--wb-stroke) }
+:root[data-wb-surface=dark] #folio .dm-root [data-level="future"] { border-color:var(--wb-stroke) }
+:root[data-wb-surface=dark] #folio .dm-root [data-level="1"] { background:#26554d }
+:root[data-wb-surface=dark] #folio .dm-root [data-level="2"] { background:#327866 }
+:root[data-wb-surface=dark] #folio .dm-root [data-level="3"] { background:#49a188 }
+:root[data-wb-surface=dark] #folio .dm-root [data-level="4"] { background:var(--wb-done) }
+:root[data-wb-surface=dark] #folio .dm-root .dm-heat-cells button[aria-pressed=true] { outline-color:var(--wb-ink) }
+:root[data-wb-surface=dark] #folio .dm-root .dm-day.dm-current span { border-color:var(--wb-fg) }
+:root[data-wb-surface=dark] #folio .dm-root .dm-button:not(.dm-primary,.dm-solid,.dm-title,.dm-link,.dm-chip,.dm-periodtext) { color:var(--wb-dim) }
+:root[data-wb-surface=dark] #folio .dm-root :is(.dm-order,.dm-emblem,.dm-tag.green,.dm-bar-group[aria-pressed=true],.dm-menu[open]>summary,select.dm-state) {
+  background:var(--dm-pale);
+  color:var(--wb-fg);
+  border-color:var(--dm-line);
+}
+:root[data-wb-surface=dark] #folio .dm-root .dm-tag.hot { background:var(--wb-caution) }
+
+/* Record properties, editors, automation previews and their menus. */
+:root[data-wb-surface=dark] :is(#folio,#modal) :is(.fx-badge,.fx-suggest button,.fx-answer,.fx-example,.fx-expression pre,.fx-change,.fx-monitor-label details,.fx-choices) {
+  background:var(--wb-soft);
+  color:var(--wb-ink);
+  border-color:var(--wb-stroke);
+}
+:root[data-wb-surface=dark] :is(#folio,#modal) :is(.fx-ref,.fx-files button,.fx-pick label:has(input:checked)) {
+  background:var(--wb-chosen);
+  color:var(--wb-fg);
+}
+:root[data-wb-surface=dark] :is(#folio,#modal) .fx-badge.good { background:var(--wb-confirm);color:var(--wb-done) }
+:root[data-wb-surface=dark] :is(#folio,#modal) :is(.fv-callout,.fv-issue,.fx-warning) {
+  background:var(--wb-caution);
+  color:var(--wb-warm);
+  border-color:var(--wb-stroke);
+}
+:root[data-wb-surface=dark] :is(#folio,#modal) :is(.fx-def,.fx-found>a,.fx-monitor-label,.fx-pair,.fx-source) { border-color:var(--wb-stroke) }
+:root[data-wb-surface=dark] :is(#folio,#modal) :is(.fx-extra>summary,.fx-props summary,.sd-arrange-line label) { color:var(--wb-dim) }
+:root[data-wb-surface=dark] :is(#folio,#modal) .fx-pair ins { color:var(--wb-done) }
+:root[data-wb-surface=dark] #rail-editor :is(.re-symbol,.re-name small) { color:var(--wb-dim) }
+:root[data-wb-surface=dark] #rail-editor .re-name input:focus { border-color:var(--wb-fg);outline-offset:0 }
+:root[data-wb-surface=dark] #rail-editor .re-error { color:var(--wb-urgent) }
+:root[data-wb-surface=dark] #rail-editor button.re-add:disabled { background:var(--wb-soft);color:var(--wb-muted) }
+:root[data-wb-surface=dark] #modal :is(.fx-form,.fx-found,.fx-settings-form) :is(input:not([type=checkbox],[type=radio]),textarea,select):focus,
+:root[data-wb-surface=dark] #modal input[name=find]:focus {
+  border-color:var(--wb-fg);
+  box-shadow:0 0 0 2px var(--wb-chosen);
+}
+:root[data-wb-surface=dark] #modal :is(.fx-form input,input[name=edits])::file-selector-button {
+  border-radius:5px;
+  border:1px solid var(--wb-stroke);
+  background:var(--wb-chosen);
+  color:var(--wb-fg);
+}
+
+/* Give hover and keyboard focus equal feedback without changing disabled
+   controls, the primary action, or the active module underline. */
+:root[data-wb-surface=dark] #folio :is(.btn:not(.primary,.fx-routebar a),button.icon,.fx-tab,.sd-mods,.fx-ref,.fv-btn,.fv-icon,.fv-chip.fv-ref,.fv-band,.dm-button:not(.dm-primary,.dm-solid,.dm-title),.dm-menu summary,.dm-bar-group,.dm-day):not(:disabled):is(:hover,:focus-visible),
+:root[data-wb-surface=dark] #modal :is(.fx-toggle,.fx-pick label,.fx-suggest button,.fx-files button,.fx-ref,.sd-module-list a,.sd-blocklist button):is(:hover,:focus-visible,:focus-within),
+:root[data-wb-surface=dark] body[data-screen=settings] main .btn:not(.primary):is(:hover,:focus-visible) {
+  background:var(--wb-chosen);
+  color:var(--wb-fg);
+  border-color:var(--wb-fg);
+}

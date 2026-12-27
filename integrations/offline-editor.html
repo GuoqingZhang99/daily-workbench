@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>日常工作台 · 离线任务</title>
+<style>
+body{color:#203631;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;background:#f2f5f2;margin:0}main{max-width:900px;margin:30px auto;padding:12px}h1{font-size:24px}section,article{background:white;padding:18px;margin:10px 0;border:1px solid #dbe5dc;border-radius:14px}.bar{position:sticky;top:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#e2efe7;padding:12px;border-radius:12px}input,select,button,label{font:inherit;max-width:100%}button{background:#176352;border:0;border-radius:8px;padding:8px 14px;color:white;cursor:pointer}button:disabled{opacity:.5}input,select{padding:6px;box-sizing:border-box;border:1px solid #d7e0d8;border-radius:6px}article div{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}h3{margin:0;font-size:16px;word-break:break-word}p,small{color:#526864}label{display:inline-flex;gap:6px;align-items:center;font-size:13px}#notice{color:#9b472c}#count{flex:1;min-width:120px}.changed{border-color:#72ac93}
+</style></head><body><main>
+<h1>离线任务</h1><p>打开主机导出的任务包，修改后下载变更文件，回到原工作台的设置页比较并确认。此页面不联网，关闭前请保存变更。</p>
+<section><input type="file" id="open" accept=".json,application/json"><p id="notice"></p><div id="desc"></div></section>
+<div class="bar"><span id="count">尚未选择文件</span><button type="button" id="save" disabled>下载修改包</button></div>
+<div id="list"></div></main>
+<script>
+const el=id=>document.getElementById(id);let packet=null,edits=new Map();
+const states={open:'待办',doing:'进行中',waiting:'等待',done:'完成',cancelled:'取消'};
+function count(){el('count').textContent=packet.items.length+' 项任务，已改 '+edits.size+' 项';el('save').disabled=!edits.size}
+function node(name,label='',parent){let e=document.createElement(name);e.textContent=label;if(parent)parent.append(e);return e}
+el('open').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  if(file.size>8000000)throw Error();
+  const next=JSON.parse(await file.text());
+  if(next.format!=='desk-tasks-v1'||!Array.isArray(next.items)||next.items.length>10000||!next.items.every(x=>typeof x.title==='string'&&typeof x.id==='string'&&Number.isInteger(x.rev)&&Object.hasOwn(states,x.state)))throw Error();
+  if(edits.size&&!confirm('载入另一个包会清空未下载的变更。继续吗？'))return;
+  packet=next;edits.clear();el('list').replaceChildren();el('notice').textContent='';
+  el('desc').textContent='可用至 '+new Date(packet.expires).toLocaleString()+'。仅修改任务完成状态、优先级和期限。';
+  for(const x of packet.items){
+   const art=node('article','',el('list'));
+   node('h3',x.title,art);node('small',(x.project||'独立任务')+' · '+states[x.state],art);
+   const row=node('div','',art),done=node('input','',node('label','已完成',row));done.type='checkbox';done.checked=x.state==='done';done.disabled=x.state==='cancelled';
+   const priority=node('select','',node('label','优先级',row));['未定','低','中','高'].forEach((n,i)=>priority.add(new Option(n,String(i))));priority.value=x.priority;
+   const due=node('input','',node('label','期限',row));due.type='date';due.value=x.due||'';
+   row.onchange=()=>{
+    const changes={};
+    if(done.checked!==(x.state==='done'))changes.state=done.checked?'done':'open';
+    if(Number(priority.value)!==x.priority)changes.priority=Number(priority.value);
+    if((due.value||null)!==x.due)changes.due=due.value||null;
+    if(Object.keys(changes).length){edits.set(x.id,{id:x.id,rev:x.rev,changes});art.classList.add('changed')}
+    else{edits.delete(x.id);art.classList.remove('changed')}
+    count()
+   }
+  }
+  count();
+ }catch{el('notice').textContent='无法识别工作台任务包。请选择原始任务 .json 文件。'}
+};
+el('save').onclick=()=>{
+ if(!packet||!edits.size)return;
+ const blob=new Blob([JSON.stringify({format:'desk-edits-v1',workspace:packet.workspace,packetId:packet.packetId,edits:[...edits.values()]})],{type:'application/json'});
+ const a=node('a');a.href=URL.createObjectURL(blob);a.download='desk-edits.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ el('notice').textContent='已生成修改包。请在主机上导入并确认。'
+};
+</script></body></html>

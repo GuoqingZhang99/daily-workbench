@@ -6,7 +6,7 @@ const template=url=>layoutById.get(url.pathname.split('/').pop().replace(/\.html
 const layout=template(location);
 const entry=(layout,doc,selected)=>({...layout,selected,root:doc.documentElement,rows:heights[layout.id]});
 // Week, timeline and daily expose their own two-state spacing switches.
-const spacingKey='desk:daily-workbench:workbench-spacing.v1.'+layout?.id;
+const spacingKey='desk:preview:workbench-spacing.v1.'+layout?.id;
 export function roomyRows(){
   try{return localStorage.getItem(spacingKey)==='roomy'}catch{return false}
 }
@@ -34,7 +34,7 @@ function globalChanged({palette,mode}){
 export function bindPreviewTheme(){
   const button=document.querySelector('#review-theme[data-wb-theme]');
   if(!button)return false;
-  controller=mountTheme({button,scope:'daily-workbench',views,onApply:globalChanged});
+  controller=mountTheme({button,preview:true,views,onApply:globalChanged});
   button.hidden=false;
   return true;
 }
@@ -51,7 +51,7 @@ if(layout){
   const css=document.createElement('link');
   css.rel='stylesheet';css.href='./workbench-theme.css';css.dataset.wbFrame='';
   document.head.append(css);
-  if(!inReview)controller=mountTheme({scope:'daily-workbench',views});
+  if(!inReview)controller=mountTheme({preview:true,views});
 }else{
   document.addEventListener('review:appearance',event=>openTheme(event.detail,true));
   document.addEventListener('review:sidebar-ready',bindPreviewTheme);

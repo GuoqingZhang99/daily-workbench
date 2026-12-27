@@ -1,0 +1,57 @@
+// Merge a delta into the same owner snapshot used to request it. No mutation
+// of that snapshot, and no reuse of its derived indexes or editor drafts.
+const owners={
+  items:['id'],edges:['src','dst'],progress:['project'],activities:['target'],
+  bodies:['target'],slots:['target'],commitments:['target'],baselines:[],reviews:[]
+};
+const validInt=n=>Number.isSafeInteger(n)&&n>=0;
+function mergePart(previous,patch,keys,affected,replace){
+  if(!patch||!validInt(patch.total)||!Array.isArray(patch.rows))return null;
+  const touches=r=>keys.some(key=>affected.has(r[key]));
+  const rest=keys.length?previous.filter(r=>!touches(r)):replace?[]:previous;
+  if(rest.length+patch.rows.length!==patch.total)return null;
+  const merged=Array(patch.total);
+  let last=-1;
+  for(const record of patch.rows){
+    if(!Array.isArray(record)||record.length!==2)return null;
+    const [at,row]=record;
+    if(!validInt(at)||at<=last||at>=merged.length||!row||typeof row!=='object')return null;
+    if(keys.length&&!touches(row))return null;
+    merged[at]=row;last=at;
+  }
+  let j=0;
+  for(let i=0;i<merged.length;i++)if(merged[i]===undefined)merged[i]=rest[j++];
+  return merged;
+}
+
+export function applyChanges(state,payload){
+  if(!state||state.deviceScope||payload?.mode!=='delta')return null;
+  const {workspace,after,version,zone,today,demo,period,seq,pending,parts}=payload;
+  if(workspace!==state.workspace||after!==state.version||demo!==state.demo||zone!==state.zone||
+    !validInt(version)||!validInt(after)||version<after||!period||!today||!parts||
+    !Array.isArray(payload.affected)||!Array.isArray(state.history)||!Array.isArray(pending)||
+    Object.keys(parts).some(k=>!Object.hasOwn(owners,k)))return null;
+  if(seq!==null&&(!validInt(seq)||seq!==(state.history[0]?.seq??0)))return null;
+  const affected=new Set(payload.affected);
+  if(affected.size!==payload.affected.length||affected.has(null))return null;
+  let history=state.history;
+  if(version>after){
+    const added=payload.history;
+    if(!Array.isArray(added)||!added.length||added.length>250)return null;
+    if(affected.size&&parts.items?.rows?.length!==affected.size)return null;
+    if(seq===null&&(!parts.reviews||!parts.baselines))return null;
+    if(seq!==null&&added.some((e,n)=>e?.seq!==seq+added.length-n))return null;
+    history=seq===null?added:[...added,...history].slice(0,250);
+  }else if(affected.size||Object.keys(parts).length||payload.history)return null;
+
+  const raw={version,workspace,zone,today,demo,pending,period,history};
+  for(const [key,fields] of Object.entries(owners)){
+    if(!Array.isArray(state[key]))return null;
+    const rows=Object.hasOwn(parts,key)
+      ? mergePart(state[key],parts[key],fields,affected,seq===null)
+      : state[key];
+    if(!rows)return null;
+    raw[key]=rows;
+  }
+  return raw;
+}
