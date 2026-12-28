@@ -15,24 +15,34 @@ export const optional=[
 const routes=new Map([...defaults,...optional].map(([route,name])=>[route,name]));
 
 export const pages=new Map([...routes].filter(([key])=>!key.startsWith('home/')));
-// Only the fixed Obsidian destinations and canonical record IDs may enter
-// via a bookmark. Messages between windows use section names only.
+// Entry links may contain an ID. Only fixed page names may be echoed back
+// from the page to the shell and shown in the browser address bar.
 const destinations=new Set(['settings/google','settings/ollama',...profile.bookmarks]);
+export function workspaceBookmark(key){
+  if(typeof key!=='string')return '';
+  const path=key.replace(/\/$/,'');
+  if(pages.has(path)||destinations.has(path))return path;
+  if(/^calendar\/(day|month|week)$/.test(path))return path;
+  if(/^periods\/(?:day|week|month)$/.test(path))return path;
+  if(profile.route==='folio'&&/^database\/(?:items|goal|plan|project|task|book|note|life|feedback)$/.test(path))return path;
+  const [section,tab]=path.split('/');
+  if((section===profile.route||section==='folio')&&
+     (path===section||path===section+'/'+tab&&/^areas(?:-(?:work|reading|life|review))?$/.test(tab)))return path;
+  if(/^panorama\/(?:domains|monitor|rules|periods(?:\/(?:day|week|month))?|database(?:\/(?:goal|plan|project|task|book|note|life|feedback))?)$/.test(path))return path;
+  return '';
+}
 export function entrySection(key){
-  if(typeof key==='string'){
-    const [route,sub,tail]=key.split('/');
-    if((route===profile.route||route==='folio')&&tail===undefined&&
-        (!sub||/^areas(?:-(?:work|reading|life|review))?$/.test(sub)))return profile.route;
+  const bookmark=workspaceBookmark(key);
+  if(pages.has(bookmark))return bookmark;
+  if(bookmark){
+    const section=bookmark.split('/')[0];
+    return section==='folio'?profile.route:section;
   }
-  if(pages.has(key))return key;
   if(key==='assistant')return 'tasks';
-  if(key==='calendar/day'||key==='calendar/month'||key==='calendar/week')return 'calendar';
   if(typeof key==='string'&&/^calendar\/day\/(?:19|20|21)\d{2}-\d{2}-\d{2}$/.test(key))return 'calendar';
   if(typeof key==='string'&&/^calendar\/project\/[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}$/.test(key))return 'calendar';
-  if(destinations.has(key))return key.split('/')[0];
   if(typeof key!=='string')return '';
   if(/^item\/[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}\/result$/.test(key))return 'tasks';
-  if(/^panorama\/(?:domains|monitor|rules|periods(?:\/(?:day|week|month))?|database(?:\/(?:goal|plan|project|task|book|note|life|feedback))?)$/.test(key))return 'panorama';
   if(/^(?:item|record|panorama\/record)\/[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}$/.test(key))return key.startsWith('panorama/')?'panorama':'database';
   return '';
 }
@@ -80,6 +90,12 @@ export function mountWorkspace({rail,activeLayout}){
   document.body.append(view);
   const status=view.querySelector('#workspace-status'),retry=view.querySelector('button');
   let pane,ready=false,route='',pending='',initial='',timeout,focus;
+  function address(bookmark=''){
+    if(!document.documentElement.hasAttribute('data-live-desk'))return;
+    if(!bookmark&&!workspaceBookmark(location.hash.slice(1)))return;
+    const mode=activeLayout();
+    history.replaceState({...history.state,deskLayout:mode},'','#'+(bookmark||mode));
+  }
   function sync(){
     for(const a of rail.querySelectorAll('a[href]')){
       const key=a.hash.slice(1);
@@ -98,6 +114,7 @@ export function mountWorkspace({rail,activeLayout}){
   }
   function close(restore=true){
     if(!route)return;
+    address();
     clearTimeout(timeout);
     route=pending='';view.hidden=true;home.remove();
     if(label){label.textContent=homeLabel;clock.title=homeHint}
@@ -120,7 +137,7 @@ export function mountWorkspace({rail,activeLayout}){
   }
   function loading(){
     message('正在打开'+pages.get(route)+'…');
-    timeout=setTimeout(()=>message('暂时无法打开'+library+'，请重试。',true),8000);
+    timeout=setTimeout(()=>message('暂时无法打开'+pages.get(route)+'，请确认本机工作台已启动后重试。',true),8000);
   }
   function load(key=route){
     pane?.remove();
@@ -147,10 +164,12 @@ export function mountWorkspace({rail,activeLayout}){
   }
   document.addEventListener('review:theme',sendTheme);
   function open(key){
+    key=workspaceBookmark(key)||key;
     const section=entrySection(key);
     if(!section)return;
     if(!route)focus=document.querySelector('body > iframe.show')?.returnFocus;
     route=section;
+    address(workspaceBookmark(key)||section);
     view.hidden=false;
     if(!home.isConnected)(again||calendar).after(home);
     document.body.classList.add('workspace-active');
@@ -224,7 +243,14 @@ export function mountWorkspace({rail,activeLayout}){
       if(data.type==='desk:edit-rail')document.getElementById('review-edit')?.click();
       return;
     }
-    if(!messageFields(data,'route')||!pages.has(data.route))return;
+    if(!data)return;
+    if(data.type==='desk:unavailable'&&messageFields(data,'route')&&pending&&pending===data.route){
+      message(pages.get(pending)+'暂时无法读取本机数据，请重试。',true);
+      return;
+    }
+    if(!pages.has(data.route))return;
+    if(!messageFields(data,'route')&&!(messageFields(data,'route','bookmark')&&data.bookmark&&
+        workspaceBookmark(data.bookmark)===data.bookmark&&entrySection(data.bookmark)===data.route))return;
     if(data.type==='desk:ready'&&!ready){
       ready=true;sendTheme();
       if(!route)return;
@@ -234,6 +260,7 @@ export function mountWorkspace({rail,activeLayout}){
     }else if(data.type!=='desk:route'||!ready||!route||(pending&&pending!==data.route))return;
     clearTimeout(timeout);
     pending=initial='';route=data.route;
+    address(data.bookmark||route);
     pane.title=library+' · '+pages.get(route);
     status.hidden=true;pane.inert=false;
     sync();
@@ -264,7 +291,7 @@ export function mountWorkspace({rail,activeLayout}){
     if(a&&!event.defaultPrevented&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey)close(a.hash===location.hash);
   });
   function enter(){
-    const url=new URL(location.href),key=url.hash.slice(1);
+    const url=new URL(location.href),raw=url.hash.slice(1),key=workspaceBookmark(raw)||raw;
     const section=entrySection(key);
     // A layout opened via its URL need not be the saved preference. Keep
     // that live layout under a detail page without changing the preference.
@@ -274,6 +301,7 @@ export function mountWorkspace({rail,activeLayout}){
     if(url.searchParams.has('scope'))url.searchParams.delete('scope');
     let mode=key.startsWith('home/')?key.slice(5):key;
     if(layoutById.has(current))mode=current;
+    else if(section&&layoutById.has(history.state?.deskLayout))mode=history.state.deskLayout;
     if(!layoutById.has(mode))try{mode=localStorage.getItem('review:last-home')}catch{}
     url.hash=layoutById.has(mode)?mode:'atlas';
     if(url.href!==location.href)history.replaceState(history.state,'',url);

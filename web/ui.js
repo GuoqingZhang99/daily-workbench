@@ -58,6 +58,15 @@ export const option=(v,t,sel)=>`<option value="${h(v)}" ${String(v)===String(sel
 export const mono=(s)=>`<div class="prose">${h(s)}</div>`;
 export const titleOf=(s,id)=>s.map.get(id)?.title||'未关联';
 export const membership=(s,t,u,d)=>s.commitments.some(c=>c.active&&c.target===t&&c.unit===u&&c.first===(u==='week'?monday(d):d));
+export function groupRows(rows,keyFor){
+  const groups=new Map();
+  for(const row of rows){
+    const key=keyFor(row);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
+  return groups;
+}
 export function index(s){
   s.map=new Map(s.items.map(i=>[i.id,i]));s.byKind={};s.children=new Map();
   for(const name of Object.keys(labels))s.byKind[name]=[];

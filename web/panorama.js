@@ -1,5 +1,5 @@
 import {I, h, btn, iconBtn, ref, labels, kinds, names, active, option,
-  projectInfo, totals, fmt, stamp, shift, monday, week, index} from './ui.js';
+  projectInfo, totals, fmt, stamp, shift, monday, week, index, groupRows} from './ui.js';
 import {stageLabel, canArrange} from './task-state.js';
 import {taskBin} from './task-trash.js';
 
@@ -7,8 +7,8 @@ const pages = ['folio', 'domains', 'monitor', 'periods', 'database', 'rules'];
 const titles = {folio:'全景工作区',domains:'领域看板',monitor:'待跟进',periods:'复盘中心',
   database:'全部资料',rules:'规则与操作',record:'记录详情',trash:'回收站'};
 const units = {day:'日', week:'周', month:'月'};
-// In a shared workspace these views live under #panorama. The standalone
-// distribution uses its original top-level bookmarks, including #folio.
+// The overview lives under #panorama in both editions. Some sections also
+// appear as standalone sidebar entries.
 function routeFor(v){
   if(v.name!=='panorama')return {name:v.name,id:v.id,path:key=>key};
   const [page,id]=(v.id||'').split('/');
@@ -29,14 +29,45 @@ const due = (x, today) => !x.due || !active(x) ? '' :
   x.due===today ? '今天到期' : (x.due<today?'已逾期 ':'期限 ')+titleDate(x.due,today);
 const byDue = (a,b) => (a.due||'z').localeCompare(b.due||'z') || b.priority-a.priority;
 
-// Keep the reference to the same snapshot that app.js indexes after its version check.
-export async function fetchPanorama(app, v, data){
+function reviewRange(v,data){
   const {name,id}=routeFor(v);
-  const unit = name==='periods' && Object.hasOwn(units,id) ? id : 'day';
-  const report = ['folio','periods'].includes(name)
-    ? await app.api('/report?'+new URLSearchParams({unit,day:v.date||data.today})) : null;
-  if(report && report.cutoff!==data.version)return null;
-  return {mode:'builtin', version:data.version, now:new Date().toISOString(), deskState:data, report};
+  const day=v.date||data.today;
+  if(name==='periods'&&id==='week'){
+    const first=monday(day);
+    return {unit:id,first,last:shift(first,6)};
+  }
+  if(name==='periods'&&id==='month'){
+    const first=day.slice(0,8)+'01';
+    return {unit:id,first,last:shift(shift(first,32).slice(0,8)+'01',-1)};
+  }
+  return {unit:'day',first:day,last:day};
+}
+
+// The date controls and the saved versions use the workspace snapshot.
+// A missing report never gets synthetic metrics or enables a write editor.
+export function incompletePanorama(v,data){
+  return {mode:'builtin',version:data.version,now:new Date().toISOString(),deskState:data,
+    period:reviewRange(v,data),report:null,reportError:'复盘数据暂未载入。'};
+}
+
+// Keep the reference to the same snapshot that app.js indexes after its version check.
+export async function fetchPanorama(app,v,data){
+  const model=incompletePanorama(v,data);
+  if(!['folio','periods'].includes(routeFor(v).name))return {...model,reportError:''};
+  const {unit,first,last}=model.period;
+  let report;
+  try{
+    report=await app.api('/report?'+new URLSearchParams({unit,day:v.date||data.today}));
+  }catch(error){
+    const status=error?.code??error?.status;
+    const networkFailure=status===0||status==null&&error instanceof TypeError;
+    if(!networkFailure&&!(status>=500&&status<600))throw error;
+  }
+  if(app.s?.workspace&&app.s.workspace!==data.workspace||
+     report?.workspace&&report.workspace!==data.workspace)throw Error('工作区已变化，请重新打开工作台。');
+  if(!report)return model;
+  if(report.cutoff!==model.version||report.unit!==unit||report.first!==first||report.last!==last)return null;
+  return {...model,report,reportError:''};
 }
 
 function panel(title, icon, body, tools='', count=null){
@@ -113,9 +144,15 @@ function appointment(s,slot,showDay=false){
     iconBtn('unslot','close','移除此时段 · '+time,slot.id);
   return row(target,meta(slot.minutes+' 分钟',!editable&&status(target)),tools,`<time>${h(time)}</time>`);
 }
-function overview(s,r,path){
-  const date=r.first, activeTasks=s.byKind.task.filter(active);
-  const planned=new Set(r.planned.filter(c=>c.active).map(c=>c.target));
+function reviewUnavailable(message){
+  return `<div class="pn-report-notice">
+    <span role="status">${h(message)}</span>
+    <button type="button" class="btn pn-action" data-pn-retry aria-label="重试加载复盘">重试</button>
+  </div>`;
+}
+function overview(s,r,path,date,error){
+  const activeTasks=s.byKind.task.filter(active);
+  const planned=new Set(s.commitments.filter(c=>c.active&&c.unit==='day'&&c.first===date).map(c=>c.target));
   const slots=s.activeSlots.filter(t=>t.day===date);
   const scheduled=new Set(slots.map(x=>x.target));
   const reason=t=>meta(planned.has(t.id)&&'日计划',scheduled.has(t.id)&&'已排期');
@@ -142,7 +179,8 @@ function overview(s,r,path){
   const pending=s.byKind.feedback.filter(active);
   const inbox=panel('反馈','feedback',list(pending,recordRow,'没有待处理的反馈。',3,'feedback'),
     create('feedback','反馈')+go('feedback','全部'),pending.length);
-  const review=panel('当天复盘','review',metrics(r),writeReview(s,r)+go(path('periods'),'复盘中心'));
+  const review=panel('当天复盘','review',r?metrics(r):reviewUnavailable(error),
+    (r?writeReview(s,r):'')+go(path('periods'),'复盘中心'));
   return columns(queue+goals+work+inbox,agenda+review+library,'pn-overview');
 }
 
@@ -151,7 +189,7 @@ function domains(s){
   const plans=panel('目标与规划','target',list(work,x=>strategyRow(s,x),'暂无目标或规划。'),create('goal','目标')+create('plan','规划'));
   const group=(kind,title,field,add)=>{
     const records=s.byKind[kind];
-    const groups=Map.groupBy(records, x=>field(x)||'未分类');
+    const groups=groupRows(records,x=>field(x)||'未分类');
     const body=Array.from(groups,([key,items])=>`<h3>${h(key)}<small>${items.length}</small></h3>${items.map(recordRow).join('')}`).join('');
     return panel(title,kinds[kind],body||hint('暂无'+labels[kind]+'记录。'),create(kind,add),records.length);
   };
@@ -179,10 +217,13 @@ function metrics(r){
 function writeReview(s,r){
   return r.first<=s.today ? btn('review','写复盘','edit','pn-action') : hint('周期开始后可以写复盘。');
 }
-function periods(s,r,path){
+function periods(s,r,path,period,error){
   const tabs=Object.entries(units).map(([key,title])=>
-    `<a href="#${path('periods/'+key)}" ${key===r.unit?'aria-current="page"':''}>${title}复盘</a>`).join('');
-  const range=r.first===r.last?r.first:r.first+' 至 '+r.last;
+    `<a href="#${path('periods/'+key)}" ${key===period.unit?'aria-current="page"':''}>${title}复盘</a>`).join('');
+  const nav=`<nav class="pn-tabs" aria-label="复盘周期">${tabs}</nav>`;
+  const range=period.first===period.last?period.first:period.first+' 至 '+period.last;
+  const history=reviewHistory(s,period.unit,period.first);
+  if(!r)return nav+columns(panel(range,'review',reviewUnavailable(error)),history);
   const summary=panel(range,'review',metrics(r),writeReview(s,r));
   const entries=(ids,empty)=>list(ids.map(id=>s.map.get(id)).filter(Boolean),x=>row(x,labels[x.kind]),empty);
   const baseline=r.baselineAt?hint('原计划兑现 '+r.done.length+' / '+r.original.length)+
@@ -194,14 +235,15 @@ function periods(s,r,path){
     r.completedProjects.map(x=>row(s.map.get(x.id),meta('已验收',x.day,x.evidence))).join('')+
     r.progress.map(x=>row(s.map.get(x.project),meta(x.effective,x.result))).join('')||hint('本期没有验收或进展。'));
   const notes=panel('笔记与生活','note',list(r.records,x=>recordRow(s.map.get(x.id)),'本期没有新增记录。'));
-  const versions=s.reviews.filter(x=>x.unit===r.unit);
-  const history=panel('已保存的'+units[r.unit]+'复盘','saved',list(versions,x=>`<details class="pn-version" data-section="pn-${h(x.id)}">
+  return nav+columns(summary+actual+facts,history+notes);
+}
+function reviewHistory(s,unit,first){
+  const versions=s.reviews.filter(x=>x.unit===unit);
+  return panel('已保存的'+units[unit]+'复盘','saved',list(versions,x=>`<details class="pn-version" data-section="pn-${h(x.id)}">
     <summary>${h(x.first)} · 第 ${x.version} 版 · 完成 ${x.snapshot.actual.length} 项</summary>
     <p>${h(x.reflection)}</p>${x.followup?`<p>下一步 · ${h(x.followup)}</p>`:''}
     <small>${h(stamp(x.confirmed,s.zone))} 确认</small>
-    ${x.first!==r.first?btn('date','查看该期','calendar','pn-action',x.first):''}</details>`,'还没有保存复盘。'),'',versions.length);
-  return `<nav class="pn-tabs" aria-label="复盘周期">${tabs}</nav>`+
-    columns(summary+actual+facts,history+notes);
+    ${x.first!==first?btn('date','查看该期','calendar','pn-action',x.first):''}</details>`,'还没有保存复盘。'),'',versions.length);
 }
 
 function rules(s,v,packageAvailable,path){
@@ -288,14 +330,15 @@ export function panoramaPage(model,v){
   const s=model.deskState, r=model.report;
   if(!s.map)index(s);
   const route=routeFor(v),{name,id,path}=route;
+  const period=model.period||r||reviewRange(v,s);
   const current=name==='record'?'database':name;
   const nav=pages.map(key=>`<a href="#${path(key)}" ${key===current?'aria-current="page"':''}>${key==='folio'?'总览':titles[key]}</a>`).join('');
   const content={
-    folio:()=>overview(s,r,path), domains:()=>domains(s), monitor:()=>monitor(s),
-    periods:()=>periods(s,r,path), rules:()=>rules(s,v,model.packageAvailable,path), database:()=>database(s,v,route),
+    folio:()=>overview(s,r,path,period.first,model.reportError), domains:()=>domains(s), monitor:()=>monitor(s),
+    periods:()=>periods(s,r,path,period,model.reportError), rules:()=>rules(s,v,model.packageAvailable,path), database:()=>database(s,v,route),
     record:()=>record(s,id,path), trash:()=>taskBin(s)
   };
-  const date=['folio','periods','rules'].includes(name)?dateTools(s,v,r):'';
+  const date=['folio','periods','rules'].includes(name)?dateTools(s,v,period):'';
   const add=name==='folio'?btn('create','新建任务','plus','primary','task'):'';
   return `<div id="panorama"><header class="pn-head"><h1>${h(titles[name])}</h1>${date}${add}</header>
     <nav class="pn-nav" aria-label="全景工作区">${nav}</nav>${content[name]()}</div>`;
@@ -305,8 +348,21 @@ export function bindPanorama(app,desk,model){
   // The shared review and carry editors read the displayed period from app.v.
   const {v,s}=app;
   if(model.report)v.report=model.report;
+  else delete v.report;
   const root=desk.querySelector('#panorama');
   const route=routeFor(v);
+  const retry=root?.querySelector('[data-pn-retry]');
+  if(retry)retry.onclick=async()=>{
+    if(retry.disabled||retry.isConnected===false||app.v!==v)return;
+    retry.disabled=true;
+    retry.setAttribute('aria-busy','true');
+    try{await app.refresh()}
+    catch(error){if(app.v===v)app.toast(error.message)}
+    finally{
+      retry.disabled=false;
+      retry.removeAttribute('aria-busy');
+    }
+  };
   if(!root || route.name!=='database')return;
   const query=root.querySelector('input[type=search]'), scope=root.querySelector('select');
   const results=root.querySelector('[data-pn-results]');

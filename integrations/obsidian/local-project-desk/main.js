@@ -13,7 +13,15 @@ const urgency = ['未定', '低', '中', '高'];
 const stateLabel = { open: '待办', doing: '进行中', waiting: '等待', paused: '暂停', planned: '筹备', active: '进行中', done: '完成' };
 const originLabel = { note: '笔记', book: '阅读', life: '生活' };
 const recordLabels = {goal:'目标',plan:'规划',project:'项目',task:'任务',book:'书籍',note:'笔记'};
-const destinations = [['全景工作区','folio'], ['全部资料','database'], ['项目','projects'], ['任务','tasks'], ['阅读与记录','records'], ['复盘','review']];
+// Keep the same shortcuts in the installed plugin and the distributed one.
+// Only the optional collections below differ between editions.
+const workspaceLinks = [
+  ['全景工作区','panorama'], ['任务','tasks'], ['项目','projects'], ['计划与日历','calendar'],
+  ['目标与规划','goals'], ['阅读与笔记','records/cards'], ['反馈','feedback'], ['复盘','review'],
+  ['健身','fitness'], ['回收站','trash'], ['设置与数据','settings'],
+  ['周排期','calendar/planner'], ['阅读与记录','records'], ['复盘中心','periods']
+];
+const destinations = [...workspaceLinks, ...[["领域工作区","folio"],["领域看板","domains"],["待跟进","monitor"],["规则与操作","rules"],["全部资料","database"]]];
 
 class DeskError extends Error {
   constructor(message, status = 0) { super(message); this.status = status; }

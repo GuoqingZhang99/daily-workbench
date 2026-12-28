@@ -1,5 +1,5 @@
 import {art} from './icons.js';
-import {layoutById} from './layout-catalog.js';
+import {layoutById,layoutAtAddress} from './layout-catalog.js';
 import {mountRailEditor} from './rail-editor.js';
 import {defaults,optional,mountWorkspace} from './workspace-switch.js';
 
@@ -7,10 +7,7 @@ const head=document.querySelector('body > header');
 const example=document.documentElement.hasAttribute('data-example-desk');
 const canSwitch=document.documentElement.hasAttribute('data-example-available');
 const pref='review:sidebar-open';
-function activeLayout(){
-  const key=location.hash.slice(1);
-  return layoutById.has(key)?key:'atlas';
-}
+const activeLayout=()=>layoutAtAddress();
 function link([route,name,icon]){
   const a=document.createElement('a');
   a.href='#'+route;

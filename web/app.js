@@ -23,7 +23,7 @@ import {isFolio,fetchFolio,folioPage,bindFolio} from './folio.js';
 import {folioRoute,openFolioAssistant} from './app-edition.js';
 import {apiRoot,isExample,sessionRejected,singleSession} from './desk-endpoint.js';
 import {observeDesk} from './desk-events.js';
-import {fetchPanorama,panoramaPage,bindPanorama} from './panorama.js';
+import {fetchPanorama,incompletePanorama,panoramaPage,bindPanorama} from './panorama.js';
 import {bindFitnessPage} from './fitness.js';
 import {bindSettingsPage} from './settings-page.js';
 import {screen,shell,bindCalendarSummary} from './screens.js';
@@ -57,7 +57,8 @@ const session=singleSession(async()=>{
   if(location.pathname==='/workspace-pane.html'&&(window.parent!==window.top||window.frameElement?.id!=='workspace-pane')){
     throw Error('请从工作台打开个人库。');
   }
-  const r=await fetch(endpoint+'/session',{headers:{'x-desk-client':'web'},signal:AbortSignal.timeout(10000)});
+  const r=await fetch(endpoint+'/session',{headers:{'x-desk-client':'web'},signal:AbortSignal.timeout(10000)})
+    .catch(()=>{throw Error('本机会话不可用，请刷新工作台')});
   if(!r.ok)throw Error('本机会话不可用，请刷新工作台');
   const j=await r.json();
   if(!j.workspace||Boolean(j.example)!==example||workspaceId&&workspaceId!==j.workspace)
@@ -70,10 +71,17 @@ const session=singleSession(async()=>{
 });
 async function api(path,method='GET',data,retry=true){
   const timed=method==='GET'&&/^\/(?:state|changes|bodies|capabilities)(?:[/?]|$)/.test(path);
+  const report=method==='GET'&&path.startsWith('/report?');
+  const timeout=report?5000:timed?(path==='/capabilities'?20000:10000):0;
   const r=await fetch(endpoint+path,{method,headers:{'Content-Type':'application/json','x-desk-token':token},
-    signal:timed?AbortSignal.timeout(path==='/capabilities'?20000:10000):undefined,
-    body:data?JSON.stringify(data):undefined}).catch(()=>{throw Error(method==='GET'?'暂时无法读取本机数据，请重试。':'本机服务未连接，变更尚未确认。保留当前输入并重试。')});
-  const obj=await r.json();
+    signal:timeout?AbortSignal.timeout(timeout):undefined,
+    body:data?JSON.stringify(data):undefined}).catch(()=>{throw Object.assign(Error(method==='GET'?'暂时无法读取本机数据，请重试。':'本机服务未连接，变更尚未确认。保留当前输入并重试。'),{code:0})});
+  let obj;
+  try{obj=await r.json()}
+  catch(error){
+    if(!report)throw error;
+    throw Object.assign(Error('复盘数据暂时无法读取。'),{code:r.ok?0:r.status});
+  }
   if(!r.ok){
     if(retry&&sessionRejected(r.status,obj)){await session();return api(path,method,data,false)}
     const e=Error(obj.error||'请求失败');e.code=r.status;e.data=obj;throw e
@@ -165,6 +173,7 @@ function route(){
     }
   }).catch(error=>{
     if(current!==app.v)return;
+    workspacePane?.unavailable();
     if(name!=='item')return fault(error);
     itemNotice(cached?'暂时无法更新，正在显示已载入的记录。':'暂时无法打开记录。');
     if(cached)return readNote(current,serial);
@@ -195,7 +204,7 @@ async function readNote(v,ticket){
     itemNotice('正文暂时无法读取。');
   }
 }
-async function refresh(painted=null){
+async function refresh(painted=null,attempt=0){
  const ticket=++serial,v=app.v;
  const previous=app.s;
  const date=v.date||previous?.today;
@@ -232,18 +241,24 @@ async function refresh(painted=null){
    v.name==='settings'&&!example?api('/devices').then(d=>d.devices):null
  ]);
  if(ticket!==serial)return;
- if([report,weekly].some(r=>r&&r.cutoff!==data.version))return refresh();
- if(isFolio(v)){
-   const model=await fetchFolio(app,v,data);
-   if(ticket!==serial)return;
-   if(!model||model.version!==data.version)return refresh();
+ if([report,weekly].some(r=>r&&r.cutoff!==data.version)){
+   if(attempt<2)return refresh(null,attempt+1);
+   throw Error('复盘期间数据已变化，请重试。');
+ }
+ const panorama=v.name==='panorama';
+ if(panorama||isFolio(v)){
+   let model=await (panorama?fetchPanorama:fetchFolio)(app,v,data);
+   if(ticket!==serial||v!==app.v)return;
+   if(!model||model.version!==data.version){
+     // A second writer may have committed between /state and /report.
+     // Never mix revisions or let a busy database trap navigation in a loop.
+     if(attempt<2)return refresh(null,attempt+1);
+     if(!panorama&&!(folioRoute==='folio'&&v.name==='periods'))throw Error('资料刚刚变化，请重试。');
+     model=incompletePanorama(v,data);
+   }
    model.deskState=data;
-   v.folio=model;
- }else if(v.name==='panorama'){
-   const model=await fetchPanorama(app,v,data);
-   if(ticket!==serial)return;
-   if(!model||model.version!==data.version)return refresh();
-   v.panorama=model;
+   if(panorama)v.panorama=model;
+   else v.folio=model;
  }
  app.s=index(data);
  if(home)v.daily=report;

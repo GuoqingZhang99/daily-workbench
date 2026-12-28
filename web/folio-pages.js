@@ -2,7 +2,7 @@ import {archivedTasks,taskBin} from './task-trash.js';
 import {styledValue} from './folio-styles.js';
 import {art} from './desk-icons.js';
 import {boardHeader,visibleDecks,iconFor} from './folio-layout.js';
-import {h,I} from './ui.js';
+import {h,I,groupRows} from './ui.js';
 import {domainPanel,moduleNames,decksFor,monitorPage,sheets as listAll} from './domains.js';
 import {viewHTML} from './folio-views.js';
 import {action,localDate} from './folio-editor.js';
@@ -75,7 +75,7 @@ function directoryCreate(b){
   return `<button type="button" class="btn icon" data-fx="create" data-arg="${h(b.id)}" aria-label="${label}" title="${label}">${I('plus',16)}</button>`;
 }
 function directory(m){
-  const grouped=Map.groupBy(listAll(m),b=>b.group||'未分组');
+  const grouped=groupRows(listAll(m),b=>b.group||'未分组');
   return helper('全部资料库',Object.keys(m.schema).length+' 个资料库。选择资料库查看记录、属性和关联。',anchor('database/items','工作台记录','stack','fx-soft')+action('find','搜索记录和属性','','search','primary'))+
     `<div class="fx-directory">${[...grouped.entries()].map(([name,items])=>`<section class="panel"><h2>${h(name)}</h2>${items.map(b=>`<div class="fx-dir"><a href="#database/${b.id}"><small>${b.id}</small><b>${h(b.name)}</b><span>${m.rows[b.id].length}</span></a>${b.native?'<small>只读</small>':directoryCreate(b)}</div>`).join('')}</section>`).join('')}</div>`+history(m);
 }

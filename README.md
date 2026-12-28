@@ -1,6 +1,6 @@
 # Daily Workbench · 日常工作台
 
-**v0.3.1** · [快速开始](#快速开始) · [讲义印刷](#讲义印刷) · [可选连接](#可选连接) · [升级记录](CHANGELOG.md) · [引用与许可](#引用与许可)
+**v0.3.2** · [快速开始](#快速开始) · 启动后打开[全景工作区](http://127.0.0.1:43130/#panorama) · [讲义印刷](#讲义印刷) · [可选连接](#可选连接) · [升级记录](CHANGELOG.md) · [引用与许可](#引用与许可)
 
 把项目拆成任务，拖到日历里的空档。完成一项，就能看见接下来可以做什么。在项目里查成果和依据，到周末再对照原计划，看看哪些事如期完成，哪些临时加入。
 
@@ -10,34 +10,31 @@
 
 ## 快速开始
 
-需要 **Node.js 22.21.0 或更高版本**和现代浏览器。无需 `npm install`，也无需登录。
+需要 **Node.js 22.21.0 或更高版本**和现代浏览器。无需 `npm install` 或登录。已有旧版数据时，先看[保留工作区升级](#保留工作区升级)。
+
+1. 到[最新发布页](https://github.com/GuoqingZhang99/daily-workbench/releases/latest)下载 **Source code (zip)** 并完整解压，或用 `git clone https://github.com/GuoqingZhang99/daily-workbench.git` 获取代码。
+2. 在同时包含 `package.json` 和 `server.mjs` 的目录打开终端，运行 `npm start` 或 `node server.mjs`。使用期间保持终端开启，按 `Ctrl+C` 停止服务。
+3. 在同一台电脑打开[全景工作区](http://127.0.0.1:43130/#panorama)或[日常工作台](http://127.0.0.1:43130/)。不要直接双击 HTML 文件。
+
+全景汇总项目、任务和进展，[领域工作区](http://127.0.0.1:43130/#folio)按主题整理资料。两页与八套排版共用同一工作区。
+
+侧栏页面可以刷新、收藏，点「工作台」回到原排版。复制地址只保留页面位置，不带记录编号、搜索词或筛选条件。对方也要先启动程序，看到的是自己电脑上的记录。页面未载入时，确认服务在运行，再点「重试」。
+
+首次创建工作区时载入 **137 条工作记录**。已有目录即使为空也不会重新填充。修改保存在本机，不会自动同步到其他电脑。
+
+### 保留工作区升级
+
+先用旧版「设置与数据」创建本地备份，按 `Ctrl+C` 停止旧服务。保留旧目录，把新版 ZIP 解压或重新克隆到**另一个文件夹**。
+
+找到旧版解压目录下的 `data/personal`，确认里面有 `desk.sqlite`。以前用过 `--root` 的，找到当时指定的目录。在新版程序目录打开终端，把下方引号里的内容换成原工作区的完整目录路径。
 
 ```sh
-git clone https://github.com/GuoqingZhang99/daily-workbench.git
-cd daily-workbench
-npm start
+node server.mjs --root "原工作区的完整路径"
 ```
 
-也可以下载并解压仓库，在项目根目录运行 `node server.mjs`。保持终端开启，按 `Ctrl+C` 停止服务。
+以后用这条命令代替 `npm start`。v0.2 的全景书签曾用 `#folio`，升级后请改用[全景工作区](http://127.0.0.1:43130/#panorama)。
 
-启动后打开 **[日常工作台 · 127.0.0.1:43130](http://127.0.0.1:43130/)**。八套排版和侧栏共用一个工作区。
-
-工作区目录尚不存在时，程序会创建它并载入 **137 条工作记录**。可以直接编辑这些记录，也可以添加自己的任务。已有目录即使为空也不会重新填充。修改保存在本机，不会自动同步到其他电脑。
-
-<details>
-<summary><strong>已有工作区？</strong>　保留数据升级</summary>
-
-仓库历史已调整。先在「设置与数据」创建完整备份，停止旧服务。保留原目录，把新版克隆到旁边的新文件夹。下面假设旧目录名为 `daily-workbench`，且使用默认数据位置。
-
-```sh
-git clone https://github.com/GuoqingZhang99/daily-workbench.git daily-workbench-new
-cd daily-workbench-new
-node server.mjs --root "../daily-workbench/data/personal"
-```
-
-原来使用自选目录的，把 `--root` 后的路径换成原工作区目录。以后继续用同一路径启动。已有记录不会被初始内容覆盖，另存的数据仍在原目录，不会自动合并或重置。
-
-</details>
+使用旧版 Obsidian 插件时，请同时更新插件。退出 Obsidian，用新版 `integrations/obsidian/local-project-desk/` 中的 `main.js`、`manifest.json` 和 `styles.css` 替换原插件目录下的同名文件，保留设置和笔记。重新打开后，插件菜单可直达全部 19 个侧栏页面。
 
 ## 讲义印刷
 
@@ -111,7 +108,7 @@ node server.mjs --root "../recovered-workbench"
 
 ## 引用与许可
 
-> GuoqingZhang99. *Daily Workbench* (v0.3.1). 2026-12-28. [GitHub 仓库](https://github.com/GuoqingZhang99/daily-workbench)
+> GuoqingZhang99. *Daily Workbench* (v0.3.2). 2026-12-28. [GitHub 仓库](https://github.com/GuoqingZhang99/daily-workbench)
 
 引用时注明实际查看的版本或提交标识。机器可读信息见 [CITATION.cff](CITATION.cff)。
 

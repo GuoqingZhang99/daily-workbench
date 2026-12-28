@@ -20,6 +20,13 @@ export const layouts=Object.freeze([
 ]);
 export const homes=layouts.map(({id,name,special})=>[id,name,special]);
 export const layoutById=new Map(layouts.map(x=>[x.id,x]));
+// A sidebar page owns the address bar while open. Keep the underlying layout
+// in this history entry only, without changing the user's saved preference.
+export function layoutAtAddress(hash=location.hash,state=history.state){
+  const key=hash.slice(1);
+  if(layoutById.has(key))return key;
+  return layoutById.has(state?.deskLayout)?state.deskLayout:'atlas';
+}
 // Reviewed for every layout. Short names are also used by the matrix tests.
 export const sharedActions=Object.freeze({
  stages:'行内状态',sort:'按项目与状态排序',focus:'专注与任务状态独立',remarks:'待办和日程悬停详情',

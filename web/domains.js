@@ -1,11 +1,11 @@
-import {h,I,btn} from './ui.js';
+import {h,I,btn,groupRows} from './ui.js';
 import {action} from './folio-editor.js';
 
 // A package describes its own collections, views and groups. Keep its display
 // names out of route keys, selectors and preference paths.
 export const sheets=m=>Object.values(m.schema).sort((a,b)=>a.id.localeCompare(b.id));
 const groupOf=b=>b.group||'未分组';
-const grouped=m=>Map.groupBy(sheets(m),groupOf);
+const grouped=m=>groupRows(sheets(m),groupOf);
 const domainId=items=>'d'+items[0].id;
 const count=(m,items)=>items.reduce((n,b)=>n+m.rows[b.id].length,0);
 const dbLink=b=>`<a class="btn fx-soft" href="#database/${h(b.id)}">${I('stack',15)}${h(b.name)}</a>`;

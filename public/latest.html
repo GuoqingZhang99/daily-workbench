@@ -44,7 +44,7 @@ body.personal-home .clock{color:var(--wb-fg,#374780);font-weight:600}
 <button type="button" id="again" title="重新载入当前方案，清除本次试用改动" aria-label="刷新当前方案"><span>刷新</span></button></header>
 <script type="module">
 import './common-sidebar.js?workspace-pane';
-import {homes as modes} from './layout-catalog.js';
+import {homes as modes,layoutAtAddress} from './layout-catalog.js';
 const nav=document.querySelector('nav'),refresh=document.querySelector('#again'),frames=new Map();
 const live=document.documentElement.hasAttribute('data-live-desk');
 function notice(text){
@@ -134,7 +134,7 @@ if(!live){
 }
 
 function show(){
- const key=location.hash.slice(1),[id,label]=modes.find(t=>t[0]===key&&!(key==='daily'&&versions&&!versions.daily))||modes[0];selected=id;
+ const key=layoutAtAddress(),[id,label]=modes.find(t=>t[0]===key&&!(key==='daily'&&versions&&!versions.daily))||modes[0];selected=id;
  const title=(live?'日常工作台':'试用排版')+' · '+label;
  if(!document.body.classList.contains('workspace-active'))document.title=title;
  for(const a of nav.children)if(a.hash==='#'+id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');

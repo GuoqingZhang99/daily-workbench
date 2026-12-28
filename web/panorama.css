@@ -66,6 +66,13 @@
 #panorama .pn-source time {color:inherit;font-variant-numeric:tabular-nums}
 #panorama .pn-source .pn-link {font-size:inherit}
 #panorama .pn-more {display:flex;justify-content:flex-end}
+#panorama .pn-report-notice {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:4px 10px;padding:6px 0;font-size:13px;color:var(--sub);
+}
+#panorama [data-pn-retry]{border:1px solid var(--line);padding-inline:12px}
+#panorama [data-pn-retry]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#panorama [data-pn-retry]:disabled{cursor:progress}
 #panorama .pn-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0 3px}
 #panorama .pn-metrics dt {font-size:12px;color:var(--sub)}
 #panorama .pn-metrics dd {margin:2px 0;font-size:21px;line-height:1.3;font-weight:550;color:var(--ink)}

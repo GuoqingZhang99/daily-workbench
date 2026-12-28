@@ -1,8 +1,9 @@
 import {layoutById} from './layout-catalog.js';
 import {applyFrameTheme} from './workbench-theme.js';
-import {entrySection,messageFields,pages,trialControl} from './workspace-switch.js';
+import {entrySection,messageFields,pages,workspaceBookmark,trialControl} from './workspace-switch.js';
 
-// Send only the owning section, never a record title, path or identifier.
+// Only share section names and fixed, validated tabs. An open
+// record, date, search query or filter never becomes part of the outer URL.
 function section(s,v){
   if(v.name==='record')return 'database';
   if(v.name==='item'){
@@ -25,12 +26,14 @@ export async function mountWorkspacePane(route){
     document.head.append(sheet);
   });
   document.body.classList.add('workspace-pane');
-  let ready=false,last,requested=false;
+  let ready=false,last,lastBookmark,requested=false;
   const send=data=>window.parent.postMessage(data,location.origin);
   function publish(page){
-    if(!pages.has(page)||!requested&&page===last)return;
-    send({type:ready?'desk:route':'desk:ready',route:page});
-    ready=true;last=page;requested=false;
+    const key=workspaceBookmark(location.hash.slice(1));
+    const bookmark=key&&entrySection(key)===page?key:'';
+    if(!pages.has(page)||!requested&&page===last&&bookmark===lastBookmark)return;
+    send({type:ready?'desk:route':'desk:ready',route:page,...(bookmark&&bookmark!==page?{bookmark}:{})});
+    ready=true;last=page;lastBookmark=bookmark;requested=false;
   }
   window.addEventListener('message',event=>{
     if(event.source!==window.parent||event.origin!==location.origin)return;
@@ -58,6 +61,10 @@ export async function mountWorkspacePane(route){
     dataBacked:window.parent.document.documentElement.hasAttribute('data-live-desk'),
     get mode(){return mode},
     rendered(s,v){publish(section(s,v))},
+    unavailable(){
+      const page=entrySection(location.hash.slice(1));
+      if(page)send({type:'desk:unavailable',route:page});
+    },
     editRail(){send({type:'desk:edit-rail'})},
     appearance(){send({type:'desk:appearance'})},
     hasCommand(index){return !!trialControl(mode,index)},
