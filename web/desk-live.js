@@ -138,6 +138,7 @@ function putDraft(doc,previous){
 export async function openWorkbench({notify,openPage,onCompleted}){
   const endpoint=apiRoot(),example=isExample();
   let csrf,workspace,state,writing=0,queue=Promise.resolve(),busyRead,latest=-1;
+  let release,releaseReady=false,reconnecting=false;
   let calendar=[],calendarDate='',calendarVersion=0,google;
   const frames=new Map();
   const allowed=frame=>frame.localName==='iframe'&&frame.parentNode===document.body&&
@@ -156,6 +157,8 @@ export async function openWorkbench({notify,openPage,onCompleted}){
     const result=await res.json();
     if(!res.ok&&retry&&sessionRejected(res.status,result)){await session();return api(path,method,data,false)}
     if(!res.ok)throw Object.assign(Error(result.error||'未能保存，请重试。'),{code:res.status,data:result});
+    const version=res.headers?.get('X-Workbench-Version');
+    if(version&&(path==='/events?once=1'||result.workspace===workspace&&!!result.example===example))checkRelease(version);
     return result;
   }
   const minuteInZone=()=>{
@@ -174,11 +177,39 @@ export async function openWorkbench({notify,openPage,onCompleted}){
   // Clock ticks can move the marker during a drag. Replacing the list would
   // release the browser's pointer capture and discard the pending drop.
   const dragging=f=>f.nativeDrag||f.doc.documentElement?.classList.contains('desk-pointer-drag');
+  function hasDraft(doc){
+    return !doc||doc.readyState!=='complete'||
+      !!doc.querySelector('dialog[open],.inline-form,[contenteditable=true],input:focus,textarea:focus,select:focus,.completion-offer')||
+      [...doc.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],input[type=password]')]
+        .some(el=>el.value!=='');
+  }
+  function reloadSafe(){
+    return !writing&&!currentTimer(state)&&!state.pending?.length&&!hasDraft(document)&&
+      ![...frames.values()].some(f=>f.openingProject||f.pendingTimer||f.scheduled||dragging(f))&&
+      [...document.querySelectorAll('iframe')].every(frame=>!hasDraft(frame.contentDocument));
+  }
+  function checkRelease(version){
+    if(!release){release=version;return}
+    if(release===version||releaseReady)return;
+    releaseReady=true;
+    // Even a hidden workspace pane can own an unsent chat or proposal.
+    if(!document.hidden&&!document.getElementById('workspace-pane')&&reloadSafe())return location.reload();
+    const offer=document.createElement('button');
+    offer.id='desk-update';offer.type='button';
+    offer.style.cssText='flex:none;background:var(--wb-chosen,#e6e9ff);color:var(--wb-fg,#373bb2);font-size:12px';
+    offer.textContent='新版已就绪，保存后刷新';
+    offer.onclick=()=>{
+      if(!reloadSafe())return notify('请先保存各排版的输入并处理未确认的操作。');
+      if(document.getElementById('workspace-pane')&&!window.confirm('刷新将关闭当前页面和助手对话。确认已保存所需内容？'))return;
+      location.reload();
+    };
+    document.querySelector('body > header').after(offer);
+  }
   function paint(f,{external=false,force=false}={}){
     if(!f.hooks||!allowed(f.frame)||f.frame.contentDocument!==f.doc)return;
     if(f.waiting||f.scheduled||f.painting){f.stale=true;return}
     const d=f.data,day=selected(f),clockDay=state.today;
-    if(!force&&(dragging(f)||f.doc.querySelector('dialog[open]:not([data-progress-readonly]),.inline-form,[contenteditable=true]:focus')||
+    if(!force&&(dragging(f)||releaseReady&&hasDraft(f.doc)||f.doc.querySelector('dialog[open]:not([data-progress-readonly]),.inline-form,[contenteditable=true]:focus')||
        f.doc.querySelector('input:focus,textarea:focus')?.value&&f.doc.hasFocus())){
       f.stale=true;return;
     }
@@ -229,9 +260,11 @@ export async function openWorkbench({notify,openPage,onCompleted}){
     return busyRead;
   }
   function watch(){
-    observeDesk({endpoint,workspace,api,renew:session,change(next){
+    observeDesk({endpoint,workspace,api,renew:session,offline(){reconnecting=!!release},change(next){
       latest=Math.max(latest,next);
-      if(next>state.version)update();
+      // A new server emits the same data revision after a code-only update.
+      if(reconnecting||next>state.version)update();
+      reconnecting=false;
     }});
   }
   const app={api};
@@ -490,8 +523,10 @@ export async function openWorkbench({notify,openPage,onCompleted}){
     await queue;
   };
   async function reload(){
+    if(releaseReady)return document.getElementById('desk-update')?.click();
     await flush();
     await read();
+    if(releaseReady)return;
     const f=[...frames.values()].find(visible);
     if(f){paint(f,{force:true});await refreshCalendar(selected(f),true)}
   }
@@ -515,7 +550,7 @@ export async function openWorkbench({notify,openPage,onCompleted}){
     if(!example&&localDate.format(new Date())!==state.today)await update();
     for(const f of frames.values()){
       if(!visible(f)||!f.hooks)continue;
-      if(!writing&&!dragging(f)&&!f.doc.querySelector('dialog[open],input:focus,textarea:focus,select:focus,[contenteditable=true]:focus')){
+      if(!writing&&!dragging(f)&&!(releaseReady&&hasDraft(f.doc))&&!f.doc.querySelector('dialog[open],input:focus,textarea:focus,select:focus,[contenteditable=true]:focus')){
         f.painting=true;
         try{f.hooks.render({external:false})}finally{f.painting=false}
       }

@@ -305,7 +305,7 @@ test('the launcher checks its arguments, refuses a second owner and releases loc
       assert.equal(existsSync(root),false);
       assert.equal(await run(port),undefined);
       assert.equal(existsSync(lock),false);
-      assert.match(warnings.mock.calls[1].arguments[0],/--port/);
+      assert.match(warnings.mock.calls[1].arguments[0],/端口.*已占用/);
     }finally{await occupied.close()}
     const app=await run(port);
     assert.ok(app);

@@ -4,10 +4,12 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {deskServer} from '../server/http.mjs';
+import {initializeWorkspace} from '../server/main.mjs';
+import {Store} from '../server/store.mjs';
 import {extensions} from '../server/extensions.mjs';
 import {makeDesk} from '../public/dense.js';
 
-test('all trials start on Saturday 26 December with a full example day',()=>{
+test('the base inputs are reusable and independent of the workspace clock',()=>{
   const demo=makeDesk();
   assert.equal(demo.today,'2026-12-26');
   assert.equal(new Date(demo.today+'T12:00:00Z').getUTCDay(),6);
@@ -19,6 +21,22 @@ test('all trials start on Saturday 26 December with a full example day',()=>{
   const original=tasks[0].title;
   tasks[0].title='This change must remain in the first trial';
   assert.equal(makeDesk().tasks.find(task=>task.id===tasks[0].id).title,original);
+});
+
+test('starting data belongs to one editable workspace and is not restored on restart',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'workbench-first-')),root=join(dir,'personal');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  assert.equal(initializeWorkspace(root),true);
+  const store=new Store(root,{port:0});
+  try{
+    const s=store.state();
+    assert.equal(s.items.length,137);
+    assert.equal(s.items.filter(i=>i.kind==='project').length,16);
+    assert.equal(s.slots.length,13);
+    assert.equal(s.slots.filter(slot=>slot.day==='2026-12-27').length,11);
+    assert.ok(!s.demo&&!s.example);
+  }finally{store.close()}
+  assert.equal(initializeWorkspace(root),false);
 });
 
 test('eight layouts and all personal page assets load from one loopback service',async t=>{

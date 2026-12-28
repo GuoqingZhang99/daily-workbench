@@ -4,6 +4,6 @@ type: software
 title: Daily Workbench
 authors:
   - name: GuoqingZhang99
-version: "0.3.0"
+version: "0.3.1"
 date-released: 2026-12-28
 repository-code: "https://github.com/GuoqingZhang99/daily-workbench"

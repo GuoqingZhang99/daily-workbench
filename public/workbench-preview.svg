@@ -1,0 +1,361 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="630" viewBox="0 0 820 630" font-family="Segoe UI, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="14" fill="#1c2d49" stroke-linecap="round" stroke-linejoin="round">
+  <title>日常工作台 · 总台</title>
+  <desc>左栏列出任务和项目进展，右栏显示日程和反馈。2026 年 12 月 31 日星期四，校对文件和确认报价都从十点开始，分别占用 25 分钟和 15 分钟。工作坊排练分为上午和下午两段。</desc>
+  <rect x="0.5" y="0.5" width="819" height="629" rx="10" fill="#ffffff" stroke="#cfd8e8"/>
+  <path d="M1 38V11Q1 1 11 1H809Q819 1 819 11V38Z" fill="#f5f7fb"/>
+  <path d="M1 38H819M1 75H819" stroke="#dce3ef"/>
+  <g fill="#45546e" font-size="13">
+    <rect x="11" y="6" width="65" height="26" rx="6" fill="#ffffff" stroke="#d8dfec"/>
+    <rect x="19" y="13" width="14" height="12" rx="2" fill="none" stroke="#566987" stroke-width="1.4"/>
+    <path d="M24 13V25" stroke="#566987" stroke-width="1.4"/>
+    <text x="40" y="24">侧栏</text>
+    <circle cx="96" cy="19" r="3.5" fill="#504fc9"/>
+    <text x="106" y="24" fill="#374780" font-weight="600">个人库</text>
+    <rect x="166" y="5" width="61" height="28" rx="6" fill="#e2e5ff"/>
+    <g text-anchor="middle" font-size="14">
+      <text x="196" y="24" fill="#4140b4" font-weight="700">1 总台</text>
+      <text x="258" y="24">2 大纲</text>
+      <text x="320" y="24">3 表格</text>
+      <text x="382" y="24">4 排期</text>
+      <text x="444" y="24">5 事务</text>
+      <text x="506" y="24">6 象限</text>
+      <text x="576" y="24">7 周进度</text>
+      <text x="646" y="24">8 精排</text>
+    </g>
+    <rect x="683" y="6" width="65" height="26" rx="6" fill="#e8ecff"/>
+    <text x="690" y="24" fill="#403ea9">个人日历</text>
+    <rect x="754" y="6" width="55" height="26" rx="6" fill="#ffffff" stroke="#d8dfec"/>
+    <path d="M771 17A5.3 5.3 0 1 0 771 21M771 13V17H767" fill="none" stroke="#566987" stroke-width="1.4"/>
+    <text x="776" y="24">刷新</text>
+  </g>
+  <g fill="#43546f">
+    <path d="M20 52H33M20 57H33M20 62H33" stroke="#4a5e7d" stroke-width="1.6"/>
+    <rect x="46" y="44" width="62" height="25" rx="5" fill="#eeefff"/>
+    <text x="56" y="62" fill="#4746b9" font-weight="600">工作台</text>
+    <text x="124" y="62">任务</text>
+    <text x="174" y="62">项目</text>
+    <text x="224" y="62">日历</text>
+    <text x="274" y="62">笔记</text>
+    <rect x="368" y="44" width="263" height="25" rx="5" fill="#f6f8fc" stroke="#e2e7f0"/>
+    <circle cx="382" cy="55" r="5" fill="none" stroke="#63728f" stroke-width="1.4"/>
+    <path d="M386 59L390 63" stroke="#63728f" stroke-width="1.4"/>
+    <text x="396" y="61" font-size="13" fill="#566783">搜索任务、项目或资料</text>
+    <text x="621" y="61" text-anchor="end" font-size="13" fill="#586988">Ctrl K</text>
+    <rect x="699" y="44" width="103" height="25" rx="5" fill="#eeefff"/>
+    <path d="M713 50L715 55L720 57L715 59L713 64L711 59L706 57L711 55ZM720 48V53M718 50.5H722" fill="none" stroke="#514cc6" stroke-width="1.3"/>
+    <text x="728" y="61" fill="#4641b2" font-size="13" font-weight="600">工作台助手</text>
+  </g>
+  <text x="18" y="104" font-size="23" font-weight="700">今天</text>
+  <text x="77" y="102" fill="#495d7a">12月31日，星期四</text>
+  <path d="M210 92L205 97L210 102M230 92L235 97L230 102" fill="none" stroke="#637594" stroke-width="1.6"/>
+  <g fill="#ffffff" stroke="#d4dceb">
+    <rect x="637" y="83" width="29" height="28" rx="6"/>
+    <rect x="673" y="83" width="29" height="28" rx="6"/>
+  </g>
+  <g fill="none" stroke="#586b8a" stroke-width="1.4">
+    <path d="M644 94H647M651 94H659M644 100H652M656 100H659"/>
+    <circle cx="649" cy="94" r="2"/>
+    <circle cx="654" cy="100" r="2"/>
+    <path d="M687 104A7.5 7.5 0 1 1 695 96Q695 100 691 99Q687 98 689 102Q690 104 687 104Z"/>
+    <path d="M684 94H684.4M687 92.5H687.4M691 94H691.4M683 98H683.4" stroke-width="2"/>
+  </g>
+  <rect x="709" y="83" width="93" height="28" rx="6" fill="#504fc9"/>
+  <path d="M720 97H731M725.5 91.5V102.5" stroke="#ffffff" stroke-width="1.6"/>
+  <text x="739" y="102" fill="#ffffff" font-weight="600">添加任务</text>
+  <rect x="18" y="118" width="784" height="41" rx="7" fill="#f2f5fa"/>
+  <rect x="356" y="120" width="108" height="37" rx="6" fill="#504fc9"/>
+  <g text-anchor="middle" font-weight="600" font-size="15" fill="#334866">
+    <text x="74" y="141">周一  28</text>
+    <text x="186" y="141">周二  29</text>
+    <text x="298" y="141">周三  30</text>
+    <text x="410" y="141" fill="#ffffff">周四  31</text>
+    <text x="522" y="141">周五  1</text>
+    <text x="634" y="141">周六  2</text>
+    <text x="746" y="141">周日  3</text>
+  </g>
+  <g fill="#7453c7">
+    <circle cx="70" cy="150" r="2"/><circle cx="178" cy="150" r="2"/><circle cx="514" cy="150" r="2"/><circle cx="630" cy="150" r="2"/><circle cx="742" cy="150" r="2"/>
+  </g>
+  <g fill="#16836c">
+    <circle cx="78" cy="150" r="2"/><circle cx="186" cy="150" r="2"/><circle cx="298" cy="150" r="2"/><circle cx="522" cy="150" r="2"/><circle cx="750" cy="150" r="2"/>
+  </g>
+  <g fill="#cf7931">
+    <circle cx="194" cy="150" r="2"/><circle cx="530" cy="150" r="2"/><circle cx="638" cy="150" r="2"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="402" cy="150" r="2"/><circle cx="410" cy="150" r="2"/><circle cx="418" cy="150" r="2"/>
+  </g>
+  <circle cx="26" cy="182" r="7" stroke="#506786" stroke-width="1.4" fill="none"/>
+  <path d="M26 178V182L29 184" stroke="#506786" stroke-width="1.4" fill="none"/>
+  <text x="40" y="187" font-size="13" fill="#425979">已排 3 小时 10 分</text>
+  <g text-anchor="middle" font-size="12" fill="#4d607f">
+    <text x="159" y="175">08</text>
+    <text x="251" y="175">10</text>
+    <text x="343" y="175">12</text>
+    <text x="435" y="175">14</text>
+    <text x="527" y="175">16</text>
+    <text x="619" y="175">18</text>
+    <text x="711" y="175">20</text>
+  </g>
+  <rect x="159" y="180" width="598" height="13" rx="2" fill="#edf1f8" stroke="#dde4ef"/>
+  <path d="M205 180V193M251 180V193M297 180V193M343 180V193M389 180V193M435 180V193M481 180V193M527 180V193M573 180V193M619 180V193M665 180V193M711 180V193" stroke="#d4ddec"/>
+  <rect x="205" y="180" width="23" height="13" rx="2" fill="#9daac1"/>
+  <rect x="251" y="180" width="19.2" height="5.5" rx="1.5" fill="#7352cc"/>
+  <rect x="251" y="187.5" width="11.5" height="5.5" rx="1.5" fill="#7352cc"/>
+  <rect x="297" y="180" width="23" height="13" rx="2" fill="#16836c"/>
+  <rect x="435" y="180" width="23" height="13" rx="2" fill="#16836c"/>
+  <rect x="527" y="180" width="34.5" height="13" rx="2" fill="#cb742c"/>
+  <rect x="573" y="180" width="23" height="13" rx="2" fill="#16836c"/>
+  <path d="M258.7 180V195" stroke="#d74534" stroke-width="2"/>
+  <circle cx="258.7" cy="180" r="2.2" fill="#d74534"/>
+  <text x="802" y="188" text-anchor="end" fill="#b03b29" font-size="13" font-weight="600">10:10</text>
+  <path d="M493 205V614M18 229H479M507 229H802M18 496H479M507 496H802" stroke="#dbe2ed"/>
+  <path d="M20 212h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <path d="M35 229H90" stroke="#504fc9" stroke-width="2.5"/>
+  <text x="35" y="221" font-size="15" font-weight="700" fill="#4744bc">待办</text>
+  <rect x="70" y="207" width="20" height="19" rx="4" fill="#e9eaff"/>
+  <text x="80" y="221" text-anchor="middle" fill="#4543b7" font-size="13" font-weight="600">5</text>
+  <g fill="#495f7d">
+    <text x="110" y="221">已完成</text>
+    <rect x="158" y="207" width="20" height="19" rx="4" fill="#edf1f7"/>
+    <text x="168" y="221" text-anchor="middle" font-size="13">1</text>
+    <text x="198" y="221">逾期</text>
+    <rect x="232" y="207" width="20" height="19" rx="4" fill="#edf1f7"/>
+    <text x="242" y="221" text-anchor="middle" font-size="13">0</text>
+  </g>
+  <g stroke="#506786" stroke-width="1.4" fill="none">
+    <path d="M432 213H435M439 213H447M432 219H440M444 219H447"/>
+    <circle cx="437" cy="213" r="2"/>
+    <circle cx="442" cy="219" r="2"/>
+    <path d="M461 222L466 217M461 217V222H466M473 210L468 215M468 210H473V215"/>
+  </g>
+  <rect x="18" y="233" width="461" height="22" rx="3" fill="#f1f4f9"/>
+  <g fill="#506381" font-size="13">
+    <text x="57" y="249">任务</text>
+    <text x="192" y="249">项目</text>
+    <text x="298" y="249">状态</text>
+    <text x="385" y="249" text-anchor="middle">时刻 / 预计</text>
+  </g>
+  <path d="M223 243l3-3 3 3M223 246l3 3 3-3" fill="none" stroke="#7889a4" stroke-width="1.2"/>
+  <path d="M329 243l3-3 3 3M329 246l3 3 3-3" fill="none" stroke="#7889a4" stroke-width="1.2"/>
+  <path d="M18 286H479M18 317H479M18 348H479M18 379H479M18 410H479" stroke="#e8edf4"/>
+  <g>
+    <path d="M20 266h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <circle cx="42" cy="270" r="7" fill="none" stroke="#5852cc" stroke-width="1.3"/><circle cx="42" cy="270" r="4" fill="#5852cc"/>
+    <text x="57" y="275" font-size="15" font-weight="500">校对印刷文件</text>
+    <path d="M155 277V264Q158 262 161 264T168 264V271Q165 273 162 271T155 271" fill="#fff3eb" stroke="#d45331" stroke-width="1.4"/>
+    <rect x="192" y="266.5" width="7" height="7" rx="2" fill="#7352cc"/>
+    <text x="205" y="275" fill="#455b78">讲义印刷</text>
+    <text x="315" y="275" text-anchor="middle" fill="#137363" font-weight="600">进行中</text>
+    <text x="385" y="275" text-anchor="middle" fill="#354b6a">10:00</text>
+    <path d="M431 264.5l9 5.5-9 5.5Z" stroke="#667997" stroke-width="1.3" fill="none"/>
+    <path d="M458 270h.1m4 0h.1m4 0h.1" stroke="#627493" stroke-width="2.7"/>
+  </g>
+  <g>
+    <path d="M20 297h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <circle cx="42" cy="301" r="7" fill="none" stroke="#97a6bf" stroke-width="1.3"/>
+    <text x="57" y="306" font-size="15" font-weight="500">确认 36 份报价</text>
+    <path d="M173 294L165 302H170L168 308L176 299H171Z" fill="#ffd377" stroke="#aa5b0a" stroke-width="1.2"/>
+    <rect x="192" y="297.5" width="7" height="7" rx="2" fill="#7352cc"/>
+    <text x="205" y="306" fill="#455b78">讲义印刷</text>
+    <text x="315" y="306" text-anchor="middle" fill="#975316">待澄清</text>
+    <text x="385" y="306" text-anchor="middle" fill="#354b6a">10:00</text>
+    <path d="M431 295.5l9 5.5-9 5.5Z" stroke="#667997" stroke-width="1.3" fill="none"/>
+    <path d="M458 301h.1m4 0h.1m4 0h.1" stroke="#627493" stroke-width="2.7"/>
+  </g>
+  <g>
+    <path d="M20 328h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <circle cx="42" cy="332" r="7" fill="none" stroke="#97a6bf" stroke-width="1.3"/>
+    <text x="57" y="337" font-size="15" font-weight="500">排练工作坊开场</text>
+    <rect x="192" y="328.5" width="7" height="7" rx="2" fill="#16836c"/>
+    <text x="205" y="337" fill="#455b78">数据工作坊</text>
+    <text x="315" y="337" text-anchor="middle" fill="#405270">待办</text>
+    <text x="385" y="337" text-anchor="middle" fill="#354b6a">11:00</text>
+    <path d="M431 326.5l9 5.5-9 5.5Z" stroke="#667997" stroke-width="1.3" fill="none"/>
+    <path d="M458 332h.1m4 0h.1m4 0h.1" stroke="#627493" stroke-width="2.7"/>
+  </g>
+  <g>
+    <path d="M20 359h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <circle cx="42" cy="363" r="7" fill="none" stroke="#97a6bf" stroke-width="1.3"/>
+    <text x="57" y="368" font-size="15" font-weight="500">核对会场座位</text>
+    <rect x="192" y="359.5" width="7" height="7" rx="2" fill="#cb742c"/>
+    <text x="205" y="368" fill="#455b78">会场布置</text>
+    <text x="315" y="368" text-anchor="middle" fill="#405270">待办</text>
+    <text x="385" y="368" text-anchor="middle" fill="#354b6a">16:00</text>
+    <path d="M431 357.5l9 5.5-9 5.5Z" stroke="#667997" stroke-width="1.3" fill="none"/>
+    <path d="M458 363h.1m4 0h.1m4 0h.1" stroke="#627493" stroke-width="2.7"/>
+  </g>
+  <g>
+    <path d="M20 390h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <circle cx="42" cy="394" r="7" fill="none" stroke="#97a6bf" stroke-width="1.3"/>
+    <text x="57" y="399" font-size="15" font-weight="500">确认志愿者轮班</text>
+    <rect x="192" y="390.5" width="7" height="7" rx="2" fill="#16836c"/>
+    <text x="205" y="399" fill="#455b78">数据工作坊</text>
+    <text x="315" y="399" text-anchor="middle" fill="#405270">待办</text>
+    <text x="385" y="399" text-anchor="middle" fill="#354b6a">17:00</text>
+    <path d="M431 388.5l9 5.5-9 5.5Z" stroke="#667997" stroke-width="1.3" fill="none"/>
+    <path d="M458 394h.1m4 0h.1m4 0h.1" stroke="#627493" stroke-width="2.7"/>
+  </g>
+  <path d="M20 427h10m-5-5v10" stroke="#514cc7" stroke-width="1.5"/>
+  <text x="38" y="432" fill="#5c6d89">快速添加任务…</text>
+  <rect x="311" y="415" width="54" height="24" rx="4" fill="#f2f5fa"/>
+  <rect x="371" y="415" width="73" height="24" rx="4" fill="#f2f5fa"/>
+  <rect x="450" y="415" width="29" height="24" rx="4" fill="#ebecff"/>
+  <text x="318" y="432" font-size="13" fill="#475b77">任务</text>
+  <text x="379" y="432" font-size="13" fill="#475b77">独立</text>
+  <path d="M350 425l4 4 4-4" stroke="#566a89" stroke-width="1.5" fill="none"/>
+  <path d="M428 425l4 4 4-4" stroke="#566a89" stroke-width="1.5" fill="none"/>
+  <path d="M458 427H470M465 422L470 427L465 432" stroke="#514cc7" stroke-width="1.6" fill="none"/>
+  <rect x="19" y="446" width="13" height="13" rx="2" fill="none" stroke="#566a89" stroke-width="1.3"/>
+  <path d="M19 450H32M22 445V448M29 445V448M23 454L25 456L28 453" stroke="#566a89" stroke-width="1.3" fill="none"/>
+  <text x="40" y="458" font-size="13" fill="#465a79">当天完成 1/6</text>
+  <rect x="130" y="451" width="276" height="5" rx="2.5" fill="#e9eafe"/>
+  <rect x="130" y="451" width="46" height="5" rx="2.5" fill="#5654ce"/>
+  <text x="479" y="458" font-size="13" fill="#3d5475" text-anchor="end">查看清单</text>
+  <path d="M20 479h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <text x="35" y="488" font-size="16" font-weight="700">项目进展</text>
+  <rect x="106" y="474" width="20" height="19" rx="4" fill="#edf1f7"/>
+  <text x="116" y="488" text-anchor="middle" font-size="13" fill="#465a79">3</text>
+  <text x="405" y="488" font-size="13" fill="#3d5475">全部项目</text>
+  <path d="M464 487l9-9m-8 0h8v8" fill="none" stroke="#516686" stroke-width="1.4"/>
+  <rect x="18" y="500" width="461" height="22" rx="3" fill="#f1f4f9"/>
+  <g fill="#506381" font-size="13">
+    <text x="37" y="516">项目</text>
+    <text x="148" y="516">状态</text>
+    <text x="199" y="516">下一项</text>
+    <text x="329" y="516" text-anchor="middle">完成</text>
+    <text x="365" y="516">进度</text>
+  </g>
+  <path d="M18 553H479M18 584H479M18 615H479" stroke="#e8edf4"/>
+  <path d="M20 534h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <path d="M20 565h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <path d="M20 596h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <rect x="35" y="527" width="22" height="22" rx="5" fill="#eeeafd"/>
+  <path d="M41 535V531H51V535M41 541H39V535H53V541H51M41 539H51V545H41ZM50 537H50.5" stroke="#6a46bc" stroke-width="1.3" fill="none"/>
+  <rect x="35" y="558" width="22" height="22" rx="5" fill="#e1f3ee"/>
+  <path d="M39 564H44L46 566H53V574H39ZM42 568V571M45 568V571" stroke="#167a64" stroke-width="1.4" fill="none"/>
+  <rect x="35" y="589" width="22" height="22" rx="5" fill="#fcf0e4"/>
+  <path d="M39 606V594H53V606M39 601H53M46 594V601M43 604H49" stroke="#ad5b1a" stroke-width="1.4" fill="none"/>
+  <g font-weight="500">
+    <text x="64" y="543">讲义印刷</text>
+    <text x="64" y="574">数据工作坊</text>
+    <text x="64" y="605">会场布置</text>
+  </g>
+  <g font-size="13" fill="#445a77" text-anchor="middle">
+    <text x="161" y="543">进行中</text>
+    <text x="161" y="574">进行中</text>
+    <text x="161" y="605">进行中</text>
+    <text x="329" y="543">1/4</text>
+    <text x="329" y="574">3/5</text>
+    <text x="329" y="605">3/4</text>
+  </g>
+  <g fill="#334a69">
+    <text x="199" y="543">校对印刷文件</text>
+    <text x="199" y="574">排练工作坊开场</text>
+    <text x="199" y="605">核对会场座位</text>
+  </g>
+  <rect x="365" y="535" width="72" height="6" rx="3" fill="#eae6fc"/>
+  <rect x="365" y="535" width="18" height="6" rx="3" fill="#7352cc"/>
+  <rect x="365" y="566" width="72" height="6" rx="3" fill="#def1ed"/>
+  <rect x="365" y="566" width="43.2" height="6" rx="3" fill="#16836c"/>
+  <rect x="365" y="597" width="72" height="6" rx="3" fill="#f9ecd9"/>
+  <rect x="365" y="597" width="54" height="6" rx="3" fill="#cb742c"/>
+  <g font-size="13" fill="#405575" text-anchor="end">
+    <text x="475" y="543">25%</text>
+    <text x="475" y="574">60%</text>
+    <text x="475" y="605">75%</text>
+  </g>
+  <path d="M510 212h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <text x="525" y="221" font-size="16" font-weight="700">日程</text>
+  <rect x="565" y="207" width="20" height="19" rx="4" fill="#edf1f7"/>
+  <text x="575" y="221" text-anchor="middle" font-size="13" fill="#465a79">7</text>
+  <path d="M759 216h10m-5-5v10" stroke="#50688a" stroke-width="1.5"/>
+  <path d="M787 220l9-9m-8 0h8v8" fill="none" stroke="#516686" stroke-width="1.4"/>
+  <g fill="#596b84">
+    <text x="525" y="252" font-size="14" fill="#415775">09:00</text>
+    <rect x="574" y="234" width="228" height="26" rx="4" fill="#f2f4f8"/>
+    <rect x="574" y="234" width="3" height="26" rx="1.5" fill="#9daac1"/>
+    <text x="586" y="252" font-size="15">按报名人数复核印量</text>
+    <path d="M586 246H721" stroke="#6b7892" stroke-width="1.2"/>
+    <text x="794" y="252" text-anchor="end" font-size="13">已完成</text>
+  </g>
+  <g fill="#53319d" font-weight="600">
+    <path d="M510 274h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <text x="525" y="283" font-size="14" fill="#4944bb">10:00</text>
+    <rect x="574" y="265" width="228" height="26" rx="4" fill="#f2effe" stroke="#ae93eb"/>
+    <rect x="574" y="265" width="3" height="26" rx="1.5" fill="#7352cc"/>
+    <text x="586" y="283" font-size="15">校对印刷文件</text>
+    <text x="794" y="283" text-anchor="end" font-size="13">当前时段</text>
+  </g>
+  <g fill="#53319d" font-weight="600">
+    <path d="M510 305h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <text x="525" y="314" font-size="14" fill="#4944bb">10:00</text>
+    <rect x="574" y="296" width="228" height="26" rx="4" fill="#f2effe" stroke="#ae93eb"/>
+    <rect x="574" y="296" width="3" height="26" rx="1.5" fill="#7352cc"/>
+    <text x="586" y="314" font-size="15">确认 36 份报价</text>
+    <text x="794" y="314" text-anchor="end" font-size="13">当前时段</text>
+  </g>
+  <g fill="#0e644e">
+    <path d="M510 336h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <text x="525" y="345" font-size="14" fill="#415775">11:00</text>
+    <rect x="574" y="327" width="228" height="26" rx="4" fill="#e7f5f0"/>
+    <rect x="574" y="327" width="3" height="26" rx="1.5" fill="#16836c"/>
+    <text x="586" y="345" font-size="15">排练工作坊开场</text>
+    <text x="794" y="345" text-anchor="end" font-size="13">11:30</text>
+  </g>
+  <g fill="#0e644e">
+    <path d="M510 367h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <text x="525" y="376" font-size="14" fill="#415775">14:00</text>
+    <rect x="574" y="358" width="228" height="26" rx="4" fill="#e7f5f0"/>
+    <rect x="574" y="358" width="3" height="26" rx="1.5" fill="#16836c"/>
+    <text x="586" y="376" font-size="15">排练工作坊开场</text>
+    <text x="794" y="376" text-anchor="end" font-size="13">14:30</text>
+  </g>
+  <g fill="#8a4812">
+    <path d="M510 398h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <text x="525" y="407" font-size="14" fill="#415775">16:00</text>
+    <rect x="574" y="389" width="228" height="26" rx="4" fill="#fff2e4"/>
+    <rect x="574" y="389" width="3" height="26" rx="1.5" fill="#cb742c"/>
+    <text x="586" y="407" font-size="15">核对会场座位</text>
+    <text x="794" y="407" text-anchor="end" font-size="13">16:45</text>
+  </g>
+  <g fill="#0e644e">
+    <path d="M510 429h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+    <text x="525" y="438" font-size="14" fill="#415775">17:00</text>
+    <rect x="574" y="420" width="228" height="26" rx="4" fill="#e7f5f0"/>
+    <rect x="574" y="420" width="3" height="26" rx="1.5" fill="#16836c"/>
+    <text x="586" y="438" font-size="15">确认志愿者轮班</text>
+    <text x="794" y="438" text-anchor="end" font-size="13">17:30</text>
+  </g>
+  <circle cx="515" cy="459" r="6" stroke="#526986" stroke-width="1.4" fill="none"/>
+  <path d="M513 450H517M519 454L521 452M515 459L517 456" stroke="#526986" stroke-width="1.4" fill="none"/>
+  <text x="528" y="464" font-size="13" fill="#465a79">完成 1 / 7 个时段</text>
+  <text x="802" y="464" text-anchor="end" font-size="13" fill="#3d5475">查看日历</text>
+  <path d="M510 479h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <text x="525" y="488" font-size="16" font-weight="700">反馈</text>
+  <rect x="565" y="474" width="20" height="19" rx="4" fill="#edf1f7"/>
+  <text x="575" y="488" text-anchor="middle" font-size="13" fill="#465a79">3</text>
+  <path d="M717 483h10m-5-5v10" stroke="#50688a" stroke-width="1.5"/>
+  <text x="741" y="488" font-size="13" fill="#3d5475">收件箱</text>
+  <path d="M787 487l9-9m-8 0h8v8" fill="none" stroke="#516686" stroke-width="1.4"/>
+  <path d="M507 537H802M507 576H802M507 615H802" stroke="#e8edf4"/>
+  <path d="M510 513h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <path d="M510 552h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <path d="M510 591h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
+  <circle cx="536" cy="517" r="11" fill="#ede9fc"/>
+  <circle cx="536" cy="556" r="11" fill="#dff3ed"/>
+  <circle cx="536" cy="595" r="11" fill="#f9ead7"/>
+  <g text-anchor="middle" font-size="13">
+    <text x="536" y="522" fill="#5f3dad">印</text>
+    <text x="536" y="561" fill="#136451">助</text>
+    <text x="536" y="600" fill="#8a4b14">场</text>
+  </g>
+  <text x="555" y="522">增印 6 份后需要重新报价</text>
+  <text x="555" y="561">开场加一个互动练习</text>
+  <text x="555" y="600">第一排预留两个座位</text>
+  <g text-anchor="end" font-size="13">
+    <text x="801" y="522" fill="#4859a0">跟进中</text>
+    <text x="801" y="561" fill="#965113">待处理</text>
+    <text x="801" y="600" fill="#965113">待处理</text>
+  </g>
+</svg>

@@ -78,7 +78,7 @@ function allowExample(path,verb){
   return verb==='GET'&&exampleReads.has(path)||verb==='POST'&&exampleWrites.has(path);
 }
 
-function workspace({store:s,daily,example=false,folio,folioPrefix=folio?.prefix,includeFolioLog=false,
+function workspace({store:s,daily,release,example=false,folio,folioPrefix=folio?.prefix,includeFolioLog=false,
                     calendar,ai,connections=false,modelRequest}){
   s.db.exec('CREATE TABLE IF NOT EXISTS device(id TEXT PRIMARY KEY,name TEXT NOT NULL,hash TEXT UNIQUE NOT NULL,created TEXT NOT NULL) STRICT');
   if(!s.all('PRAGMA table_info(device)').some(c=>c.name==='scope')){
@@ -129,6 +129,7 @@ function workspace({store:s,daily,example=false,folio,folioPrefix=folio?.prefix,
       const desk=u.searchParams.getAll('desk');
       if(daily&&!s.demo&&!s.showcase&&!device&&desk.length===1&&desk[0]==='1'){
         check(req.headers['x-desk-token']===sess.csrf,'请刷新后读取个人工作台',403);
+        if(release)res.setHeader('X-Workbench-Version',release);
         return send(res,200,expose(deskState(s,at)));
       }
       const state=s.state(at);
@@ -190,7 +191,10 @@ function workspace({store:s,daily,example=false,folio,folioPrefix=folio?.prefix,
     if(verb==='GET'&&path==='/api/insight')return send(res,200,inspectWork(s,u.searchParams.get('id')));
     if(verb==='POST'&&path==='/api/preview')return send(res,200,trial(s,data));
     if(path==='/api/events'&&verb==='GET'){
-      if(u.searchParams.get('once')==='1')return send(res,200,{version:s.epoch(),proposals});
+      if(u.searchParams.get('once')==='1'){
+        if(release)res.setHeader('X-Workbench-Version',release);
+        return send(res,200,{version:s.epoch(),proposals});
+      }
       res.writeHead(200,{'Content-Type':'text/event-stream',Connection:'keep-alive'});
       res.write('retry: 2500\nevent: change\ndata: '+s.epoch()+'\n\n');
       subscribers.set(res,sessionId);res.on('close',()=>subscribers.delete(res));return
@@ -262,13 +266,13 @@ function workspace({store:s,daily,example=false,folio,folioPrefix=folio?.prefix,
 
 // The selected API path fixes the workspace for the entire request. No
 // switching changes a global variable or an already open tab's stream.
-export function createDeskHttp({port=dailyPort,host='127.0.0.1',daily=true,exampleStore,standaloneFile,open}){
+export function createDeskHttp({port=dailyPort,host='127.0.0.1',daily=true,exampleStore,standaloneFile,release,open}){
   check(host==='127.0.0.1','服务仅允许回环地址');
   check(Number.isSafeInteger(port)&&port>=0&&port<=65535,'端口无效');
   const primary=open();
   const {store,folio}=primary;
-  const personal=workspace({...primary,daily});
-  const example=exampleStore&&workspace({store:exampleStore,folio:exampleStore.extension,daily,example:true});
+  const personal=workspace({...primary,daily,release});
+  const example=exampleStore&&workspace({store:exampleStore,folio:exampleStore.extension,daily,example:true,release});
   const view={daily,standaloneFile,allowPane:!store.demo,exampleAvailable:!!example};
   const server=createServer(async(req,res)=>{
     try{
@@ -284,6 +288,13 @@ export function createDeskHttp({port=dailyPort,host='127.0.0.1',daily=true,examp
       const u=new URL(req.url,'http://'+local),path=u.pathname;
       check(u.host===local,'无效来源',403);
       check(req.url.split('?')[0]===path,'找不到页面',404);
+      // Bookmarks from the two-workspace release still open the same page.
+      // Never redirect an API or a write from a retired workspace.
+      if(release&&!example&&(path==='/'||path==='/latest.html')&&['GET','HEAD'].includes(verb)&&
+         u.searchParams.getAll('example').length===1&&u.searchParams.get('example')==='1'){
+        u.searchParams.delete('example');
+        res.writeHead(302,{Location:path+u.search});return res.end();
+      }
       const isExample=path.startsWith('/example/api/');
       const isAPI=isExample||path.startsWith('/api/');
       check(['GET','POST','PUT'].includes(verb)||(daily&&verb==='HEAD'&&!isAPI),'请求方法无效',405);

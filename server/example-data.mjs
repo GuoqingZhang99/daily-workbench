@@ -3,6 +3,7 @@
 import {clockMinutes,day,offset,uid} from './domain.mjs';
 import {asQuadrant} from '../web/task-state.js';
 
+export const starterDay='2026-12-27';
 const ensure=(ok,message)=>{if(!ok)throw new Error(message)};
 
 // execute() and bodyChange() each normally own a transaction. Keep those
@@ -74,7 +75,7 @@ export function importExample(s,sample,today){
     details:{received:date(f.date),from:f.from,summary:f.body,private:false}
   });
   for(const slot of slots){
-    const target=slot.google?create('local-event','life',slot.title+'（示例）',{
+    const target=slot.google?create('local-event','life',slot.title,{
       details:{on:date(slot.date),category:'示例活动',summary:'本机示例排期，未读取或写入外部日历。'}
     }):ids[slot.taskId||slot.sourceId];
     ensure(target,'时间块缺少对应记录。');
@@ -108,51 +109,89 @@ export function importExample(s,sample,today){
     progress:state.progress.length,completed:s.completedOn.size,completedToday:report.actual.length,ids,version:s.epoch()};
 }
 
-// Extra cases for a new demonstration workspace. These are intentionally not
-// added by the separate one-time import into an existing empty workspace.
-export function addWorkshopCases(s,{ids,today}){
+// The standalone workshop exercises and the full starter use the same plan.
+export function addWorkshopCases(s,{ids,today},clock=()=>{},initialTitle=title=>title){
   ensure(s.db.isTransaction&&ids.g1,'需要先准备基础示例。');
   const date=n=>offset(today,n);
   const save=(...actions)=>s.execute({requestId:uid(),base:s.epoch(),actions}).result;
-  const create=(kind,title,fields)=>save({op:'create',kind,title:'示例 · '+title,...fields})[0].id;
-  const plan=create('plan','工作坊现场筹备',{parent:ids.g1});
-  const project=(title,start,due,estimate=1)=>create('project',title,{
-    parent:plan,start:date(start),due:date(due),details:{estimate}});
-  const task=(parent,title,due,estimate=30)=>create('task',title,{
-    parent,due:date(due),details:{estimate}});
-  const note=(project,title,summary)=>{
-    const id=create('note',title,{links:[project],details:{on:today,summary}});
-    s.bodies.save(id,summary,null);
-    return id;
-  };
+  const create=(kind,title,fields)=>save({op:'create',kind,title:initialTitle(title),...fields})[0].id;
 
-  const room=project('会场布置',0,4);
-  save({op:'next',project:room,nextId:task(room,'核对会场座位',3)});
-  const team=project('志愿者排班',0,6);
-  task(team,'确认志愿者轮班',4);
-  const teamList=note(team,'志愿者值班表','已有六位志愿者确认，可分两班轮值。');
-  save({op:'progress',project:team,result:'六位志愿者已确认。',evidence:'志愿者值班表',source:teamList});
+  clock('16:52:22');
+  const plan=create('plan','工作坊现场筹备',{parent:ids.g1,start:date(-3),due:date(7),
+    details:{estimate:4,criterion:'开场前完成场地、人员、讲义和设备准备。'}});
+  const project=(title,start,due,criterion,estimate=1)=>create('project',title,{
+    parent:plan,start:date(start),due:date(due),details:{estimate,criterion}});
+  const task=(parent,title,due,estimate,summary)=>create('task',title,{
+    parent,priority:2,due:date(due),details:{estimate,summary}});
 
-  const print=project('讲义印刷',0,8,4);
-  const count=task(print,'按报名人数复核印量',4);
-  const proof=task(print,'校对印刷文件',5,25);
-  const quote=task(print,'确认 36 份报价',5,15);
-  const order=task(print,'提交印刷',6);
-  const first=note(print,'印量确认单第一版 · 30 份','初稿按三十份核价。');
+  const room=project('会场布置',0,3,'确认座位、通道和讲台位置。');
+  const seats=task(room,'核对桌椅数量',1,20,'按场地平面图逐排核对，再把结果记为项目进展。');
+  save({op:'commit',id:seats,unit:'day',day:date(1)},{op:'next',project:room,nextId:seats});
+  const team=project('志愿者排班',-2,5,'签到台和教室入口均有志愿者值班。');
+  const entrance=task(team,'确认入口签到人选',2,15,'候选人已经回复，可以指定这条任务为下一步。');
+  save({op:'commit',id:entrance,unit:'day',day:date(2)},
+    {op:'progress',project:team,result:'四人已确认值班，入口还缺一人。',evidence:'志愿者回执汇总',day:today});
+
+  const print=project('讲义印刷',-1,7,'按最终报名人数交付纸质讲义。');
+  const count=task(print,'按报名人数复核印量',3,15,'印量确认单已更新，复核后重新确认进展。');
+  const first=create('note','讲义印量确认单',{links:[print],details:{on:today,
+    source:'示例 · 工作坊报名统计',summary:'印厂已按 30 份讲义报价。'}});
   save({op:'next',project:print,nextId:count},
-    {op:'progress',project:print,result:'印厂已按 30 份讲义报价。',evidence:'印量确认单第一版 · 30 份',source:first},
-    {op:'update',id:first,rev:s.item(first).rev,title:'示例 · 最新印量确认单 · 36 份',
-      details:{summary:'报名人数增加，按 36 份重新核价。'}});
-  s.bodies.save(first,'报名人数增加，按 36 份重新核价。',s.bodies.read(first).hash);
-  save(...[[proof,count],[quote,count],[order,proof],[order,quote]].map(([id,target])=>
-    ({op:'link',id,target,role:'depends'})),
-    {op:'slot',target:proof,day:date(5),time:'10:00',minutes:25},
-    {op:'slot',target:quote,day:date(5),time:'10:00',minutes:15,overlap:true});
+    {op:'progress',project:print,result:'印厂已按 30 份讲义报价。',evidence:'印量确认单第一版 · 30 份',source:first,day:today},
+    {op:'update',id:first,rev:s.item(first).rev,details:{summary:'第二版报名人数增至 36 人，需要按 36 份重新报价。'}});
 
-  const equipment=project('设备联调',-3,0),check=task(equipment,'测试投影与音响',-1);
-  s.completedOn.set(check,date(-1));
+  const equipment=project('设备联调',-3,0,'投影与扩声设备测试均通过。');
+  const check=task(equipment,'测试投影与麦克风',0,10,'模拟验收记录，仅用于熟悉项目结项。');
+  s.completedOn.set(check,today);
   save({op:'task-stage',id:check,rev:s.item(check).rev,stage:'done'},
-    {op:'progress',project:equipment,result:'投影与音响均通过现场测试。',evidence:'现场联调记录',day:date(-1)});
-  save({op:'state',id:equipment,rev:s.item(equipment).rev,state:'done',accept:true,reason:'投影、音响测试通过。'});
-  return {plan,room,team,print,equipment,count,proof,quote,order};
+    {op:'progress',project:equipment,result:'投影画面和扩声音量均已确认。',evidence:'示例设备测试记录',source:check,day:today});
+  save({op:'state',id:equipment,rev:s.item(equipment).rev,state:'done',accept:true,reason:'投影与扩声设备测试均通过。'});
+
+  clock('17:04:57');
+  const proof=task(print,'校对印刷文件',4,25,'核对定稿的页码和出血，与询价可以同时进行。');
+  const quote=task(print,'确认 36 份报价',4,15,'按更新后的 36 份向印厂确认单价和交付时间。');
+  const order=task(print,'提交印刷',6,10,'文件和报价都确认后，向印厂提交定稿和印量。');
+  save(...[[proof,count],[quote,count],[order,proof],[order,quote]].map(([id,target])=>
+    ({op:'link',id,target,role:'depends'})),{op:'update',id:print,details:{estimate:4}});
+  clock('17:45:37');
+  save({op:'slot',target:proof,day:date(4),time:'10:00',minutes:25},
+    {op:'slot',target:quote,day:date(4),time:'10:00',minutes:15,overlap:true});
+  return {plan,room,seats,team,entrance,print,first,equipment,check,count,proof,quote,order};
+}
+
+// Only the fresh workspace replays these appointments and the two revisions.
+// The caller supplies its temporary import clock, then opens a normal Store.
+export function importCurrentWorkspace(s,sample,clock=()=>{}){
+  // Replay the original title revision within the import transaction.
+  // Its ordering determines recent projects and whether a source needs
+  // review. Only the objects created below can take part in the revision.
+  const original={...sample,slots:sample.slots.map(x=>x.google?{...x,title:x.title+'（示例）'}:x)};
+  const base=importExample(s,original,starterDay);
+  const workshop=addWorkshopCases(s,base,clock,title=>'示例 · '+title);
+  const ids={...base.ids,...workshop};
+  const save=(...actions)=>s.execute({requestId:uid(),base:s.epoch(),actions});
+  clock('19:50:20');
+  save({op:'slot',target:ids.t3,day:starterDay,time:'17:00',minutes:30,overlap:true});
+  clock('20:54:37');
+  save({op:'slot',target:ids.t88,day:starterDay,time:'22:00',minutes:30});
+  for(const [time,state] of [['21:20:24','done'],['21:20:26','open'],['21:20:26','done'],['21:20:27','open']]){
+    clock(time);
+    save({op:'state',id:ids.count,state});
+  }
+  clock('21:36:48');
+  save(...['plan','room','team','print','equipment','count','check','proof','quote','order','local-event','seats','entrance','first']
+    .map(key=>{
+      const row=s.item(ids[key]);
+      return {op:'update',id:row.id,rev:row.rev,title:row.title.replace(/^示例 · |（示例）$/u,'')};
+    }));
+  const state=s.state(starterDay),report=s.report('day',starterDay);
+  const counts=Object.fromEntries(Object.keys(base.counts).map(kind=>[kind,state.items.filter(i=>i.kind===kind).length]));
+  ensure(state.items.length===137&&state.slots.length===13&&state.slots.filter(x=>x.day===starterDay).length===11&&
+    state.commitments.length===78&&state.edges.length===30&&state.progress.length===15&&state.bodies.length===13&&
+    state.taskUpdates.filter(u=>u.task===ids.count).length===4&&!s.item(ids.print).details.nextId,
+    '初始工作区的记录、安排或进展不符。');
+  const completed=s.completedOn.size;
+  s.completedOn.clear();
+  return {...base,ids,counts,slots:state.slots.length,progress:state.progress.length,version:s.epoch(),
+    completed,completedToday:report.actual.length};
 }
