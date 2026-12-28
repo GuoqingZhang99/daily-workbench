@@ -62,6 +62,9 @@
 #panorama .pn-overview .pn-copy:focus-within :is(a,small) {-webkit-line-clamp:unset}
 #panorama .pn-line strong {color:var(--bad)}
 #panorama .pn-line a {color:var(--accent)}
+#panorama .pn-source {font-size:12px;color:var(--sub)}
+#panorama .pn-source time {color:inherit;font-variant-numeric:tabular-nums}
+#panorama .pn-source .pn-link {font-size:inherit}
 #panorama .pn-more {display:flex;justify-content:flex-end}
 #panorama .pn-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0 3px}
 #panorama .pn-metrics dt {font-size:12px;color:var(--sub)}
@@ -102,4 +105,7 @@
   #panorama .pn-panel>header .pn-go svg {display:none}
   #panorama .pn-panel>header {gap:5px}
   #panorama .pn-project .pn-row {flex-wrap:wrap}
+  #panorama .pn-source {flex-wrap:wrap;row-gap:2px}
+  #panorama .pn-source>div {flex-basis:calc(100% - 50px)}
+  #panorama .pn-source time {margin-left:50px}
 }

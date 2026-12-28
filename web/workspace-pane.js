@@ -9,10 +9,9 @@ function section(s,v){
     const kind=s.map.get(v.id)?.kind;
     return ({task:'tasks',project:'projects',goal:'goals',plan:'goals',feedback:'feedback'})[kind]||'records';
   }
-  // Only named sidebar pages have their own selection. Settings bookmarks
-  // choose a local panel and both report the single settings section.
-  const key=v.name+'/'+v.id;
-  return pages.has(key)?key:v.name;
+  if(v.name==='calendar'&&v.id==='planner')return 'calendar/planner';
+  if(v.name==='records'&&v.id==='cards')return 'records/cards';
+  return v.name;
 }
 
 export async function mountWorkspacePane(route){
@@ -40,6 +39,7 @@ export async function mountWorkspacePane(route){
     if(!ready||data?.type!=='desk:open'||!messageFields(data,'route','mode')||!pages.has(data.route)||!layoutById.has(data.mode))return;
     requested=true;
     if(data.mode===mode&&data.route===last&&location.hash==='#'+last&&!document.querySelector('dialog[open]')){
+      if(data.route==='calendar'||data.route==='calendar/planner')window.dispatchEvent(new Event('desk:calendar-enter'));
       publish(last);
       return;
     }
@@ -55,6 +55,7 @@ export async function mountWorkspacePane(route){
     if(link.hash==='#home'||layoutById.has(link.hash.slice(6)))send({type:'desk:home'});
   });
   return {
+    dataBacked:window.parent.document.documentElement.hasAttribute('data-live-desk'),
     get mode(){return mode},
     rendered(s,v){publish(section(s,v))},
     editRail(){send({type:'desk:edit-rail'})},

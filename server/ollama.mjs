@@ -1,21 +1,15 @@
 import { request } from 'node:http';
 import { check, Problem } from './domain.mjs';
+import {autoModel,chatCandidates,chatName as modelName,localDescriptor as local,localModel} from '../web/model-routing.js';
 
 const defaults = { host: 'http://127.0.0.1:11434', model: '', enabled: false };
 const sessions = new WeakMap();
-const cloudTag = /(?:^|[:/._-])cloud(?:$|[:/._-])/i;
 
 function endpoint(host) {
   // Check the original spelling before URL parsing could normalize a path or a numeric alias.
   const match = typeof host === 'string' && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):([1-9]\d{0,4})\/?$/i.exec(host);
   check(match && Number(match[2]) <= 65535, '请输入本机 Ollama 地址，例如 http://127.0.0.1:11434。');
   return 'http://' + (match[1] === '[::1]' ? '[::1]' : '127.0.0.1') + ':' + match[2];
-}
-
-function modelName(value) {
-  return typeof value === 'string' && value.length <= 512 &&
-    /^(?:[a-z0-9_.-]+:\d{1,5}\/)?(?:[a-z0-9_][a-z0-9_.-]*\/)*[a-z0-9_][a-z0-9_.-]*(?::[a-z0-9_][a-z0-9_.-]*)?$/i.test(value) &&
-    !cloudTag.test(value) && !/:local$/i.test(value);
 }
 
 function settings(store) {
@@ -84,24 +78,10 @@ async function exchange(host, path, body, signal) {
   }
 }
 
-function local(record) {
-  return !!record && !record.remote_host && !record.remote_model && !record.details?.remote_host &&
-    !record.details?.remote_model && !record.cloud && !record.remote &&
-    !cloudTag.test(record.details?.parent_model || '');
-}
-
 async function candidates(host, signal) {
   const { models } = await exchange(host, '/api/tags', undefined, signal);
   check(Array.isArray(models), '未收到本机模型列表。请检查 Ollama 地址。', 502);
-  const names = new Map();
-  for (const row of models) {
-    if (!modelName(row?.name)) continue;
-    const key = row.name.toLowerCase();
-    const usable = !names.has(key) && local(row) && (!row.model || row.model === row.name) &&
-      (!row.capabilities || Array.isArray(row.capabilities) && row.capabilities.includes('completion'));
-    names.set(key, usable ? row.name : null);
-  }
-  return [...names.values()].filter(Boolean);
+  return chatCandidates(models).map(row=>row.name);
 }
 
 // Use the explicit local source on both calls. A name may be rebound between
@@ -164,14 +144,15 @@ export async function configure(store, data) {
   return status(next, models, true);
 }
 
-export async function complete(store, { model: requested, prompt, instructions, shape, base, signal: caller }) {
+export async function complete(store, { model: requested, mode, request, prompt, instructions, shape, base, signal: caller }) {
   const config = settings(store);
   check(config.enabled, '请先在设置中连接本机 Ollama 并选择模型。', 409);
   const signal = caller ? AbortSignal.any([caller, connection(store)]) : connection(store);
-  const model = requested ?? config.model;
-  check(modelName(model), '请选择已安装的本机模型。');
-  const names = await candidates(config.host, signal);
-  check(names.includes(model) && await verify(config.host, model, signal),
+  const automatic=requested===autoModel;
+  check(automatic||modelName(requested??config.model), '请选择已安装的本机模型。');
+  const names = await (automatic ? available : candidates)(config.host,signal);
+  const model=localModel(names,{requested:requested??config.model,preferred:config.model,mode,request});
+  check(model && (automatic?names.includes(config.model):await verify(config.host, model, signal)),
     '本机缺少所选模型，或该模型不支持本机对话。请重新选择。');
   check(base === store.epoch(), '准备提问时资料已更新，请重新提问。', 409);
   const result = await exchange(config.host, '/api/chat', {

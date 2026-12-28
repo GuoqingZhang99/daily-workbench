@@ -14,6 +14,32 @@ export function writePref(s,name,value){
   try{localStorage.setItem(key(s,name),JSON.stringify(value))}
   catch{throw Error('浏览器不允许保存布局，请启用当前站点的本机存储。')}
 }
+
+const projectModes=new Set(['card','list','line']);
+export function selectProjectMode(s,v,requested){
+  const stored=requested??pref(s,'project-display','card');
+  const mode=projectModes.has(stored)?stored:'card';
+  v.projectView=mode;
+  v.useTimeline=mode==='line';
+  if(requested!==undefined)writePref(s,'project-display',mode);
+}
+
+// A project interval is a date range, not an appointment. A direct link to a
+// running project opens today. A single known boundary represents just that day.
+export function projectCalendarDay(project,today){
+  const {start,due}=project;
+  if(!start||!due)return start||due||today;
+  return today<start?start:today>due?due:today;
+}
+
+export function setProjectPage(s,v){
+  if(v.name==='projects'&&!v.projectView)selectProjectMode(s,v);
+  if(v.name!=='calendar'||!v.requestedProject)return;
+  const project=s.items.find(p=>p.id===v.requestedProject&&p.kind==='project');
+  delete v.requestedProject;
+  v.calendarProject=project?.id||'';
+  if(project)v.date=projectCalendarDay(project,s.today);
+}
 export function layout(s){
   const saved=pref(s,'layout',defaults),all=Object.keys(modules),seen=new Set();
   const group=k=>(Array.isArray(saved?.[k])?saved[k]:[]).filter(v=>{

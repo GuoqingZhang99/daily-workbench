@@ -1,6 +1,7 @@
 import {h,I,btn,iconBtn,labels,kinds,names,option,meter,active} from './ui.js';
 import {pref,writePref} from './workspace.js';
 import {field,select} from './editors.js';
+import {workspaceProfile as profile} from './workspace-profile.js';
 
 const types=['note','book','life'];
 const defaults={kind:'',group:'kind',related:'',status:''};
@@ -30,7 +31,7 @@ const getViews=s=>{
 function workspace(s){
   if(!workspaces.has(s.workspace)){
     const pins=pref(s,'libraryPins',[]);
-    workspaces.set(s.workspace,{...defaults,docs:new Map(),pins:new Set(Array.isArray(pins)?pins:[]),query:'',view:'',limit:pageSize,scroll:0});
+    workspaces.set(s.workspace,{...defaults,docs:new Map(),pins:new Set(Array.isArray(pins)?pins:[]),query:'',view:'',offset:0,limit:pageSize,scroll:0});
   }
   return workspaces.get(s.workspace);
 }
@@ -91,17 +92,34 @@ function card(s,w,i){
 }
 function results(s,w){
   const {ordered,n,counts}=libraryGroups(w.index,w,s.zone);
-  let shown=0;
+  // A document can sort behind many pages of cards without a body. Locate
+  // its page after grouping and pinning without mounting all earlier cards.
+  let position=0;
+  for(const [,rows] of ordered){
+    const index=rows.findIndex(i=>i.id===w.id);
+    if(index>=0){position+=index;break}
+    position+=rows.length;
+  }
+  const matched=position<n;
+  if(w.revealCurrent||w.offset>=n){
+    w.offset=matched?Math.floor(position/pageSize)*pageSize:0;
+    w.limit=w.offset+pageSize;
+  }
+  const visibleCurrent=matched&&position>=w.offset&&position<w.limit;
+  const notice=visibleCurrent||!n?'':`<div class="lib-locate"><span role="status">${matched?'当前文稿在其他页':'当前文稿不在筛选结果中'}</span>
+    ${cmd('locate',matched?'定位':'清除筛选并定位','',matched?'page':'filtered')}</div>`;
+  let end=0;
   const groups=ordered.map(([name,rows])=>{
-    if(shown>=w.limit)return '';
-    const visible=rows.slice(0,w.limit-shown);
-    shown+=visible.length;
+    const start=end;end+=rows.length;
+    if(end<=w.offset||start>=w.limit)return '';
+    const visible=rows.slice(Math.max(0,w.offset-start),w.limit-start);
     return `<div class="lib-group"><h3>${h(name)} <span>${rows.length}</span></h3>${visible.map(i=>card(s,w,i)).join('')}</div>`;
   }).join('');
   return `<div class="lib-switch">${['',...types].map(id=>cmd('kind',(labels[id]||'全部')+` <span>${counts[id||'all']}</span>`,'',id,'',`aria-pressed="${w.kind===id}"`)).join('')}</div>
-    <div class="lib-stream" tabindex="0" role="region" aria-label="资料卡片">
-    ${groups||`<div class="lib-blank"><p>没有符合条件的卡片</p>${cmd('reset','清除筛选')}</div>`}
-    ${shown<n?cmd('more','再显示 '+Math.min(n-shown,pageSize)+' 条','down','','lib-more'):''}</div>`;
+    ${notice}<div class="lib-stream" tabindex="0" role="region" aria-label="资料卡片">
+    ${w.offset?cmd('earlier','显示前 '+Math.min(w.offset,pageSize)+' 条','down','','lib-more'):''}
+    ${groups||`<div class="lib-blank"><p role="status">没有符合条件的卡片，当前文稿仍保留。</p>${cmd('reset','清除筛选并定位')}</div>`}
+    ${w.limit<n?cmd('more','再显示 '+Math.min(n-w.limit,pageSize)+' 条','down','','lib-more'):''}</div>`;
 }
 function sources(s,w){
   const options=[['','所有关联'],['none','未关联'],...s.items.filter(i=>!i.archived&&!i.details.private&&['project','goal','plan','book'].includes(i.kind)).map(i=>[i.id,labels[i.kind]+' · '+i.title])];
@@ -131,7 +149,7 @@ function linkedItems(w,i){
   const links=w.index.neighbours.get(i.id);
   return `<div class="lib-links">
     ${cmd('relate','关联','plus',i.id)}
-    <a class="lib-act lib-folio" href="#record/${h(i.id)}" title="查看这条记录的关联与安排">${I('stack',14)}在全景工作区查看</a>
+    ${i.kind==='life'&&!profile.lifeRecord?'':`<a class="lib-act lib-folio" href="#record/${h(i.id)}" title="查看这条记录的属性与操作">${I('stack',14)}${h(profile.libraryLabel)}</a>`}
     ${links.map(x=>`<span class="lib-linked"><a href="#item/${h(x.id)}" title="${h(x.title)}">${I(kinds[x.kind],14)}<span>${h(x.title)}</span></a>${mini('unlink','close','解除关联 · '+x.title,x.id)}</span>`).join('')}
   </div>`;
 }
@@ -416,7 +434,9 @@ function restorePosition(w,el,d){
       const box=current.getBoundingClientRect(),port=stream.getBoundingClientRect();
       if(box.bottom>port.bottom||box.top<port.top)stream.scrollTop+=box.top-port.top-8;
     }
-    w.revealCurrent=false;
+    // Loading a body can add a two-line excerpt to the selected card.
+    // Recheck its bounds once the excerpt or read error has rendered.
+    w.revealCurrent=!d.ready&&!d.error;
   }
   ta.value=d.text;ta.setSelectionRange(d.start,d.end);ta.scrollTop=d.scroll;
   if(w.focus==='text')ta.focus({preventScroll:true});
@@ -438,7 +458,7 @@ function bindLibrary(app,root){
   w.key=s.workspace;
   const ta=el.querySelector('[data-lib-text]');
   const stream=()=>el.querySelector('.lib-stream');
-  const reset=()=>{if(stream())stream().scrollTop=0;w.scroll=0;w.limit=pageSize;redraw(app,w)};
+  const reset=()=>{if(stream())stream().scrollTop=0;w.scroll=0;w.offset=0;w.limit=pageSize;redraw(app,w)};
   const reveal=()=>{
     const reader=root.querySelector('.lib-reader');
     if(reader&&reader.offsetLeft===root.querySelector('.lib-source').offsetLeft)reader.scrollIntoView({block:'start'});
@@ -451,11 +471,16 @@ function bindLibrary(app,root){
       document.querySelector('#editor textarea').value=doc.text;return;
     }
     if(type==='filters'){w.filters=!w.filters;redraw(app,w);return}
-    if(type==='reset'){Object.assign(w,defaults,{query:'',view:''});reset();return}
+    if(type==='locate'){
+      if(id==='filtered')Object.assign(w,{kind:'',related:'',status:'',query:'',view:''});
+      w.revealCurrent=true;redraw(app,w);return;
+    }
+    if(type==='reset'){Object.assign(w,defaults,{query:'',view:'',revealCurrent:true});reset();return}
     if(type==='kind'){w.kind=id;w.view='';reset();return}
     if(type==='save-view')return saveView(app,w);
     if(type==='forget-view')return forgetView(app,w);
     if(type==='more'){w.limit+=pageSize;redraw(app,w);return}
+    if(type==='earlier'){w.offset=Math.max(0,w.offset-pageSize);redraw(app,w);return}
     if(type==='pin'){
       const next=new Set(w.pins);
       if(next.has(id))next.delete(id);else next.add(id);
@@ -500,7 +525,7 @@ function bindLibrary(app,root){
     if(e.target===ta){
       d.text=ta.value;keepPosition(ta,d);editorStatus(el,d);
     }else if(e.target.matches('[data-lib-query]')){
-      w.query=e.target.value;w.scroll=0;w.limit=pageSize;
+      w.query=e.target.value;w.scroll=0;w.offset=0;w.limit=pageSize;
       el.querySelector('[data-lib-results]').innerHTML=results(s,w);
     }
   };

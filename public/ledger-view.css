@@ -103,6 +103,6 @@
  .grid-line .col-title{padding-block:4px}
  .grid-line .col-project .cut{white-space:normal;overflow-wrap:anywhere}
  .ledger-flags{flex-direction:column}
- .p-bar .meter{display:none}.proj-grid{grid-template-columns:1fr 1fr 34px 34px}
+ .p-bar .meter{display:none}.proj-grid{grid-template-columns:1fr 1fr 34px 36px}
  .adj .link{font-size:11px}.adj{gap:0}
 }

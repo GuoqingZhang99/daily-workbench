@@ -5,6 +5,7 @@ import {anchor,folioPage as packagePage,typeName,valueHTML} from './folio-pages.
 import {scopeFor,decksFor,moduleNames} from './domains.js';
 import {fetchPanorama,panoramaPage,bindPanorama} from './panorama.js';
 import {bindViews} from './folio-views.js';
+import {areaModel,isAreaTab} from './area-workspace.js';
 
 export const isFolio=v=>['folio','domains','record','rules','database','monitor','periods','trash'].includes(v.name);
 const choices=new Map();
@@ -16,6 +17,7 @@ export async function hasFolioPack(app){
   return (await app.api('/folio/status')).available===true;
 }
 export function folioPage(m,v){
+  if(m.areas)return packagePage(m,v);
   if(m.mode==='package'){
     const followups=v.name==='monitor'?panoramaPage({deskState:m.deskState,packageAvailable:true},v):'';
     return followups+packagePage(m,v);
@@ -25,6 +27,9 @@ export function folioPage(m,v){
 }
 export async function fetchFolio(app,v,state){
   const status=await app.api('/folio/status');
+  if(v.name==='folio'&&(!status.available||isAreaTab(v.id))){
+    return areaModel(state,status.available?'扩展资料库':'',status.reason);
+  }
   const builtin=async()=>{
     const model=await fetchPanorama(app,v,state);
     return model&&{...model,reason:status.reason,packageAvailable:status.available};
@@ -175,6 +180,7 @@ function find(app,m){
 }
 
 export function bindFolio(app,desk,m){
+  if(m.areas)return;
   if(m.mode==='builtin')return bindPanorama(app,desk,m);
   const modules=moduleNames(m);
   const root=desk.querySelector('#folio');

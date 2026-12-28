@@ -1,5 +1,6 @@
 import {createDesktopOAuth} from '../integrations/google-calendar/desktop-oauth.mjs';
 import {check, day, offset, Problem} from './domain.mjs';
+import {busyOnly, CalendarBatches} from './calendar-batches.mjs';
 
 const messages = {
   CALENDAR_CONFIG: '请选择 Google 桌面应用的 OAuth 客户端 JSON，或配置本机客户端环境变量。',
@@ -67,13 +68,14 @@ function desktopClient(input) {
 }
 
 // A browser session owns its own in-memory authorization. The store supplies
-// only the display time zone and clock. Events are returned directly to the
-// authenticated caller, never retained for another request.
+// only the display time zone and clock. Automatic checks may share a result
+// for three seconds inside this grant. Explicit refresh always reads again.
 export class CalendarLayer {
   #store;
   #enabled;
   #env;
   #options;
+  #batches;
   #sessions = new Map();
   #errors = new WeakMap();
   #reads = 0;
@@ -81,12 +83,14 @@ export class CalendarLayer {
 
   constructor(store, {enabled = true, env = process.env, fetchImpl = globalThis.fetch, now = Date.now} = {}) {
     this.#store = store;
-    this.#enabled = enabled;
+    this.#enabled = !!enabled && !store.example && !store.demo;
     this.#env = credentials(env.GOOGLE_CALENDAR_CLIENT_ID, env.GOOGLE_CALENDAR_CLIENT_SECRET || undefined);
     this.#options = {fetchImpl, now};
+    this.#batches = new CalendarBatches(now);
   }
 
   #clear(session, reason = '') {
+    this.#batches.clearSession(session);
     const entry = this.#sessions.get(session);
     if (entry) {
       clearTimeout(entry.timer);
@@ -176,21 +180,28 @@ export class CalendarLayer {
     return this.status(session);
   }
 
-  async get({start, end, titles = false}, session = this) {
-    const off = {mode: 'off', enabled: false, events: []};
+  async get({start, end, titles = false, automatic = false}, session = this) {
+    const off = {mode: 'off', enabled: false, events: [], manageable: this.#enabled};
     if (!this.#enabled) return off;
     this.#check(session);
     day(start);
     day(end);
     check(start < end && end <= offset(start, 62), '一次最多读取 62 天');
     if (!this.status(session).connected) return off;
-    check(this.#reads < 5, '还有日历请求正在进行中，请稍后重试', 429);
     const entry = this.#sessions.get(session);
+    const range = {start, end, timeZone: this.#store.zone, hideTitles: titles !== true};
+    const key = JSON.stringify([this.#store.workspace, start, end, range.timeZone, range.hideTitles]);
+    return this.#batches.read({session, key, automatic}, batch=>this.#read(session, entry, range, batch));
+  }
+
+  async #read(session, entry, range, batch) {
+    check(this.#reads < 5, '还有日历请求正在进行中，请稍后重试', 429);
     this.#reads++;
     try {
-      const data = await entry.oauth.read({start, end, timeZone: this.#store.zone, hideTitles: titles !== true});
+      let data = await entry.oauth.read(range);
       this.#check(session);
       if (this.#sessions.get(session) !== entry) throw failure('CALENDAR_CANCELLED');
+      if (batch && range.hideTitles) data = busyOnly(data);
       return {...data, checked: this.#store.now(), mode: 'live', enabled: true, live: true, provider: 'google'};
     } catch (err) {
       if (err instanceof Problem) throw err;
@@ -204,6 +215,7 @@ export class CalendarLayer {
 
   close() {
     this.#closed = true;
+    this.#batches.close();
     for (const session of this.#sessions.keys()) this.#clear(session);
   }
 }

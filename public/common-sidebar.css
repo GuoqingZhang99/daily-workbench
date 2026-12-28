@@ -16,6 +16,11 @@
 #review-theme:hover{background:#e9ecfb;color:#424dc6}
 #live-calendar{font-size:12px;color:var(--wb-fg,#3b47b5);background:var(--wb-chosen,#e9edff);padding-inline:6px;flex:none}
 #live-calendar[aria-current]{box-shadow:inset 0 -2px var(--wb-accent,#3b47b5)}
+#desk-workspace-switch{flex:none;font-size:12px;gap:5px;color:var(--wb-fg,#285b4f);background:var(--wb-chosen,#e4f1ed);padding-inline:6px}
+#desk-workspace-switch:hover{box-shadow:inset 0 0 0 1px var(--wb-accent,#4b7295)}
+#desk-workspace-switch i{display:none}
+[data-example-desk] #desk-workspace-switch{color:var(--wb-ink,#594022);background:color-mix(in srgb,#d69738 19%,var(--wb-panel,#fff))}
+@media(max-width:810px){#desk-workspace-switch{gap:3px;font-size:11px;padding-inline:4px}}
 #review-rail p,#review-rail footer{font-size:11.5px;color:#597771;margin:12px 10px;line-height:1.65}
 #review-rail footer{padding-top:12px;border-top:1px solid #dfebe5}
 #review-dismiss{right:0;width:100%;height:auto;border:0;background:#182e4121;border-radius:0;cursor:default}
@@ -27,6 +32,9 @@
 #workspace-status span{max-width:34em;line-height:1.7}
 #workspace-retry{background:var(--wb-chosen,#d8ede4);color:var(--wb-fg,#225c4d);padding-inline:16px}
 .trial-notice{position:fixed;top:calc(var(--review-top) + 8px);left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;width:max-content;max-width:92vw;padding:8px 12px;border-radius:8px;background:var(--wb-panel,#fff);color:var(--wb-ink,#243b38);box-shadow:0 2px 14px #18354829}
+.completion-offer{display:flex;gap:10px;align-items:center;max-width:min(380px,92vw);font-size:12px;padding:5px 6px 5px 11px;border:1px solid var(--wb-stroke,#e1e6f0)}
+.completion-offer span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.completion-offer button{pointer-events:auto;flex:none;height:26px;background:var(--wb-chosen,#e8ebff);color:var(--wb-fg,#4252b5);font-weight:600}
 #workspace-view[hidden],#workspace-status[hidden],#workspace-retry[hidden],body.workspace-active>iframe.show,body.workspace-active #again{display:none}
 @media(min-width:951px){.review-open :is(iframe.show,#workspace-view){margin-left:209px;width:calc(100% - 209px)}#review-dismiss{display:none}}
 @media(max-width:810px){#review-home{font-size:11px;padding-inline:3px}#review-home::before{display:none}}

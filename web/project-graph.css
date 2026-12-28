@@ -1,0 +1,87 @@
+.pf-graph{
+  --pg-paper:var(--wb-panel,var(--paper)); --pg-hot:var(--wb-urgent,#ae4323);
+  min-width:0; margin:0 0 8px; color:var(--pf-ink); font-size:12px;
+}
+.pg-tools,.pg-actions,.pg-state{display:flex; align-items:center; gap:5px}
+.pg-tools{min-height:32px; color:var(--pf-sub); gap:8px}
+.pg-direction{color:var(--pf-fg); font-weight:600; white-space:nowrap}
+.pg-tools [role=status]{
+  min-width:0; flex:1; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;
+}
+.pg-tools button,.pg-state button{
+  color:var(--pf-fg); font-size:12px; border-radius:4px; min-height:26px; padding:2px 4px;
+  white-space:nowrap;
+}
+.pg-pan{display:flex; gap:2px; flex:none}
+.pg-pan button{width:26px; background:var(--pf-soft); padding:0}
+.pg-pan button:disabled{cursor:default; color:var(--pf-sub)}
+.pg-pan button:enabled:hover{box-shadow:inset 0 0 0 1px var(--pf-fg)}
+.pg-state button{margin-left:auto; font-size:11px; padding:0 3px; min-height:20px}
+.pg-tools button:hover,.pg-state button:hover{background:var(--pf-shade)}
+.pg-tools [data-pg-edit=remove]{color:var(--pg-hot)}
+.pf-graph [hidden]{display:none}
+.pg-scroll{
+  overflow:auto; overscroll-behavior:contain; max-height:min(44dvh,380px); scrollbar-width:thin;
+  border:1px solid var(--pf-line); border-radius:8px; color:var(--pf-ink);
+  background:color-mix(in srgb,var(--pf-soft) 60%,var(--pg-paper));
+}
+.pg-canvas{position:relative; width:max-content; min-width:100%}
+.pg-map{position:relative; margin-inline:auto}
+.pg-separate{padding:12px 18px 12px 14px; display:grid; gap:12px 26px; grid-template-columns:repeat(auto-fill,var(--pg-width))}
+.pg-map+.pg-separate{border-top:1px dashed var(--pf-line); padding-top:8px}
+.pg-separate>span{grid-column:1/-1; margin-bottom:-5px; color:var(--pf-sub); font-size:11.5px}
+.pg-wires,.pg-preview{position:absolute; inset:0; stroke-linecap:round; stroke-linejoin:round}
+.pg-edge{color:var(--pf-fg); touch-action:none; cursor:pointer}
+.pg-edge.pg-wait{color:var(--pf-wait)}
+.pg-hit{stroke:transparent; stroke-width:16; pointer-events:stroke}
+.pg-stroke,.pg-arrow{stroke:currentColor; stroke-width:1.7; pointer-events:none}
+.pg-arrow{stroke-width:2}
+.pg-edge[aria-disabled]{cursor:default}
+.pg-edge[aria-disabled] .pg-stroke{stroke-dasharray:3 3}
+.pg-edge:is(:hover,:focus-visible,[data-active]){color:var(--pf-fg); outline:none}
+.pg-edge:is(:hover,:focus-visible,[data-active]) .pg-stroke{stroke-width:3}
+.pg-edge:is(:hover,:focus-visible,[data-active]) .pg-hit{stroke:color-mix(in srgb,var(--pf-fg) 14%,transparent)}
+.pg-preview{width:100%; height:100%; pointer-events:none; stroke:var(--pf-fg); stroke-dasharray:4 4; stroke-width:2}
+.pg-node{
+  position:relative; width:var(--pg-width); height:var(--pg-height); display:grid; align-content:space-between;
+  grid-template-rows:minmax(0,1fr) 20px; padding:6px 12px 5px 10px; border-radius:7px;
+  background:var(--pg-paper); border:1px solid color-mix(in srgb,var(--pf-fg) 31%,var(--pf-line));
+}
+.pg-map .pg-node{position:absolute}
+.pg-node>a{
+  font-size:13px; line-height:18px; font-weight:550; color:var(--pf-ink); display:-webkit-box;
+  -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere;
+}
+.pg-node>a:hover{color:var(--pf-fg); text-decoration:underline; text-underline-offset:2px}
+.pg-state{color:var(--pf-fg); font-size:11.5px; line-height:1.4; gap:4px}
+.pg-node[data-pg-state=done]{border-color:var(--pf-line)}
+.pg-node[data-pg-state=done] a{color:var(--pf-sub); font-weight:400}
+.pg-node[data-pg-state=done] .pg-state{color:var(--pf-ok)}
+.pg-node[data-pg-state=blocked]{border-color:color-mix(in srgb,var(--pf-wait) 27%,var(--pf-line))}
+.pg-node[data-pg-state=blocked] .pg-state{color:var(--pf-wait)}
+.pg-port{
+  position:absolute; right:-14px; top:50%; transform:translateY(-50%); width:26px; height:30px;
+  padding:0; display:grid; place-items:center; color:var(--pf-fg); border-radius:50%;
+  cursor:crosshair; touch-action:none; user-select:none;
+}
+.pg-port svg{
+  background:var(--pg-paper); width:17px; height:17px; border-radius:50%; border:1px solid;
+  padding:1px; stroke-width:2; pointer-events:none;
+}
+.pg-port:is(:hover,[aria-pressed=true]) svg{color:var(--pg-paper); background:var(--pf-fg); border-color:var(--pf-fg)}
+.pg-node:is([data-active],[data-target][data-drop]){border-color:var(--pf-fg); box-shadow:0 0 0 2px var(--pf-fg)}
+.pg-node[data-target]{background:var(--pf-shade)}
+.pg-node[data-target],.pg-node[data-target] *{cursor:crosshair}
+.pg-node[data-target]:is(:hover,:focus-within){border-color:var(--pf-fg); box-shadow:0 0 0 1px var(--pf-fg)}
+.pg-node[data-drop]:not([data-target]){border-color:var(--pg-hot); box-shadow:0 0 0 1px var(--pg-hot)}
+.pf-graph :is(a,button,.pg-scroll):focus-visible{outline:2px solid var(--pf-fg); outline-offset:-2px}
+.pg-confirm{display:grid; grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px; font-size:13px}
+.pg-confirm strong{overflow-wrap:anywhere}
+.pg-confirm svg{color:var(--wb-fg,var(--accent))}
+@container project-flow (max-width:430px){
+  .pg-tools:has(.pg-actions:not([hidden])) .pg-direction{display:none}
+  .pg-tools:has(.pg-actions:not([hidden])) .pg-pan{display:none}
+  .pg-tools,.pg-actions{gap:2px}
+  .pg-tools button{min-height:30px}
+  .pg-direction{margin-right:5px}
+}

@@ -113,10 +113,12 @@ export function bindArrange(root,ctx){
   }
   const agenda=root.querySelector('.schedule .slots,.agenda');
   agenda.dataset.deskAgenda=day;
-  const slots=d.slots.filter(x=>x.date===day);
+  const slots=new Map(d.slots.filter(x=>x.date===day).map(x=>[x.id,x]));
   for(const el of agenda.querySelectorAll('.slot')){
-    const slot=el.dataset.deskSlot?slots.find(s=>s.id===el.dataset.deskSlot):
-      slots.find(s=>s.google&&s.start===el.dataset.deskLocked);
+    // An external calendar can contain several events starting at the same
+    // minute. Anchor drops to the row's ID, never the first matching clock.
+    const slotId=el.dataset.deskSlot||el.dataset.content||el.dataset.cmd?.slice('google:'.length);
+    const slot=slots.get(slotId);
     if(!slot)continue;
     appointments.set(el,slot);
     if(slot.google)continue;

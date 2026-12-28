@@ -1,0 +1,211 @@
+/* The workspace may share the viewport with an assistant or a persistent sidebar. */
+#settings-page {
+  container: settings-page / inline-size;
+  color:var(--wb-ink);
+  font-size:14px;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+#settings-page .page-head { gap:10px; margin:0 0 8px }
+#settings-page .sp-meta,
+#settings-page .sp-controls,
+#settings-page .sp-group>header { display:flex; align-items:center; flex-wrap:wrap; gap:7px }
+#settings-page .sp-meta {
+  color:var(--wb-dim);
+  font-size:13px;
+  margin-bottom:19px;
+  font-variant-numeric:tabular-nums;
+}
+#settings-page .sp-meta>span { padding-left:10px; border-left:1px solid var(--wb-stroke); line-height:1.18 }
+#settings-page .sp-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(12px,1.6cqi,22px);
+  align-items:start;
+}
+#settings-page .sp-grid>div { display:grid; gap:15px; min-width:0; grid-template-columns:minmax(0,1fr) }
+#settings-page .sp-group {
+  min-width:0;
+  background:var(--wb-panel);
+  border:1px solid var(--wb-stroke);
+  border-radius:12px;
+  padding:0 clamp(14px,1.45cqi,21px) 14px;
+  container: settings-group / inline-size;
+}
+#settings-page .sp-group>header {
+  min-height:50px;
+  padding:9px 0;
+  border-bottom:1px solid var(--wb-stroke);
+  margin-bottom:12px;
+}
+#settings-page .sp-group>header>svg { color:var(--wb-fg) }
+#settings-page .sp-group h2 { margin-right:auto; font-weight:660; font-size:16px }
+#settings-page p,
+#settings-page small,
+#settings-page time {
+  font-size:13px;
+  line-height:1.6;
+  color:var(--wb-dim);
+}
+#settings-page small { display:block; font-size:12px; margin-top:3px }
+#settings-page .sp-empty { margin-top:10px }
+#settings-page .sp-group>.sp-controls { margin:12px 0 8px }
+#settings-page .setting-line,
+#settings-page .sp-entry,
+#settings-page .sp-visibility {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  padding:0;
+}
+#settings-page .setting-line { justify-content:space-between }
+#settings-page .setting-line>div:first-child { flex:1 1 0; min-width:0 }
+#settings-page .setting-line strong { font-size:14px }
+#settings-page .setting-line p { margin-top:3px }
+#settings-page .setting-line~.setting-line,
+#settings-page .sp-group details { margin-top:12px; border-top:1px solid var(--wb-stroke); padding-top:12px }
+#settings-page .sp-visibility {
+  justify-content:space-between;
+  margin-top:10px;
+  padding:9px 12px;
+  border-radius:7px;
+  background:var(--wb-soft);
+  font-size:13px;
+}
+#settings-page .sp-visibility small { margin-top:0 }
+#settings-page .sp-calendar-options {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:0 10px;
+  margin-top:7px;
+  color:var(--wb-dim);
+  font-size:13px;
+}
+#settings-page .sp-calendar-options label {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  cursor:pointer;
+  min-height:26px;
+}
+#settings-page .sp-calendar-options input {
+  width:15px;
+  height:15px;
+  flex:none;
+  margin:0;
+  padding:0;
+  accent-color:var(--wb-solid);
+}
+#settings-page .sp-calendar-options small { grid-column:1/-1; margin:0 0 0 21px }
+#settings-page .sp-calendar-link { font-size:12px; color:var(--wb-fg) }
+#settings-page .sp-calendar-link:hover { text-decoration:underline }
+#settings-page .sp-calendar-options label:has(:disabled) { cursor:default }
+@container settings-group (max-width:310px) {
+  #settings-page .sp-calendar-options { grid-template-columns:1fr }
+  #settings-page .sp-calendar-link { grid-row:3; width:fit-content; padding:5px 0 }
+}
+#settings-page [role=switch] {
+  flex:none;
+  position:relative;
+  width:36px;
+  height:20px;
+  padding:0;
+  border-radius:30px;
+  background:var(--wb-dim);
+}
+#settings-page [role=switch]::after {
+  content:"";
+  position:absolute;
+  left:3px;
+  top:3px;
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  background:var(--wb-panel);
+}
+#settings-page [role=switch][aria-checked=true] { background:var(--wb-fg) }
+#settings-page [role=switch][aria-checked=true]::after { left:19px }
+#settings-page .sp-result {
+  display:inline-block;
+  background:var(--wb-soft);
+  color:var(--wb-dim);
+  font-size:12px;
+  line-height:1.5;
+  padding:1px 7px;
+  border-radius:5px;
+  margin-left:7px;
+}
+#settings-page .sp-result[data-tone=ok] { background:var(--wb-confirm,#e5f4ea); color:var(--wb-done,#146747) }
+#settings-page .sp-result[data-tone=warn] { background:var(--wb-caution,#fff1d6); color:var(--wb-warm,#834611) }
+#settings-page .btn:not(.icon) {
+  flex:none;
+  min-height:31px;
+  padding:5px 10px;
+  font-weight:550;
+  font-size:13px;
+  border-radius:7px;
+  gap:5px;
+}
+#settings-page .page-head .btn { min-height:36px; padding:6px 13px }
+#settings-page .btn.outline { border:1px solid var(--wb-stroke); color:var(--wb-ink); background:var(--wb-panel) }
+#settings-page .btn.sp-link { padding:4px; gap:2px; color:var(--wb-fg) }
+#settings-page .btn.primary { background:var(--wb-solid); color:white }
+#settings-page .btn.primary:hover { background:color-mix(in srgb,var(--wb-solid) 91%,black) }
+#settings-page .btn:not(.primary):hover { background:var(--wb-chosen); color:var(--wb-fg) }
+#settings-page :is(a,button,summary):focus-visible { outline:2px solid var(--wb-fg); outline-offset:2px }
+#settings-page .sp-group details summary { cursor:pointer; color:var(--wb-fg); font-size:13px; width:fit-content }
+#settings-page .sp-group details p { margin:7px 0 0 }
+#settings-page .wrap-path,
+#settings-page code {
+  padding:8px 10px;
+  border-radius:6px;
+  background:var(--wb-soft);
+  color:var(--wb-ink);
+  margin-top:8px;
+  user-select:all;
+  font:13px/1.55 ui-monospace,monospace;
+  white-space:pre-wrap;
+}
+#settings-page code { display:block }
+#settings-page .sp-list { max-height:265px; overflow:auto; padding:2px 3px }
+#settings-page .sp-entry { margin:0; padding:8px 0; border:0 }
+#settings-page .sp-entry+.sp-entry { border-top:1px solid var(--wb-stroke) }
+#settings-page .sp-entry>:first-child { flex:1; min-width:0 }
+#settings-page .sp-entry time { font-size:12px; font-variant-numeric:tabular-nums }
+#settings-page .sp-entry a:hover { text-decoration:underline; color:var(--wb-fg) }
+#settings-page .sp-entry small { margin:1px 0 0 }
+@container settings-page (max-width:850px) {
+  #settings-page .sp-grid { grid-template-columns:minmax(0,1fr); gap:12px }
+  #settings-page .sp-grid>div { display:contents }
+  #settings-page .sp-grid>div:first-child>.sp-group:last-child { order:1 }
+  #settings-page .sp-grid>div:last-child>.sp-group:last-child { order:2 }
+}
+@container settings-page (max-width:490px) {
+  #settings-page .page-head h1 { font-size:23px }
+  #settings-page .sp-meta { font-size:12px; margin-bottom:14px }
+  #settings-page .sp-meta>span { padding-left:7px }
+  #settings-page .btn:not(.icon) { min-height:34px }
+  #settings-page .sp-group { padding:0 12px 12px }
+}
+@container settings-page (max-width:345px) {
+  #settings-page .sp-meta {
+    display:grid;
+    grid-template-columns:15px auto minmax(0,1fr);
+    row-gap:4px;
+  }
+  #settings-page .sp-meta>span:nth-last-child(2) {
+    grid-column:2;
+    padding:0;
+    border:0;
+  }
+  #settings-page .sp-visibility small { text-wrap:balance }
+}
+@container settings-group (max-width:424px) {
+  #settings-page .setting-line { flex-direction:column; align-items:flex-start; gap:8px }
+  #settings-page .setting-line>div:first-child { flex:auto; width:100% }
+  #settings-page .sp-group h2 { font-size:15px }
+  #settings-page .sp-visibility { padding:8px 9px }
+  #settings-page .sp-controls { gap:6px }
+}

@@ -1,8 +1,8 @@
 import {art} from './icons.js';
-import {canWork,h,primarySlot,trialDialog} from './tree-planner.js';
+import {canWork,h,minute,primarySlot,trialDialog} from './tree-planner.js';
 
-// One example desk per frame. Only running segments contribute elapsed time.
-let active=null,interval;
+// An incoming timer is a view update, never a request to start a new segment.
+let active=null,interval,repaint;
 const elapsed=()=>active.ms+(active.since==null?0:performance.now()-active.since);
 function timeText(ms){
   const sec=Math.floor(ms/1000);
@@ -19,6 +19,23 @@ function stop(){
 function start(task){
   if(active)stop();
   active={task,ms:task.focusMs||0,since:performance.now()};
+}
+export function restoreFocus(d,timer){
+  const t=timer&&d.tasks.find(x=>x.id===timer.id);
+  if(canWork(t)){
+    const elapsedMs=Math.max(0,Date.now()-timer.startedAt);
+    active={task:t,ms:Number.isFinite(elapsedMs)?elapsedMs:0,since:performance.now()};
+  }else if(active?.since!=null||active&&!d.tasks.includes(active.task)){
+    active=null;
+  }
+  repaint?.();
+}
+// Only an explicit terminal state change should stop a persisted session.
+export function stopTaskFocus(d,t){
+  if(!d.live||!active||active.task.id!==t.id||canWork(t))return;
+  const running=active.since!=null;
+  stop();
+  if(running)d.live.timer('stop',t.id);
 }
 function controlState(t){
   const here=active?.task===t,running=here&&active.since!=null;
@@ -38,8 +55,8 @@ function tick(){
   for(const clock of document.querySelectorAll('[data-focus-clock]'))if(clock.textContent!==value)clock.textContent=value;
 }
 
-export function bindFocus(root,{d,notice}){
-  if(active&&!canWork(active.task))stop();
+export function bindFocus(root,{d,notice,day}){
+  if(active&&(!canWork(active.task)||!d.tasks.includes(active.task)))stop();
   const agenda=root.querySelector('[data-box=agenda]');
   const tasks=new Map(d.tasks.map(t=>[t.id,t]));
   function toggle(t){
@@ -47,7 +64,7 @@ export function bindFocus(root,{d,notice}){
     if(active&&active.task!==t){
       trialDialog('切换专注',`<p>「${h(active.task.title)}」已专注 <b data-focus-clock>${timeText(elapsed())}</b>。</p>
         <p>保留这段时间，切换到「${h(t.title)}」。</p>`,'保留并切换',(_,close)=>{
-        close();start(t);paint(t.id);
+        close();start(t);paint(t.id);d.live?.timer('start',t.id);
       });
       return;
     }
@@ -55,6 +72,7 @@ export function bindFocus(root,{d,notice}){
     else if(active.since==null)active.since=performance.now();
     else pause();
     paint(t.id);
+    d.live?.timer(active.since==null?'stop':'start',t.id);
   }
   function paint(restore){
     clearInterval(interval);
@@ -92,13 +110,17 @@ export function bindFocus(root,{d,notice}){
     root.querySelector('.columns').before(bar);
     bar.querySelector('[data-trial-timer=toggle]').onclick=()=>toggle(t);
     bar.querySelector('[data-trial-timer=stop]').onclick=()=>{
+      const running=active.since!=null;
       stop();paint(t.id);
+      if(running)d.live?.timer('stop',t.id);
       root.querySelector(`[data-trial-focus="${CSS.escape(t.id)}"]`)?.focus({preventScroll:true});
       notice('已记录专注 '+timeText(t.focusMs)+'，任务状态不变');
     };
     if(action)bar.querySelector(`[data-trial-timer="${action}"]`)?.focus({preventScroll:true});
-    const slot=primarySlot(d,t);
-    const entry=slot?agenda.querySelector(`[data-desk-slot="${CSS.escape(slot.id)}"]`):document.createElement('div');
+    const now=d.live?.now();
+    const slot=d.live?d.slots.find(x=>x.taskId===t.id&&x.date===day&&minute(x.start)<=now&&minute(x.end)>now)
+      ||d.slots.find(x=>x.taskId===t.id&&x.date===day):primarySlot(d,t);
+    const entry=d.live&&day!==d.today?null:slot?agenda.querySelector(`[data-desk-slot="${CSS.escape(slot.id)}"]`):document.createElement('div');
     if(entry){
       entry.classList.add('focus-entry');entry.dataset.liveFocus=t.id;entry.dataset.focusId=t.id;
       if(slot)entry.querySelector('.event').insertAdjacentHTML('beforeend',echo);
@@ -111,5 +133,6 @@ export function bindFocus(root,{d,notice}){
     tick();
     if(!paused)interval=setInterval(tick,250);
   }
+  repaint=paint;
   paint();
 }

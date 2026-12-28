@@ -69,6 +69,17 @@ CREATE TABLE IF NOT EXISTS journal (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS j_target ON journal(target,seq);
 CREATE INDEX IF NOT EXISTS j_period ON journal(day,op);
+-- Each result belongs to a specific completion, even across reopenings.
+-- Its journal row carries the workspace actor, project and recording time.
+CREATE TABLE IF NOT EXISTS task_result (
+  seq INTEGER PRIMARY KEY REFERENCES journal(seq),
+  task TEXT NOT NULL REFERENCES item(id),
+  completion INTEGER NOT NULL REFERENCES journal(seq),
+  result TEXT NOT NULL, evidence TEXT NOT NULL,
+  source TEXT REFERENCES item(id), source_rev INTEGER, source_hash TEXT,
+  CHECK(completion < seq)
+) STRICT;
+CREATE INDEX IF NOT EXISTS task_result_completion ON task_result(task,completion);
 CREATE TABLE IF NOT EXISTS receipt (
   request TEXT PRIMARY KEY, digest TEXT NOT NULL, result TEXT NOT NULL
 ) STRICT;

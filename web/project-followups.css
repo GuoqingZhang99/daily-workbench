@@ -1,0 +1,58 @@
+/* The sidebar keeps the same type scale and separators as the agenda. */
+.project-detail .pd-followups{container: followups / inline-size}
+.project-detail .pd-followups>.phead{margin-bottom:0}
+.project-detail .pd-followups [data-follow-project]:empty{display:none}
+.pd-followups .fu-row{
+  display:flex; align-items:center; gap:5px; min-height:34px; padding:3px 0;
+  border-bottom:1px solid var(--pd-line); font-size:12.5px
+}
+.pd-followups .fu-body{flex:1; min-width:0}
+.pd-followups :is(.fu-title,.fu-origin){
+  display:block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis
+}
+.project-detail .pd-followups .fu-title{color:var(--pd-ink); font-weight:550}
+.project-detail .pd-followups .fu-ref{
+  display:flex; align-items:center; flex-wrap:wrap; gap:0 6px; color:var(--pd-sub); font-size:11.5px
+}
+.pd-followups .fu-ref small{font-size:inherit; white-space:nowrap}
+.project-detail .pd-followups .fu-origin{color:var(--pd-sub)}
+.pd-followups .fu-origin svg{margin-right:3px; vertical-align:-1px}
+.pd-followups .fu-extra{min-width:0; font-size:11.5px; color:var(--pd-sub)}
+.pd-followups .fu-extra summary{cursor:pointer; color:var(--pd-fg)}
+.pd-followups .fu-extra a{line-height:1.8}
+.pd-followups .fu-row .btn{
+  flex:none; min-height:26px; height:auto; padding:3px 4px;
+  color:var(--pd-fg); font-size:12px; white-space:nowrap
+}
+.pd-followups .fu-row .icon{width:26px; color:var(--pd-sub)}
+.pd-followups .fu-row .icon svg{width:14px;height:14px}
+.pd-followups .fu-row .btn:hover{color:var(--pd-fg); background:var(--pd-soft)}
+.pd-followups .fu-state{color:var(--pd-sub)}
+.pd-followups .fu-at{font-variant-numeric:tabular-nums}
+.pd-followups [data-follow-feedback] .fu-state{color:var(--wb-warm,#8f5512)}
+.pd-followup-form{display:grid; gap:12px; min-width:0; overflow-wrap:anywhere}
+.pd-followup-form [data-fu-pane][hidden],.pd-followup-form [data-fu-duplicate][hidden]{display:none}
+.pd-followup-form [data-fu-pane="new"]{display:grid; gap:12px}
+.pd-followup-form .field{margin:0; min-width:0}
+.pd-followup-form .field :is(select,input){width:100%; min-width:0; max-width:100%; text-overflow:ellipsis}
+.pd-followup-form .fu-hint{margin:0; color:var(--wb-dim,var(--muted)); line-height:1.5; font-size:12px}
+.pd-followup-form .fu-tabs{display:flex; gap:4px; border-bottom:1px solid var(--wb-stroke,var(--line))}
+.pd-followup-form .fu-tabs button{
+  padding:4px 7px 7px; color:var(--wb-dim,var(--muted)); background:transparent;
+  border:0; border-bottom:2px solid transparent; border-radius:0; font-size:13px; cursor:pointer
+}
+.pd-followup-form .fu-tabs [aria-pressed="true"]{
+  font-weight:600; border-bottom-color:var(--wb-accent,var(--accent)); color:var(--wb-fg,var(--accent))
+}
+.pd-followup-form .fu-tabs button:disabled{opacity:.55; cursor:default}
+@container project-detail (max-width:779px){
+  .project-detail .pd-followups{order:-1}
+}
+@container followups (max-width:360px){
+  .pd-followups .fu-row{gap:2px}
+  .pd-followups .fu-row .btn{font-size:11.5px; padding-inline:3px}
+  .pd-followups .fu-row .fu-at{width:42px; white-space:normal; line-height:1.25}
+  .pd-followups .fu-body .fu-title{
+    white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical
+  }
+}

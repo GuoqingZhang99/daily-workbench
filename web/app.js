@@ -3,28 +3,42 @@ import {bindDeskDrag} from './desk-drag.js';
 import {stagePicker,closeStagePicker,changeStage} from './stage-picker.js';
 import {chooseHome,rememberHome,loadHome,quickPanel,sourceMode} from './home-modes.js';
 import {bindLayoutNavigation,closeMobileRail,openLayoutMenu} from './layout-navigation.js';
-import {bindDeskSort} from './desk-sort.js';
+import {bindDeskSort,bindProjectOrder} from './desk-sort.js';
 import {bindThemeEntry} from './theme-entry.js';
 import {trashTask,restoreTask} from './task-trash.js';
 import {bindAtlasHome} from './atlas-home.js';
 import {taskDialog} from './task-actions.js';
-import {readCalendar,calendarAction,bindCalendarSession} from './google-calendar.js';
-import {bindConnections} from './connections.js';
+import {readCalendar,calendarAction,bindCalendarSession,calendarBar,calendarTitles} from './google-calendar.js';
+import {calendarAutoSync,sendWithRestoreCheck} from './calendar-sync.js';
 import {bindToday} from './today.js';
 import {bindProjectContext} from './project-context.js';
+import {bindProjectTasks,openProjectRelations} from './project-tasks.js';
+import {projectModel} from './project-model.js';
+import {editTaskResult} from './task-result.js';
+import {justCompleted} from './project-progress.js';
+import {bindProjectFollowups} from './project-followups.js';
 import {index,shift,monday,fmt,stamp,I,btn,h,labels,mono} from './ui.js';
 import {syncLook,look,toggleNav,palette} from './studio.js';
 import {isFolio,fetchFolio,folioPage,bindFolio} from './folio.js';
-import {screen,shell} from './screens.js';
+import {folioRoute,openFolioAssistant} from './app-edition.js';
+import {apiRoot,isExample,sessionRejected,singleSession} from './desk-endpoint.js';
+import {observeDesk} from './desk-events.js';
+import {fetchPanorama,panoramaPage,bindPanorama} from './panorama.js';
+import {bindFitnessPage} from './fitness.js';
+import {bindSettingsPage} from './settings-page.js';
+import {screen,shell,bindCalendarSummary} from './screens.js';
 import {editors} from './editors.js';
 import {assistant} from './assistant.js';
 import {bindLibrary} from './library.js';
-import {bindPlanner} from './planner.js';
+import {bindPlanner,bindWeeklyGrid} from './planner.js';
 import {applyChanges} from './changes.js';
-import {customize} from './workspace.js';
+import {customize,selectProjectMode,setProjectPage} from './workspace.js';
 import {drawer,insight,milestoneEditor} from './inspect.js';
-import {portfolioAction,bindTaskTools} from './portfolio.js';
+import {portfolioAction,bindTaskTools,bindProjectSearch} from './portfolio.js';
 const desk=document.querySelector('#desk'),msg=document.querySelector('#toast'),dlg=document.querySelector('#modal');
+// Keep the chosen API, session and change stream together for the lifetime
+// of the page. Switching workspaces starts a new document.
+const endpoint=apiRoot(),example=isExample();
 let token,events,toastId,toastSource,serial=0,workspaceId,workspacePane;
 const homeStates=new Map();
 const app={v:{},s:null,offline:false,api,toast,navigate,refresh,refreshCalendar,execute,render};
@@ -39,45 +53,64 @@ async function enterLayout(mode){
   history.pushState(null,'','#home/'+mode);
   await route();
 }
-async function session(){
+const session=singleSession(async()=>{
   if(location.pathname==='/workspace-pane.html'&&(window.parent!==window.top||window.frameElement?.id!=='workspace-pane')){
     throw Error('请从工作台打开个人库。');
   }
-  const r=await fetch('/api/session',{headers:{'x-desk-client':'web'}});
-  if(!r.ok)throw Error('本机会话不可用，请刷新工作台');const j=await r.json();token=j.csrf;workspaceId=j.workspace;
+  const r=await fetch(endpoint+'/session',{headers:{'x-desk-client':'web'},signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error('本机会话不可用，请刷新工作台');
+  const j=await r.json();
+  if(!j.workspace||Boolean(j.example)!==example||workspaceId&&workspaceId!==j.workspace)
+    throw Error('工作区已变化，请重新打开工作台。');
+  token=j.csrf;workspaceId=j.workspace;
   if(!workspacePane&&j.demo===false&&location.pathname==='/workspace-pane.html'&&window.parent!==window){
     const {mountWorkspacePane}=await import('./workspace-pane.js');
     workspacePane=await mountWorkspacePane(route);
   }
-}
+});
 async function api(path,method='GET',data,retry=true){
-  const r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json','x-desk-token':token},body:data?JSON.stringify(data):undefined}).catch(()=>{throw Error('本机服务未连接，变更尚未确认。保留当前输入并重试。')});
-  if(r.status===401&&retry){await session();return api(path,method,data,false)}
-  const obj=await r.json();if(!r.ok){const e=Error(obj.error||'请求失败');e.code=r.status;e.data=obj;throw e}return obj;
+  const timed=method==='GET'&&/^\/(?:state|changes|bodies|capabilities)(?:[/?]|$)/.test(path);
+  const r=await fetch(endpoint+path,{method,headers:{'Content-Type':'application/json','x-desk-token':token},
+    signal:timed?AbortSignal.timeout(path==='/capabilities'?20000:10000):undefined,
+    body:data?JSON.stringify(data):undefined}).catch(()=>{throw Error(method==='GET'?'暂时无法读取本机数据，请重试。':'本机服务未连接，变更尚未确认。保留当前输入并重试。')});
+  const obj=await r.json();
+  if(!r.ok){
+    if(retry&&sessionRejected(r.status,obj)){await session();return api(path,method,data,false)}
+    const e=Error(obj.error||'请求失败');e.code=r.status;e.data=obj;throw e
+  }
+  return obj;
 }
 async function execute(actions,base=app.s.version){
   const send=batch=>api('/command','POST',{base,actions:batch,requestId:crypto.randomUUID()});
-  let r;
-  try{r=await send(actions)}
-  catch(err){
-    if(!err.data?.restoring||actions.length!==1||!window.confirm(err.message+'。仍要恢复并允许这些安排重叠吗？'))throw err;
-    r=await send([{...actions[0],allowOverlap:true}]);
-  }
-  await refresh();toast('已保存');return r;
+  const r=await sendWithRestoreCheck(app.s,app.v.google,actions,send);
+  await refresh();
+  const done=justCompleted(app.s,actions);
+  if(done&&app.v.name!=='item'){
+    toast('已完成');
+    const add=document.createElement('button');
+    add.type='button';add.className='tr-offer';
+    add.textContent=done.details.resultRequired?'待补成果':'补充结果';
+    add.dataset.do='task-result';add.dataset.id=done.id;
+    add.title=done.title;msg.append(add);
+  }else toast('已保存');
+  return r;
 }
 function route(){
   const origin=app.v.name;
   const homeCalendar=origin==='home'&&!app.v.gShowTitle?app.v.google:null;
   if(origin==='home'&&app.v.id){
-    const {homeMode,daily,google,gShowTitle,gReload,...previous}=app.v;
+    const {homeMode,daily,weekly,google,gShowTitle,gReload,...previous}=app.v;
     const draft=desk.querySelector('#quick input[name=title]')?.value||'';
     homeStates.set(app.v.id,{...previous,scroll:window.scrollY,draft});
   }
   app.drawer.close(false);
   if(app.v.name)views.set(app.v.name,{project:app.v.project,filter:app.v.filter,tab:app.v.tab,
     sort:app.v.sort,scroll:window.scrollY,query:app.v.query,limit:app.v.limit,
-    window:app.v.window,view:app.v.view,useTimeline:app.v.useTimeline,lineDate:app.v.lineDate});
-  const [page,key]=location.hash.slice(1).split('/');
+    window:app.v.window,view:app.v.view,projectView:app.v.projectView,projectQuery:app.v.projectQuery,
+    useTimeline:app.v.useTimeline,lineDate:app.v.lineDate});
+  const [routeName,...segments]=location.hash.slice(1).split('/');
+  const page=routeName==='folio'?folioRoute:routeName;
+  const key=page==='panorama'?segments.join('/'):segments[0];
   // An assistant bookmark opens the same panel as the personal task page.
   // The workbench itself remains mounted in the outer window.
   const assistantEntry=workspacePane&&page==='assistant';
@@ -87,8 +120,15 @@ function route(){
   const selected=app.v.date,previousHome=homeStates.get(id);
   const source=origin==='home'?app.v.id:app.v.sourceMode;
   const calendar=name==='calendar'&&origin==='calendar'?app.v:{};
-  const tab=name==='calendar'&&['planner','month'].includes(id)?id:'';
+  const tab=name==='calendar'&&['day','planner','month'].includes(id)?id:'';
   app.v={...calendar,name,id,date:selected||app.s?.today,tab,project:'',filter:''};
+  if(name==='calendar')app.v.checkOnEntry=true;
+  if(name==='calendar'&&id==='project')app.v.requestedProject=location.hash.split('/')[2];
+  if(name==='calendar'&&id==='day'&&location.hash.split('/').length===3){
+    const requested=location.hash.split('/')[2];
+    if(/^(?:19|20|21)\d{2}-\d{2}-\d{2}$/.test(requested)&&Number.isFinite(Date.parse(requested))&&
+       new Date(requested).toISOString().slice(0,10)===requested)app.v.date=requested;
+  }
   if(name!=='home'){
     const saved=history.state?.deskSource;
     app.v.sourceMode=chooseHome(workspaceId,workspacePane?.mode||(saved?.workspace===workspaceId?saved.mode:source));
@@ -106,17 +146,56 @@ function route(){
   if(name==='settings'||window.innerWidth<950&&name!=='assistant')app.ai.close();
   window.scrollTo(0,0);
   const current=app.v;
-  return refresh().then(()=>{
+  // A detail link and the controls on screen must always refer to the
+  // same record, even when another tab is reconnecting. Paint known items
+  // directly from this workspace, then reconcile the revision in the background.
+  const cached=name==='item'&&app.s?.map?.has(id);
+  if(cached)render();
+  else if(name==='item')desk.innerHTML='<p class="loading" role="status">正在打开记录…</p>';
+  return refresh(cached?current:null).then(()=>{
     if(current!==app.v)return;
     if(current.scroll)window.scrollTo(0,current.scroll);
     if(current.draft&&desk.querySelector('#quick input[name=title]')){
       desk.querySelector('#quick input[name=title]').value=current.draft;current.draft='';
     }
-    if(page==='assistant')app.ai.open()
-  }).catch(fault)
+    if(page==='assistant')app.ai.open();
+    if(page==='item'&&segments[1]==='result'){
+      history.replaceState(history.state,'','#item/'+id);
+      editTaskResult(app,id);
+    }
+  }).catch(error=>{
+    if(current!==app.v)return;
+    if(name!=='item')return fault(error);
+    itemNotice(cached?'暂时无法更新，正在显示已载入的记录。':'暂时无法打开记录。');
+    if(cached)return readNote(current,serial);
+  })
 }
 function fault(e){toast(e.message);if(!app.s)desk.innerHTML='<p class="loading">'+h(e.message)+'</p>'}
-async function refresh(){
+function itemNotice(text){
+  const host=desk.querySelector('main')||desk;
+  if(host===desk)desk.replaceChildren();
+  let banner=host.querySelector('.item-load-notice');
+  if(!banner){
+    banner=document.createElement('div');
+    banner.className='item-load-notice';
+    banner.setAttribute('role','status');
+    host.prepend(banner);
+  }
+  banner.innerHTML='<span>'+h(text)+'</span>'+btn('retry-item','重试','repeat','text');
+}
+async function readNote(v,ticket){
+  const preview=desk.querySelector('#note-preview');
+  if(!preview||v!==app.v||ticket!==serial)return;
+  try{
+    const doc=await api('/bodies/'+v.id);
+    if(ticket===serial&&preview.isConnected)preview.textContent=doc.text||'还没有正文。可在这里编辑，或通过 Obsidian 打开。';
+  }catch(error){
+    if(ticket!==serial||!preview.isConnected)return;
+    preview.textContent=error.message;
+    itemNotice('正文暂时无法读取。');
+  }
+}
+async function refresh(painted=null){
  const ticket=++serial,v=app.v;
  const previous=app.s;
  const date=v.date||previous?.today;
@@ -129,7 +208,14 @@ async function refresh(){
  if(ticket!==serial)return;
  if(!data)data=await api('/state'+(date?'?day='+date:''));
  if(ticket!==serial)return;
+ if(data.workspace!==workspaceId)throw Error('工作区已变化，请重新打开工作台。');
+ if(painted===v&&previous&&data.version===previous.version&&data.today===previous.today&&
+    JSON.stringify(data.pending)===JSON.stringify(previous.pending)){
+   return readNote(v,ticket);
+ }
+ if(example)data.example=true;
  if(!v.date)v.date=data.today;
+ setProjectPage(data,v);
  if(v.name==='home'&&v.id!=='classic'&&!v.homeMode){
     try{v.homeMode=await loadHome(v.id)}
     catch{
@@ -139,22 +225,36 @@ async function refresh(){
     if(ticket!==serial||v!==app.v)return;
  }
  const home=v.name==='home'||v.name==='assistant';
- const report=v.name==='review'||home?await api('/report?unit='+(home?'day':v.tab||'day')+'&day='+v.date):null;
- const settings=v.name==='settings'?await Promise.all([api('/paths'),api('/devices').then(d=>d.devices)]):null;
+ const showWeek=home&&['week','timeline'].includes(v.id);
+ const [report,weekly,devices]=await Promise.all([
+   v.name==='review'||home?api('/report?unit='+(home?'day':v.tab||'day')+'&day='+v.date):null,
+   showWeek?api('/report?unit=week&day='+v.date):null,
+   v.name==='settings'&&!example?api('/devices').then(d=>d.devices):null
+ ]);
  if(ticket!==serial)return;
+ if([report,weekly].some(r=>r&&r.cutoff!==data.version))return refresh();
  if(isFolio(v)){
    const model=await fetchFolio(app,v,data);
    if(ticket!==serial)return;
    if(!model||model.version!==data.version)return refresh();
-   if(v.name==='trash')model.deskState=data;
+   model.deskState=data;
    v.folio=model;
+ }else if(v.name==='panorama'){
+   const model=await fetchPanorama(app,v,data);
+   if(ticket!==serial)return;
+   if(!model||model.version!==data.version)return refresh();
+   v.panorama=model;
  }
- if(report&&report.cutoff!==data.version)return refresh();
  app.s=index(data);
  if(home)v.daily=report;
+ if(showWeek)v.weekly=weekly;
  if(v.name==='review')v.report=report;
- if(settings)[v.paths,v.devices]=settings;
- if(hasCalendar(v)||calendarPanel())refreshCalendar().catch(fault);
+ if(devices)v.devices=devices;
+ if(hasCalendar(v)||calendarPanel()){
+   const entering=!!v.checkOnEntry;
+   delete v.checkOnEntry;
+   refreshCalendar(entering).catch(fault);
+ }
  const old=desk.querySelector('#quick input'),prior=desk.dataset.home===v.id?old?.value:null,focused=old&&old===document.activeElement;
  const sections=[...desk.querySelectorAll('[data-section]')].map(el=>[el.dataset.section,el.open]);
  render();
@@ -162,25 +262,44 @@ async function refresh(){
  if(prior&&desk.querySelector('#quick input'))desk.querySelector('#quick input').value=prior;
  if(focused)desk.querySelector('#quick input')?.focus({preventScroll:true});
  for(const [name,open] of sections){const el=desk.querySelector('[data-section="'+name+'"]');if(el)el.open=open}
- if(v.name==='item'&&desk.querySelector('#note-preview')){
-   try{const doc=await api('/bodies/'+v.id);if(ticket===serial)desk.querySelector('#note-preview').textContent=doc.text||'还没有正文。可在这里编辑，或通过 Obsidian 打开。'}
-   catch(e){if(ticket===serial)desk.querySelector('#note-preview').textContent=e.message}
- }
+ if(v.name==='item')await readNote(v,ticket);
 }
 function hasCalendar(v){return v.name==='calendar'||v.name==='home'&&v.id!=='classic'}
 function calendarPanel(){return dlg.open&&dlg.querySelector('.quick-panel .qp-agenda')}
 // Route and local writes render immediately. Only the explicit calendar
 // command waits for its own result, independent of unrelated local changes.
-async function refreshCalendar(force=false){
- const {v,s}=app,date=v.date;
- if(force&&toastSource==='calendar'){clearTimeout(toastId);msg.hidden=true}
- v.gReload=force;
- const request=readCalendar(app,v,s),current=v.google;
- if(force)redrawCalendar();
+function viewingCalendar(){
+ const frame=window.frameElement;
+ return !!app.s&&!example&&!app.s.demo&&(hasCalendar(app.v)||calendarPanel())&&
+   (!frame||!!frame.getClientRects().length);
+}
+const calendarSync=calendarAutoSync({
+  active:()=>viewingCalendar()&&!['hidden','off','demo'].includes(app.v.google?.mode),
+  load:()=>refreshCalendar(true,true)
+});
+window.addEventListener('desk:calendar-enter',()=>{
+ if(viewingCalendar())refreshCalendar(true).catch(fault);
+});
+async function refreshCalendar(force=false,automatic=false){
+ const {v,s}=app,date=v.date,before=v.google;
+ v.gShowTitle=calendarTitles(s);
+ if(automatic&&v.google?.mode==='loading')return;
+ if(force&&!automatic&&toastSource==='calendar'){clearTimeout(toastId);msg.hidden=true}
+ // Background checks keep the current agenda visible until a result arrives.
+ const target=automatic?{...v,gAutomatic:true}:v;
+ target.gReload=force;
+ const request=readCalendar(app,target,s),current=v.google;
+ if(force&&!automatic&&v.name==='calendar'&&desk.querySelector('.gc-band'))redrawCalendar();
  const result=await request;
  if(v!==app.v||current!==v.google||v.date!==date||s.workspace!==app.s.workspace)return;
  v.google=result;
- if(current!==result)redrawCalendar();
+ calendarSync.observed(result);
+ if(current!==result||before!==result){
+   const band=automatic&&v.name==='calendar'&&desk.querySelector('.gc-band');
+   if(band&&current?.mode===result.mode&&JSON.stringify(current.events)===JSON.stringify(result.events)){
+     band.outerHTML=calendarBar(v);
+   }else redrawCalendar();
+ }
  return result;
 }
 function redrawCalendar(){
@@ -198,7 +317,10 @@ function redrawCalendar(){
    return;
  }
  const start=field?.selectionStart,end=field?.selectionEnd;
+ const sections=[...desk.querySelectorAll('details[data-section]')].map(el=>[el.dataset.section,el.open]);
  render();
+ const open=new Map(sections);
+ for(const el of desk.querySelectorAll('details[data-section]'))if(open.has(el.dataset.section))el.open=open.get(el.dataset.section);
  const next=desk.querySelector(quick);
  if(next&&prior)next.value=prior;
  const restored=selector&&desk.querySelector(selector);
@@ -212,15 +334,32 @@ function render(){
  closeStagePicker();
  const {s,v}=app;
  syncLook(s);
- desk.innerHTML=shell(s,v,isFolio(v)?folioPage(v.folio,v):screen(s,v),app.offline);
+ const project=v.name==='item'&&s.map.get(v.id)?.kind==='project'?projectModel(s,v.id):undefined;
+ const content=isFolio(v)?folioPage(v.folio,v)
+   :v.name==='panorama'?panoramaPage(v.panorama,v):screen(s,v,project);
+ desk.innerHTML=shell(s,v,content,app.offline);
  bindThemeEntry(s);
  if(!workspacePane)bindLayoutNavigation(desk,s,sourceMode(s,v),v);
  if(isFolio(v))bindFolio(app,desk,v.folio);
+ if(v.name==='panorama')bindPanorama(app,desk,v.panorama);
+ if(v.name==='fitness')bindFitnessPage(app,desk);
+ if(v.name==='settings')bindSettingsPage(app,desk);
  document.body.dataset.screen=v.name;
- if(v.name==='settings')bindConnections(app,desk);
- if(v.name==='calendar'&&v.tab==='planner')bindPlanner(app,desk);
+ if(v.name==='calendar'){
+   if(v.tab==='planner')bindPlanner(app,desk);
+   else{
+     bindCalendarSummary(app,desk);
+     if(!v.tab||v.tab==='week'||v.tab==='day')bindWeeklyGrid(app,desk);
+   }
+ }
  if(v.name==='records'&&v.id==='cards')bindLibrary(app,desk);
- if(v.name==='item')bindProjectContext(app,desk);
+ if(v.name==='item'){
+   bindProjectContext(app,desk,undefined,project?.context);
+   if(project){
+     bindProjectTasks(app,desk,project);
+     bindProjectFollowups(app,desk);
+   }
+ }
  if(v.name==='home'&&v.homeMode){
    desk.dataset.home=v.id;
    const pane=desk.querySelector('main > :first-child');if(pane)pane.dataset.homeMode=v.id;
@@ -262,6 +401,10 @@ function render(){
  };
  }
  if(v.name==='tasks')bindTaskTools(app,desk);
+ if(v.name==='projects'){
+   bindProjectSearch(app,desk,screen);
+   bindProjectOrder(app,desk);
+ }
  const jump=desk.querySelector('#date-jump');if(jump)jump.onchange=e=>{if(e.target.value){v.date=e.target.value;refresh().catch(fault)}};
 }
 function step(d,n,mode){
@@ -276,9 +419,26 @@ document.addEventListener('click',async e=>{
  }
  const {do:type,id}=b.dataset,{s,v}=app;
  try{
+  if(type==='retry-item'&&v.name==='item'){
+    b.disabled=true;
+    try{await refresh()}finally{b.disabled=false}
+    return;
+  }
+  if(type==='locate-task'){
+    const row=desk.querySelector('.project-flow .pf-task[data-item="'+CSS.escape(id)+'"]');
+    if(!row)return toast('关联任务已变化，请重新打开项目。');
+    row.scrollIntoView({block:'center',inline:'nearest'});
+    row.querySelector('.task-title')?.focus({preventScroll:true});
+    return;
+  }
   if(type==='trashtask')return trashTask(app,id);
   if(type==='restoretask')return await restoreTask(app,id);
+  if(type==='task-result'){msg.hidden=true;return editTaskResult(app,id)}
   if(type==='stage-picker'){e.preventDefault();return stagePicker(app,b,id)}
+  if(type==='task-relations'){
+    if(!openProjectRelations(app,s.map.get(id)))toast('任务所属项目已变化，请重新打开任务。');
+    return;
+  }
   if(type==='taskdialog'){e.preventDefault();app.openTask(id);if(b.dataset.openStage==='1')dlg.querySelector('#task-actions [data-ta=menu]')?.click();return}
   if(type==='quick-panel'){app.drawer.close(false);return quickPanel(app,id)}
   if(type==='dismiss'){dlg.close();return}
@@ -287,8 +447,19 @@ document.addEventListener('click',async e=>{
   if(type.startsWith('g-'))return await calendarAction(app,type);
   if(type==='appearance')return workspacePane?workspacePane.appearance():look(app);
   if(type==='search')return await palette(app);
+  if(type==='foliochat'&&v.folio)return openFolioAssistant?.(app,v.folio);
   if(type==='layout'){customize(app);return}
-  if(type==='project-view'){v.useTimeline=id==='line';render();return}
+  if(type==='clear-project-calendar'&&v.name==='calendar'){
+    delete v.calendarProject;
+    const page=v.tab?'calendar/'+v.tab:'calendar';
+    history.replaceState(history.state,'','#'+page);
+    v.id=v.tab||undefined;
+    render();return
+  }
+  if(type==='project-view'){
+    try{selectProjectMode(s,v,id)}catch(e){toast(e.message)}
+    render();return
+  }
   if(['saveview','restoreview','forgetview','clearview','clearquery','bulk','loadmore','prior-range','later-range','goto-range'].includes(type))return portfolioAction(app,type,id);
   if(type==='taskgroup'){v.taskGroup=id;render();return}
   if(type==='focusmode'){v.focus=!v.focus;render();return}
@@ -335,12 +506,20 @@ desk.ondrop=async e=>{
  try{await changeStage(app,t,lane.dataset.lane)}catch(err){fault(err)}
 };
 window.addEventListener('hashchange',route);
-async function connect(renew=true){
- events?.close();if(renew)await session();
- events=new EventSource('/api/events');
- events.addEventListener('change',e=>{if(app.offline||Number(e.data)!==app.s?.version){app.offline=false;refresh().catch(fault)}});
- events.addEventListener('proposals',()=>refresh().catch(fault));
- events.onerror=()=>{
+if(!example)bindCalendarSession(()=>app.s,()=>{
+ const {v}=app;
+ v.gShowTitle=false;
+ if(hasCalendar(v)||calendarPanel())refreshCalendar(true).catch(fault);
+ else delete v.google;
+});
+function connect(){
+ events?.close();
+ events=observeDesk({endpoint,workspace:workspaceId,api,renew:session,
+  change(version){
+    if(app.offline||version>app.s?.version||!app.s){app.offline=false;refresh().catch(fault)}
+  },
+  proposals:()=>refresh().catch(fault),
+  offline(){
    if(app.offline)return;
    app.offline=true;
    if(app.v.google)refreshCalendar(true).catch(fault);
@@ -350,11 +529,12 @@ async function connect(renew=true){
      label.title='本机连接中断';
      label.replaceChildren(document.createElement('b'),label.title);
    }
- };
+  }
+ });
 }
 function checkCalendar(){
- if(app.offline){connect().then(refresh).catch(fault);return}
- if(document.hidden||!app.s)return;
+ if(app.offline){session().then(()=>{connect();return refresh()}).catch(fault);return}
+ if(document.hidden||!app.s||example)return;
  const old=app.s.today;
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:app.s.zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts().map(x=>[x.type,x.value]));
  const day=[parts.year,parts.month,parts.day].join('-');
@@ -365,7 +545,6 @@ function checkCalendar(){
    if(app.v.date===old)app.v.date=day;
    refresh().catch(fault);return;
  }
- if(hasCalendar(app.v)&&['live','failed'].includes(app.v.google?.mode)&&Date.now()-app.v.google.received>300000&&!dlg.open&&!document.querySelector('main input:focus,main select:focus'))refreshCalendar(true).catch(fault);
 }
 window.addEventListener('focus',checkCalendar);
 function clockTick(){
@@ -379,7 +558,7 @@ setInterval(checkCalendar,60000);
 if(location.pathname==='/workspace-pane.html'&&window.parent===window){
   location.replace('/'+location.hash);
 }else{
-  try{await session();bindCalendarSession(app);await route();await connect(false)}catch(e){fault(e)}
+  try{await session();await route();connect()}catch(e){fault(e)}
 }
 
 import {bindNoteHints} from './workspace-remarks.js';

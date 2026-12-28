@@ -1,13 +1,17 @@
-// Both studies keep independent, in-memory copies of the same demonstration day.
+// Atlas and Digest share the same screen code for live data and isolated samples.
 import {makeDesk,isOpenTask} from './dense.js';
 import {art} from './icons.js';
 import {bindPointerDrag} from './drag-pointer.js';
+import {digestWindow,bindDigestWindow} from './digest-window.js';
+import {createAgendaWindow} from './agenda-window.js';
+import {renderSchedulePicker,timeLanes} from './schedule-picker.js';
 import {previewStages,stageAttributes} from './preview-stage.js';
 import {openPreviewTheme} from './preview-theme.js';
 import {previewRemark} from './preview-remarks.js';
 import {closeStatusMenu as closeStates} from './status-menu.js';
 const d=makeDesk();
 const digest=document.body.classList.contains('digest');
+const agendaWindow=createAgendaWindow();
 const $=id=>document.getElementById(id);
 const h=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const get=(set,id)=>d[set].find(item=>item.id===id);
@@ -41,7 +45,7 @@ const local=date=>new Date(date+'T12:00:00');
 const shift=(date,n)=>{const day=local(date);day.setDate(day.getDate()+n);return [day.getFullYear(),day.getMonth()+1,day.getDate()].map(a=>String(a).padStart(2,'0')).join('-')};
 const short=date=>date?date.slice(5).replace('-','/'):'';
 const weekday=date=>'日一二三四五六'[local(date).getDay()];
-const dateLabel=date=>date===d.today?'今天':date===shift(d.today,1)?'明天':date===shift(d.today,-1)?'昨天':short(date);
+const dateLabel=date=>!date?'未排':date===d.today?'今天':date===shift(d.today,1)?'明天':date===shift(d.today,-1)?'昨天':short(date);
 const statuses=[
   ['todo','待办','#687895','<circle cx="10" cy="10" r="7"/>'],
   ['active','进行中','#5356c9','<circle cx="10" cy="10" r="7"/><path d="M10 5a5 5 0 0 1 0 10z" fill="currentColor" stroke="none"/>'],
@@ -56,7 +60,18 @@ const stateOf=t=>t.done?byCode('done'):statuses.find(s=>s[1]===t.state)||byCode(
 const isPaused=t=>['暂缓','以后再做','已取消'].includes(t.state);
 const actionable=t=>isOpenTask(t)&&!isPaused(t);
 const late=t=>actionable(t)&&t.due&&t.due<d.today;
-const booking=id=>d.slots.find(event=>event.taskId===id);
+function booking(id,day=v.date,onlyDay=false){
+  if(!id)return;
+  const linked=d.slots.filter(event=>event.taskId===id);
+  if(!d.live)return linked[0];
+  const today=linked.filter(event=>event.date===day).sort((a,b)=>a.start.localeCompare(b.start));
+  const at=clockAt();
+  const running=day===d.today?today.find(event=>event.start<=at&&event.end>at):null;
+  return running||today[0]||(!onlyDay?linked[0]:undefined);
+}
+const taskTime=t=>d.live?booking(t.id,v.date,true)?.start||'':t.time;
+const estimate=t=>d.live?t.estimate??t.minutes:t.minutes;
+const estimateText=(t,unit=' 分')=>estimate(t)?estimate(t)+unit:'未估';
 // Preserve the sample's existing flags once. Priority, urgency and importance
 // can subsequently change without writing to one another.
 for(const t of d.tasks)t.important??=t.priority===3;
@@ -73,11 +88,14 @@ const resetFilters=()=>{v.filter='';v.marker='all';v.sort='default'};
 const bin=new Map();
 const liveTasks=()=>d.tasks.filter(t=>!bin.has(t.id));
 const liveSlots=()=>d.slots.filter(s=>!bin.has(s.taskId)&&task(s.taskId)?.state!=='已取消');
+// Free calendar events remain visible, but never reserve a scheduling interval.
+const busySlots=(day,except)=>liveSlots().filter(s=>s.date===day&&s.id!==except&&s.busy!==false);
 // The shared model owns progress, feedback and slots. These two layouts
 // additionally keep paused tasks out of a project's next action.
 const syncBase=d.sync;
 d.sync=()=>{
-  syncBase();
+  syncBase.call(d);
+  if(d.live)return d;
   for(const p of d.projects){
     if(!p.nextId||actionable(task(p.nextId)))continue;
     const next=liveTasks().find(t=>t.projectId===p.id&&actionable(t));
@@ -87,6 +105,13 @@ d.sync=()=>{
   return d;
 };
 const keyDate=t=>t.done?(t.completedOn||t.date):t.date;
+// Personal commitments, appointments and deadlines can span several dates.
+// Completion belongs to the actual day; an open task appears at most once per day.
+function onDay(t,date){
+  if(!d.live)return keyDate(t)===date;
+  if(t.done)return t.completedDays?.length?t.completedDays.includes(date):t.completedOn===date;
+  return t.dates?.includes(date)||t.dayPlans?.includes(date)||t.date===date||t.due===date||(!t.dates&&!!booking(t.id,date,true));
+}
 const partNames={todos:'任务',agenda:'日程',progress:'项目进展',notes:'最近笔记',inbox:'反馈',shelf:'继续阅读'};
 const icons={todos:'jobs',agenda:'calendar',progress:'projects',notes:'note',inbox:'feedback',shelf:'book'};
 function defaultLayout(){
@@ -96,12 +121,13 @@ function defaultLayout(){
 const v={date:d.today,tab:'open',sort:'default',filter:'',marker:'all',layout:defaultLayout(),side:false,
   capture:'',type:'task',pid:'',active:'',draft:null,
   detail:'',trail:[],next:1,folded:new Set(),pinned:new Set()};
+const localId=prefix=>prefix+(d.live?crypto.randomUUID():v.next++);
 // Focus is a separate session, never a task status or calendar event. ms
 // accumulates only while running. The start timestamp is monotonic.
 const focus={id:null,since:null,ms:0,parked:new Map(),history:new Map()};
 const focusActive=()=>focus.since!==null;
 const focusLabel=()=>focusActive()?'专注中':'已暂停';
-const rowsForDate=()=>liveTasks().filter(t=>keyDate(t)===v.date&&!isPaused(t));
+const rowsForDate=()=>liveTasks().filter(t=>onDay(t,v.date)&&!isPaused(t));
 const openTasks=()=>rowsForDate().filter(t=>!t.done);
 const finished=()=>rowsForDate().filter(t=>t.done);
 const lookup=(type,id)=>({t:task,p:project,n:note,f:feedback,b:book,s:slot,g:k=>get('goals',k),l:k=>get('plans',k)})[type]?.(id);
@@ -113,14 +139,15 @@ const tabs=()=>{
   return choices;
 };
 const events=()=>liveSlots().filter(s=>s.date===v.date).sort((a,b)=>a.start.localeCompare(b.start));
-const notes=()=>[...d.notes].sort((a,b)=>Number(v.pinned.has(b.id))-Number(v.pinned.has(a.id))||b.date.localeCompare(a.date));
+const notes=()=>[...d.notes].sort((a,b)=>Number(v.pinned.has(b.id))-Number(v.pinned.has(a.id))||(b.date||'').localeCompare(a.date||''));
 const feedbacks=()=>d.feedback.filter(f=>!f.resolved);
 const projectTasks=id=>liveTasks().filter(t=>t.projectId===id);
-const completion=p=>fraction(p.done,p.total)+'%';
+const completion=p=>p.total?fraction(p.done,p.total)+'%':'未拆分';
 const icoForProject=p=>['bolt','folder','book','life','records','goal','nav','tag'][(Number(p.mark)-1)%8]||'projects';
 const clear=()=>{closeTaskMore();$('panel').close();$('panel').replaceChildren();v.trail=[];v.active=''};
-let toastTimer;
+let toastTimer,undoTask;
 function say(message){
+  undoTask=null;
   $('message').textContent=message;
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>$('message').textContent='',2600);
@@ -180,6 +207,7 @@ function moveToTrash(id){
   const t=task(id);if(!t||bin.has(id))return;
   const p=project(t.projectId),record={wasNext:p?.nextId===id};
   if(focus.id===id){
+    if(focusActive())d.live?.timer('stop',id);
     focus.parked.set(id,elapsedMs());
     focus.id=null;focus.since=null;focus.ms=0;
   }
@@ -189,11 +217,15 @@ function moveToTrash(id){
   if(!tabs()[v.tab]?.[1].length)v.tab='open';
   clear();render();
   clearTimeout(toastTimer);
+  // The live projection omits trashed rows. Keep only the item referenced
+  // by this short-lived undo button so the writer can restore its original ID.
+  if(d.live)undoTask=t;
   $('message').innerHTML=`<span>已移到回收站</span>${btn('restoreTask:'+id,'撤销')}`;
-  toastTimer=setTimeout(()=>$('message').replaceChildren(),8500);
+  toastTimer=setTimeout(()=>{undoTask=null;$('message').replaceChildren()},8500);
 }
 function trashPage(only){
-  const ids=[...bin.keys()].reverse().filter(id=>!only||id===only);
+  if(d.live){clear();return d.live.openPage('trash')}
+  const ids=[...bin.keys()].reverse().filter(id=>task(id)&&(!only||id===only));
   const rows=ids.map(id=>{
     const t=task(id),slot=booking(id);
     return `<div class="bin-row"><div><b>${h(t.title)}</b><small>${h(titleOf(t.projectId))}　${stateOf(t)[1]}　${short(t.date)} ${slot?.start||''}</small></div>
@@ -212,12 +244,18 @@ function restoreConflict(id,stage){
     <footer>${btn(v.trail.length?'back':'close','取消')}${btn(resume,'仍然恢复','','solid')}</footer>`,{focus:'footer button'});
 }
 function restoreTask(id,allowOverlap=false){
-  const record=bin.get(id);if(!record)return;
+  if(d.live&&undoTask?.id===id&&!task(id)){
+    d.tasks.push(undoTask);
+    bin.set(id,{});
+  }
+  const record=bin.get(id);if(!record)return d.live?.openPage('trash');
+  if(!task(id))return trashPage(id);
   const t=task(id),p=project(t.projectId);
   if(!allowOverlap&&t.state!=='已取消'&&conflictingBooking(id))return openPage('restoreConflict:'+id);
   bin.delete(id);delete t.trashedAt;
-  if(record.wasNext&&p&&p.nextId===record.replacement)p.nextId=id;
-  d.sync();v.date=keyDate(t);resetFilters();
+  if(d.live&&allowOverlap)t.allowOverlap=true;
+  if(!d.live&&record.wasNext&&p&&p.nextId===record.replacement)p.nextId=id;
+  d.sync();v.date=keyDate(t)||v.date;resetFilters();
   v.tab=t.done?'done':isPaused(t)?'other':'open';
   showUpdate('todos','t:'+id,'已恢复「'+t.title+'」');
 }
@@ -242,7 +280,7 @@ function toolbar(){
     <nav aria-label="主要页面">
       ${btn('today','工作台','','is-on')}${btn('list:todos','任务')}${btn('list:progress','项目')}${btn('list:agenda','日历')}${btn('library','笔记','','notes-link')}
     </nav></div>
-    <div class="desktop-top">${tool('menu','toggle','切换侧栏','',17)}<b>今天</b><span class="sample">示例工作区</span></div>
+    <div class="desktop-top">${tool('menu','toggle','切换侧栏','',17)}<b>今天</b><span class="sample">${d.live?'个人工作区':'示例工作区'}</span></div>
     <button type="button" class="search" data-key="search" aria-label="搜索">${glyph('search',15)}<span>搜索任务、项目或资料</span><kbd>Ctrl K</kbd></button>
     ${btn('assistant','工作台助手','sparkles','assistant','aria-label="工作台助手"')}`;
 }
@@ -250,7 +288,7 @@ function week(){
   const first=shift(v.date,-((local(v.date).getDay()+6)%7));
   return `<div class="week" role="group" aria-label="本周日期">${Array.from({length:7},(_,i)=>{
     const date=shift(first,i);
-    const list=liveTasks().filter(t=>keyDate(t)===date&&!isPaused(t));
+    const list=liveTasks().filter(t=>onDay(t,date)&&!isPaused(t));
     const info=list.filter(t=>!t.done).length+' 项待办，'+list.filter(t=>t.done).length+' 项已完成';
     return `<button type="button" data-key="day:${date}" aria-label="${short(date)} 星期${weekday(date)}，${info}" title="${info}" aria-pressed="${v.date===date}">
       <span>周${weekday(date)}</span><b>${local(date).getDate()}</b>
@@ -281,20 +319,73 @@ function capture(){
     <button type="submit" aria-label="保存快速记录" title="保存快速记录">${glyph('arrow',15)}</button>
   </form>`;
 }
-const sampleTime='10:45';
-const now=event=>!focus.id&&v.date===d.today&&event.start<=sampleTime&&event.end>sampleTime&&!event.done&&!isPaused(task(event.taskId)||{});
-function ruler(){
-  const list=events(),total=list.reduce((m,t)=>m+hm(t.end)-hm(t.start),0);
-  const start=Math.min(8*60,...list.map(item=>Math.floor(hm(item.start)/60)*60));
-  const end=Math.max(21*60,...list.map(item=>Math.ceil(hm(item.end)/60)*60));
-  const pos=time=>100*(hm(time)-start)/(end-start);
-  return `<button type="button" class="ruler" aria-label="查看当日日程" data-key="list:agenda">
-    <span class="label">${glyph('clock',14)}已排 ${duration(total)}</span>
-    <span class="track"><span class="ticks">${Array.from({length:(end-start)/60+1},(_,i)=>`<i>${i%2===0?String(start/60+i).padStart(2,'0'):''}</i>`).join('')}</span>
-      ${list.map(ev=>`<i class="slice" style="left:${pos(ev.start)}%;width:${pos(ev.end)-pos(ev.start)}%;--tone:${ev.done?'#a5b0c3':shade(ev.projectId)}"></i>`).join('')}
-      ${v.date===d.today?`<i class="needle" style="left:${pos(sampleTime)}%"></i>`:''}
-    </span><span class="stamp">${v.date===d.today?'示例 '+sampleTime:short(v.date)}</span></button>`;
+const clockAt=()=>d.live?slotClock(d.live.now()):'10:45';
+const now=(event,time=clockAt())=>!focus.id&&v.date===d.today&&event.start<=time&&event.end>time&&!event.done&&!isPaused(task(event.taskId)||{});
+function rulerScale(list,minutes){
+  const hour=Math.floor(minutes/60);
+  const start=Math.min(8*60,hour*60,...list.map(item=>Math.floor(hm(item.start)/60)*60));
+  const end=Math.max(21*60,(hour+1)*60,...list.map(item=>Math.ceil(hm(item.end)/60)*60));
+  return {start,end,pos:time=>100*(hm(time)-start)/(end-start)};
 }
+const rulerTicks=({start,end})=>Array.from({length:(end-start)/60+1},(_,i)=>
+  `<i>${i%2===0?String(start/60+i).padStart(2,'0'):''}</i>`).join('');
+function ruler(){
+  const list=events(),{byId,busy}=timeLanes(list);
+  const depth=Math.max(1,...Array.from(byId.values(),item=>item.count));
+  // A single appointment keeps its original thickness. Allocate extra rows
+  // only inside groups that intersect, keeping a gap even for like colours.
+  const track=depth>1?` data-lanes="${depth}" style="--lanes:${depth}"`:'';
+  const time=clockAt(),axis=rulerScale(list,v.date===d.today?hm(time):12*60),{pos}=axis;
+  const slice=ev=>{
+    const group=byId.get(ev.id),layered=group?.count>1;
+    const ref=layered?` data-ruler-slot="${h(ev.id)}"`:'';
+    const offset=layered?`--slot-offset:${group.lane-(group.count-1)/2};`:'';
+    return `<i class="slice"${ref} style="${offset}left:${pos(ev.start)}%;width:${pos(ev.end)-pos(ev.start)}%;--tone:${ev.done?'#a5b0c3':shade(ev.projectId)}"></i>`;
+  };
+  return `<button type="button" class="ruler" aria-label="查看当日日程" data-key="list:agenda">
+    <span class="label">${glyph('clock',14)}已排 ${duration(busy)}</span>
+    <span class="track"${track}><span class="ticks">${rulerTicks(axis)}</span>
+      ${list.map(slice).join('')}
+      ${v.date===d.today?`<i class="needle" style="left:${pos(time)}%"></i>`:''}
+    </span><span class="stamp">${v.date===d.today?(d.live?'':'示例 ')+time:short(v.date)}</span></button>`;
+}
+// Use the agenda's workspace clock. A minute change must not remount the
+// task list, a focused input, the active drag source or an open editor.
+function syncRuler(minutes,time){
+  const bar=$('surface').querySelector('.ruler'),needle=bar?.querySelector('.needle');
+  if(!needle)return;
+  const stamp=bar.querySelector('.stamp');
+  if(stamp.textContent===time)return;
+  const list=events(),axis=rulerScale(list,minutes),previous=rulerScale(list,hm(stamp.textContent));
+  if(axis.start!==previous.start||axis.end!==previous.end){
+    bar.querySelector('.ticks').innerHTML=rulerTicks(axis);
+    bar.querySelectorAll('.slice').forEach((slice,i)=>{
+      const ev=list[i];
+      slice.style.left=axis.pos(ev.start)+'%';
+      slice.style.width=(axis.pos(ev.end)-axis.pos(ev.start))+'%';
+    });
+  }
+  needle.style.left=axis.pos(time)+'%';
+  stamp.textContent=time;
+}
+if(d.live)window.addEventListener('desk:agenda-clock',({detail})=>{
+  if(detail?.day!==v.date||v.date!==d.today)return;
+  const {minutes}=detail;
+  if(!Number.isInteger(minutes)||minutes<0||minutes>=1440)return;
+  const time=slotClock(minutes);
+  if(!digest)syncRuler(minutes,time);
+  let resized;
+  for(const row of document.querySelectorAll('[data-desk-agenda] .event[data-row]:not(.focus-entry)')){
+    const entry=slot(row.dataset.row.slice(2));
+    if(!entry)continue;
+    const active=now(entry,time);
+    if(active===row.classList.contains('current'))continue;
+    row.classList.toggle('current',active);
+    if(digest)resized??=row.closest('.agenda-scroll');
+    if(!entry.google)row.querySelector('.event-link small').innerHTML=eventCaption(entry,active);
+  }
+  if(resized)sizeAgendaWindow(resized);
+});
 function check(t){
   if(isPaused(t))return `<button type="button" class="check" data-key="t:${t.id}" aria-label="查看${t.state}任务 ${h(t.title)}" title="${t.state}">${stateIcon(stateOf(t))}</button>`;
   return `<button type="button" class="check ${t.state==='进行中'?'busy':''}" data-key="check:${t.id}" role="checkbox" aria-checked="${t.done}" aria-label="${h(t.title)}" title="${t.done?'重新打开':'完成'}"><i>${t.done?glyph('check',12):''}</i></button>`;
@@ -303,7 +394,7 @@ const projectButton=(id,cls='')=>id?`<button type="button" class="project-tag ${
 const titleButton=(action,name,cls='',extra='')=>`<button type="button" data-key="${action}" class="row-title ${cls}" title="${h(name)}"><span>${h(name)}</span>${extra}</button>`;
 function taskRow(t,flat=false) {
   const hot=t.due===d.today&&!t.done;
-  const date=late(t)?short(t.due):t.time||t.minutes+' 分';
+  const time=taskTime(t),date=late(t)?short(t.due):time||estimateText(t);
   const badges=Object.entries(markers).filter(([key])=>t[key]).map(([,m])=>
     `<span class="${m.badge}" role="img" aria-label="${m.name}" title="${m.name}">${glyph(m.icon,13)}</span>`);
   const badge=badges.length?`<span class="task-marks">${badges.join('')}</span>`:'';
@@ -312,7 +403,7 @@ function taskRow(t,flat=false) {
   const expanded=mode==='flow'&&v.detail===t.id;
   const quick=expanded?`<div class="inline-detail" id="detail-${t.id}">
     <div>${h(t.note||'暂无任务说明')}</div>
-    <small>${stateOf(t)[1]}　预计 ${t.minutes} 分钟　${t.due?'截止 '+short(t.due):'未设截止日期'}</small>
+    <small>${stateOf(t)[1]}　预计 ${estimateText(t,' 分钟')}　${t.due?'截止 '+short(t.due):'未设截止日期'}</small>
     <div class="inline-actions">
       ${btn('t:'+t.id,'任务详情','peek')}
       ${d.feedback.filter(f=>f.link===t.id).map(f=>btn('f:'+f.id,'来源反馈','feedback')).join('')}
@@ -326,8 +417,8 @@ function taskRow(t,flat=false) {
     ${check(t)}${mode==='flow'?`<button type="button" class="row-title" data-key="step:${t.id}" aria-expanded="${expanded}" title="${h(t.title)}"><span>${h(t.title)}</span>${badge}</button>`:titleButton('t:'+t.id,t.title,'',badge)}
     ${!flat?projectButton(t.projectId):''}
     ${!flat?`<button type="button" class="status row-status ${stateOf(t)[0]==='question'?'wait':''}" data-key="rowState:${t.id}" ${stageAttributes(t)}>${stateOf(t)[1]}</button>`:''}
-    <small class="when ${late(t)||hot?'red':''}" title="${t.due?'截止 '+short(t.due):'未设截止日'}">${flat?(isPaused(t)?t.state:dateLabel(t.date)):`<span class="compact-when">${date}</span><span class="wide-when">${t.time||'未排'}</span>`}</small>
-    ${!flat?`<small class="wide-data">${t.minutes} 分</small><small class="wide-data ${late(t)||hot?'red':''}">${t.due?short(t.due):'未定'}</small>`:''}
+    <small class="when ${late(t)||hot?'red':''}" title="${t.due?'截止 '+short(t.due):'未设截止日'}">${flat?(isPaused(t)?t.state:dateLabel(d.live&&onDay(t,v.date)?v.date:keyDate(t))):`<span class="compact-when">${date}</span><span class="wide-when">${time||'未排'}</span>`}</small>
+    ${!flat?`<small class="wide-data">${estimateText(t)}</small><small class="wide-data ${late(t)||hot?'red':''}">${t.due?short(t.due):'未定'}</small>`:''}
     <div class="task-tools">${!flat&&actionable(t)?action:''}${taskMore(t)}</div>
     ${quick}
   </div>`;
@@ -351,25 +442,21 @@ function taskList(){
     return direction*projectNames.compare(x.title,y.title);
   });
   if(key==='status')tasks.sort((a,b)=>direction*(statuses.indexOf(stateOf(a))-statuses.indexOf(stateOf(b))));
-  if(v.sort==='time')tasks=[...tasks].sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  if(v.sort==='time')tasks=[...tasks].sort((a,b)=>(taskTime(a)||'99').localeCompare(taskTime(b)||'99'));
   if(v.sort==='priority')tasks=[...tasks].sort((a,b)=>b.priority-a.priority);
   if(v.sort==='due')tasks=[...tasks].sort((a,b)=>(a.due||'z').localeCompare(b.due||'z'));
   return tasks;
 }
 function moveTaskRow(id,near,after){
   const list=taskList();
-  // Drag in the order actually shown. Group only the visible rows so that
-  // moving one item never swaps a different item in from below the limit.
-  if(digestGrouped()){
-    const shown=list.splice(0,v.layout.rows.todos);
-    list.unshift(...shown.sort((a,b)=>digestRank(a)-digestRank(b)));
-  }
+  // A scrollable lane can accept moves across the old window boundary.
+  if(digestGrouped())list.sort((a,b)=>digestRank(a)-digestRank(b));
   const rows=list.map(t=>t.id);
   if(id===near||!rows.includes(id)||!rows.includes(near))return;
   rows.splice(rows.indexOf(id),1);
   rows.splice(rows.indexOf(near)+Number(after),0,id);
   if(digest&&v.tab==='open'){
-    const ranks=rows.slice(0,v.layout.rows.todos).map(key=>digestRank(task(key)));
+    const ranks=rows.map(key=>digestRank(task(key)));
     if(ranks.some((rank,i)=>i&&rank<ranks[i-1]))digestManual.add(handKey());
     else digestManual.delete(handKey());
   }
@@ -411,35 +498,35 @@ function todoContent(){
       v.sort==='default'?'':sortLabels[v.sort]].filter(Boolean).join('　');
     html=`<div class="filtered">${btn('unfilter',summary,'x','','title="清除筛选与排序"')}</div>`;
   }
-  const shown=digest?displayed('todos',tasks):tasks;
-  const lane=rows=>digest?rows:`<div class="todo-scroll" role="region" tabindex="0" aria-label="${tabs()[v.tab][0]} · 共 ${tasks.length} 项" style="--visible-tasks:${v.layout.rows.todos}" data-view="${h([v.date,v.tab,v.filter,v.sort,v.marker].join('/'))}">${rows}</div>`;
+  const lane=rows=>digest?digestWindow(rows,tasks.length,v.layout.rows.todos):`<div class="todo-scroll" role="region" tabindex="0" aria-label="${tabs()[v.tab][0]} · 共 ${tasks.length} 项" style="--visible-tasks:${v.layout.rows.todos}" data-view="${h([v.date,v.tab,v.filter,v.sort,v.marker].join('/'))}">${rows}</div>`;
   if(v.tab==='other'&&v.sort==='default'){
     html+=lane(['暂缓','以后再做','已取消'].map(name=>{
-      const group=shown.filter(t=>t.state===name);
+      const group=tasks.filter(t=>t.state===name);
       return group.length?sub(name)+group.map(t=>taskRow(t,!digest)).join(''):'';
     }).join(''));
   }else if(digestGrouped()){
     const group=(label,rows,key)=>rows.length?`<div class="lane ${key}">${label}<small>${rows.length}</small></div>${rows.map(t=>taskRow(t)).join('')}`:'';
-    html+=digestLanes.map(([code,label,key])=>group(label,shown.filter(t=>stateOf(t)[0]===code),key)).join('');
-  }else if(shown.length){
+    html+=lane(digestLanes.map(([code,label,key])=>group(label,tasks.filter(t=>stateOf(t)[0]===code),key)).join(''));
+  }else if(tasks.length){
     if(digest&&v.tab==='open'&&v.sort==='default')html+=`<div class="numbers">手动顺序${btn('regroup','按状态分组','list','minor')}</div>`;
     if(!digest)html+=`<div class="column-names" role="row"><span role="columnheader">任务</span>${sortColumn('project','项目')}${sortColumn('status','状态')}<span role="columnheader"><b class="compact-when">时刻 / 预计</b><b class="wide-when">时刻</b></span><span class="wide-data">预计</span><span class="wide-data">截止</span></div>`;
-    html+=lane(shown.map(t=>taskRow(t)).join(''));
+    html+=lane(tasks.map(t=>taskRow(t)).join(''));
   }
   if(!tasks.length)html+=empty(v.filter||v.marker!=='all'?'当前筛选无任务':v.tab==='open'?'没有待办任务':v.tab==='late'?'没有逾期任务':v.tab==='other'?'暂无暂缓、以后再做或已取消的任务':'暂无完成项');
   if(!digest)html+=capture();
   return html+`<div class="numbers"><span>${glyph('today',13)} 当天完成 ${done}/${total}</span>${meter(done,total)}
-    ${btn('list:current',!digest&&tasks.length>v.layout.rows.todos?'可滚动 · 共 '+tasks.length+' 项':tasks.length>shown.length?'另有 '+(tasks.length-shown.length)+' 项':'查看清单','', 'minor')}</div>`;
+    ${btn('list:current',tasks.length>v.layout.rows.todos?'可滚动 · 共 '+tasks.length+' 项':'查看清单','', 'minor')}</div>`;
 }
 function projectRow(p,forceCompact=false){
   const full=digest&&!forceCompact;
+  const next=p.next?.trim(),target=next&&p.nextId?'t:'+p.nextId:'p:'+p.id;
   return `<div class="project-row ${full?'two':''}" data-row="p:${p.id}" ${accent(p.id)}>
     <button type="button" class="project-name" data-key="p:${p.id}" title="${h(p.title)}">
       <i>${glyph(icoForProject(p),full?16:14)}</i><span>${h(p.title)}</span>
     </button>
-    ${full?`<button type="button" class="next-action" data-key="${p.nextId?'t:'+p.nextId:'p:'+p.id}">${glyph('arrow',12)}<span>${h(p.next)}</span></button>`:`<small class="status ${p.state==='等待'?'wait':''}">${p.state}</small>${titleButton(p.nextId?'t:'+p.nextId:'p:'+p.id,p.next,'wide-next')}`}
-    <small class="fraction">${p.done}/${p.total}</small>
-    <span class="ratio">${meter(p.done,p.total,p.id)}<small>${completion(p)}</small></span>
+    ${full?`<button type="button" class="next-action" data-key="${target}">${next?glyph('arrow',12):''}<span>${h(next||'未指定下一项')}</span></button>`:`<small class="status ${p.state==='等待'?'wait':''}">${p.state}</small>${titleButton(target,next||'尚未指定','wide-next')}`}
+    <small class="fraction">${p.total?p.done+'/'+p.total:'—'}</small>
+    <span class="ratio">${p.total?meter(p.done,p.total,p.id):''}<small>${completion(p)}</small></span>
     ${!full?`<small class="due">${short(p.due)}</small>`:''}
   </div>`;
 }
@@ -456,6 +543,7 @@ function slotHandle(event){
 }
 function focusEntry(event){
   const item=task(focus.id);
+  if(!item)return '';
   const when=event?(event.date===v.date?event.start:short(event.date)):'临时';
   const label=event?short(event.date)+' '+event.start+' – '+event.end:'临时专注，未加入日程';
   return `<div class="event focus-entry ${focusActive()?'':'resting'}" data-focus-id="${item.id}" ${slotHandle(event)}
@@ -466,42 +554,46 @@ function focusEntry(event){
       <small>${glyph(focusActive()?'timer':'pause',13)}${focusLabel()} <b data-focus-clock>${clockText(elapsedMs())}</b></small>
     </button></div>`;
 }
+function eventCaption(t,active){
+  const label=t.google?'Google':active?d.live?'当前时段':'示例时刻':t.done?'已完成':
+    `<span class="short-span">${t.end}</span><span class="full-span">${hm(t.end)-hm(t.start)} 分</span>`;
+  return `<span class="full-span">${t.start} – ${t.end}　</span>${label}`;
+}
 function eventRow(t){
-  if(focus.id&&t.taskId===focus.id)return focusEntry(t);
-  return `<div data-row="s:${t.id}" class="event ${t.done?'done':''} ${now(t)?'current':''}" ${accent(t.projectId)} ${slotHandle(t)}>
+  if(focus.id&&t.taskId===focus.id&&booking(focus.id)===t)return focusEntry(t);
+  const active=now(t);
+  return `<div data-row="s:${t.id}" class="event ${t.done?'done':''} ${active?'current':''}" ${accent(t.projectId)} ${slotHandle(t)}>
     <time>${t.start}</time>
     <button type="button" class="event-link" data-key="s:${t.id}" title="${h(t.title)}　${t.start} – ${t.end}">
       <span>${h(t.title)}</span>
-      <small><span class="full-span">${t.start} – ${t.end}　</span>${t.google?'外部':now(t)?'示例时刻':t.done?'已完成':`<span class="short-span">${t.end}</span><span class="full-span">${hm(t.end)-hm(t.start)} 分</span>`}</small>
+      <small>${eventCaption(t,active)}</small>
     </button></div>`;
 }
 function agendaRows(list,limit=list.length){
   const bound=focus.id&&booking(focus.id);
-  const visible=list.slice(0,limit);
-  const keep=[bound,slot(v.recentSlot)].filter(ev=>ev&&list.includes(ev));
-  for(const ev of keep){
-    if(visible.includes(ev))continue;
-    const index=visible.findLastIndex(item=>!keep.includes(item));
-    if(index!==-1)visible[index]=ev;
-  }
-  visible.sort((a,b)=>a.start.localeCompare(b.start));
   // A cross-day reference or a temporary focus row never contributes to
   // the selected day's reserved time, slot count or collision checks.
-  const extra=focus.id&&!visible.includes(bound)?focusEntry(bound):'';
-  return `<div class="placement-area" data-desk-agenda="${v.date}">${extra+visible.map(eventRow).join('')||empty('将待办拖到这里安排时间')}</div>`;
+  const extra=focus.id&&!list.includes(bound)?focusEntry(bound):'';
+  const rows=extra+list.map(eventRow).join('');
+  // The clock attaches to the nearest section. Keep it in the scrollable
+  // coordinate system with the appointments, outside the header and footer.
+  if(list.length>limit)return `<section class="placement-area agenda-scroll" data-desk-agenda="${v.date}"
+    tabindex="0" aria-label="日程 · 共 ${list.length} 个时段，可上下滚动" style="--visible-slots:${limit}">${rows}</section>`;
+  return `<div class="placement-area" data-desk-agenda="${v.date}">${rows||empty('将待办拖到这里安排时间')}</div>`;
 }
 function agendaContent(){
-  const list=events();
-  const minutes=list.reduce((n,t)=>n+hm(t.end)-hm(t.start),0);
-  return `${agendaRows(list,v.layout.rows.agenda)}
-    <div class="numbers"><span>${glyph('timer',14)} ${digest?'已排 '+duration(minutes):'完成 '+list.filter(t=>t.done).length+' / '+list.length+' 个时段'}</span>
-    ${btn('list:agenda',list.length>v.layout.rows.agenda?'还有 '+(list.length-v.layout.rows.agenda)+' 项':'查看日历','','minor')}</div>`;
+  const list=events(),limit=v.layout.rows.agenda,scroll=list.length>limit;
+  const link=scroll?'可滚动 · 共 '+list.length+' 段':'查看日历';
+  return `${agendaRows(list,limit)}
+    <div class="numbers"><span>${glyph('timer',14)} ${digest?'已排 '+duration(timeLanes(list).busy):'完成 '+list.filter(t=>t.done).length+' / '+list.length+' 个时段'}</span>
+    ${btn('list:agenda',link,'','minor',scroll?'title="查看日历"':'')}</div>`;
 }
 function inboxRow(f){
+  const from=f.from||'未填来源';
   return `<div class="feed-row" data-row="f:${f.id}" ${accent(f.projectId)}>
-    <button type="button" class="by" data-key="${f.projectId?'p:'+f.projectId:'f:'+f.id}" aria-label="${h(f.projectId?'查看项目 '+titleOf(f.projectId):'查看反馈')}" title="${h(f.from+' · '+titleOf(f.projectId,'反馈'))}">${h(f.from.slice(0,1))}</button>
+    <button type="button" class="by" data-key="${f.projectId?'p:'+f.projectId:'f:'+f.id}" aria-label="${h(f.projectId?'查看项目 '+titleOf(f.projectId):'查看反馈')}" title="${h(from+' · '+titleOf(f.projectId,'反馈'))}">${h([...from][0])}</button>
     <button type="button" data-key="f:${f.id}" title="${h(f.title)}"><span>${h(f.title)}</span>
-      ${digest?`<small><span>${h(f.from)}</span>${f.resolved?'已处理':f.status}　${short(f.date)}</small>`:''}</button>
+      ${digest?`<small><span>${h(from)}</span>${f.resolved?'已处理':f.status}　${short(f.date)}</small>`:''}</button>
     ${digest?tool(f.link?'t:'+f.link:'convert:'+f.id,bin.has(f.link)?'trash':f.link?'jobs':'plus',bin.has(f.link)?'关联任务在回收站':f.link?'已关联任务':'转为任务','',14):`<small class="${f.status==='待处理'?'pending':''}">${f.resolved?'已处理':f.status}</small>`}
   </div>`;
 }
@@ -513,9 +605,9 @@ function noteRow(n){
 }
 function bookRow(b){
   return `<div class="book-row" data-row="b:${b.id}" ${accent(b.projectId)}>
-    <button type="button" class="book-project" data-key="p:${b.projectId}" title="${h(titleOf(b.projectId))}" aria-label="查看项目 ${h(titleOf(b.projectId))}">${glyph('book',14)}</button>
+    <button type="button" class="book-project" data-key="${b.projectId?'p:'+b.projectId:'b:'+b.id}" title="${h(titleOf(b.projectId,b.title))}" aria-label="${b.projectId?'查看项目 ':'查看书籍 '}${h(titleOf(b.projectId,b.title))}">${glyph('book',14)}</button>
     <button type="button" class="book-body" data-key="b:${b.id}">
-      <span>${h(b.title)}</span><small>${b.page} / ${b.pages}</small>
+      <span>${h(b.title)}</span><small>${b.page} / ${b.pages||'未填'}</small>
       ${meter(b.page,b.pages,b.projectId)}</button>${tool('read:'+b.id,'plus','更新页码')}
   </div>`;
 }
@@ -542,6 +634,7 @@ function workarea(){
     ${pane('right')}</div>`;
 }
 function setupAtlasRows(savedView,offset){
+  if(digest)bindDigestWindow($('surface'),[v.date,v.tab,v.filter,v.sort,v.marker]);
   const area=$('surface').querySelector('.todo-scroll');
   if(area&&area.dataset.view===savedView)area.scrollTop=offset;
   for(const row of $('columns').querySelectorAll('.project-row,.feed-row,.note-row,.book-row')){
@@ -565,10 +658,18 @@ function setupAtlasRows(savedView,offset){
     row.append(grip);
   }
 }
-function render(){
+function sizeAgendaWindow(list){
+  // Each current appointment is 10 px taller in Digest, including overlaps.
+  if(digest&&list)list.style.setProperty('--current-rows',Math.min(v.layout.rows.agenda,list.querySelectorAll('.event.current').length));
+}
+function render(notify=true){
+  if(notify)d.live?.changed();
+  const current=document.activeElement;
+  const draft=d.live&&current.closest('#capture')?{name:current.name,start:current.selectionStart,end:current.selectionEnd}:null;
   const focused=document.activeElement.closest('[data-key]')?.dataset.key;
   const previous=$('surface').querySelector('.todo-scroll');
   const listView=previous?.dataset.view,offset=previous?.scrollTop;
+  agendaWindow.capture();
   const pos=$('surface').scrollTop;
   $('desk').classList.toggle('side',v.side);
   $('rail').innerHTML=menu();
@@ -577,7 +678,16 @@ function render(){
   refreshClocks();
   $('surface').scrollTop=pos;
   setupAtlasRows(listView,offset);
+  const agenda=$('columns').querySelector('.agenda-scroll');
+  sizeAgendaWindow(agenda);
+  const active=agenda?.querySelector('[data-focus-id]');
+  agendaWindow.bind(agenda,{day:v.date,active,focusId:active?.dataset.focusId||''});
   if(focused)document.querySelector(`#desk [data-key="${focused}"]`)?.focus({preventScroll:true});
+  if(draft){
+    const input=$('capture')?.elements.namedItem(draft.name);
+    input?.focus({preventScroll:true});
+    if(input&&draft.start!=null)input.setSelectionRange(draft.start,draft.end);
+  }
   const separator=$('splitter');
   separator.addEventListener('pointerdown',e=>{separator.setPointerCapture(e.pointerId)});
   separator.addEventListener('pointermove',e=>{
@@ -629,6 +739,7 @@ function focusButton(id,compact=false){
 function timebar(primary=true){
   if(!focus.id)return '';
   const item=task(focus.id);
+  if(!item)return '';
   return `<div class="timebar ${focusActive()?'':'resting'}" data-focus-id="${focus.id}">
     <strong>${glyph(focusActive()?'timer':'pause',15)}${focusLabel()}</strong>
     ${titleButton('t:'+item.id,item.title)}
@@ -667,8 +778,21 @@ const rows=(set,kind,meta=()=>false)=>set.map(item=>`<button type="button" class
   <span>${h(item.title)}</span><small>${h(meta(item)||'')}</small>${glyph('chevron',13)}</button>`).join('');
 function hierarchy(p){
   if(!p)return '';
-  const plan=get('plans',p.planId),goal=get('goals',plan.goalId);
-  return `<div class="crumbs">${btn('g:'+goal.id,goal.title)} ${glyph('chevron',11)} ${btn('l:'+plan.id,plan.title)}</div>`;
+  const plan=get('plans',p.planId);
+  if(!plan)return '';
+  const goal=get('goals',plan.goalId);
+  return `<div class="crumbs">${goal?btn('g:'+goal.id,goal.title)+' '+glyph('chevron',11)+' ':''}${btn('l:'+plan.id,plan.title)}</div>`;
+}
+const activityHeading=p=>['任务动态',p.autoStamp].filter(Boolean).join(' · ');
+function projectProgress(p){
+  const due=p.due?'截止 '+short(p.due):'未设截止日期';
+  if(!d.live||!p.autoProgress)return `<p>${h(p.progress||'尚未记录进展')}</p><small>${h(p.source)}　${due}</small>`;
+  // Task activity is a read-only summary. Only the manual entry owns evidence.
+  const manual=p.progress?`<p class="manual-progress"><small>${h(['手动进展',p.updated].filter(Boolean).join(' · '))}</small><br>${h(p.progress)}</p>`:'';
+  const source=p.progress&&p.source?'依据　'+p.source:'';
+  const changed=source&&p.sourceChanged&&p.sourceId?'依据已变化，待复查':'';
+  return `<p class="project-activity"><small>${h(activityHeading(p))}</small><br>${h(p.autoProgress)}</p>
+    ${manual}<small class="progress-evidence">${h([source,changed,due].filter(Boolean).join('　'))}</small>`;
 }
 function stateIcon([code,label,color,path]){
   return `<svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">${path}</svg>`;
@@ -684,12 +808,15 @@ function taskMetadata(t){
   const selector=`<button type="button" id="stateTrigger" data-key="states:${t.id}" aria-label="切换状态，当前${entry[1]}" aria-haspopup="menu" aria-expanded="false" aria-controls="statePicker">
     ${stateIcon(entry)}${entry[1]}${glyph('down',12)}
   </button>`;
-  const date=slot?`<button type="button" class="schedule-link" data-key="s:${slot.id}" aria-label="已排期，查看日程">${glyph('calendar',13)}${dateLabel(slot.date)} ${slot.start}</button>`:dateLabel(t.date);
-  return `<div class="statline task-meta">${selector}<span>${date}</span><span>${t.minutes} 分钟</span>${t.due?' <span>截止 '+short(t.due)+'</span>':''}<span class="marker-tools">${markerControls(t)}</span></div>
+  const date=slot?`<button type="button" class="schedule-link" data-key="s:${slot.id}" aria-label="已排期，查看日程">${glyph('calendar',13)}${dateLabel(slot.date)} ${slot.start}</button>`:dateLabel(d.live&&onDay(t,v.date)?v.date:t.date);
+  return `<div class="statline task-meta">${selector}<span>${date}</span><span>${estimateText(t,' 分钟')}</span>${t.due?' <span>截止 '+short(t.due)+'</span>':''}<span class="marker-tools">${markerControls(t)}</span></div>
     <span class="state-live" role="status" id="stateSignal"></span>`;
 }
 const legacyStage={open:'todo',doing:'active',question:'question',waiting:'hold',backlog:'later',done:'done',cancelled:'cancel'};
-const scheduleKey=(t,slot)=>slot?'s:'+slot.id:'fromState:'+t.id;
+function scheduleKey(t){
+  const linked=booking(t.id);
+  return linked?'s:'+linked.id:'fromState:'+t.id;
+}
 const stagePopup=previewStages(d,{
   save(t,key){setTaskState(t.id,legacyStage[key])},
   setMarker(t,key){toggleMarker(t.id,key)},
@@ -703,11 +830,14 @@ function showStates(id,focus){
 }
 function setTaskState(id,code,allowOverlap=false){
   const t=task(id),label=byCode(code)[1];
+  if(!t)return;
   if(!allowOverlap&&t.state==='已取消'&&code!=='cancel'&&conflictingBooking(id))return openPage('restoreConflict:'+id+':'+code);
+  if(d.live&&allowOverlap)t.allowOverlap=true;
   const already=t.done;
   t.done=code==='done';
   t.state=t.done?'完成':label;
   t.completedOn=t.done?(already?t.completedOn||t.date:d.today):'';
+  if(d.live&&t.done&&!already)t.completedDays=[...new Set([...(t.completedDays||[]),d.today])];
   const logged=!actionable(t)&&(focus.id===id||focus.parked.has(id))?finishSession(id):'';
   d.sync();
   if(v.tab==='other'&&!liveTasks().some(isPaused))v.tab=t.done?'done':'open';
@@ -745,9 +875,11 @@ function detail(kind,id){
   html+=`<h3>${h(item.title)}</h3>`;
   if(kind==='p'){
     const all=projectTasks(id);
-    html+=`<div class="statline">${item.state}　已完成 ${item.done}/${item.total} ${meter(item.done,item.total,id)} ${completion(item)}</div>
-      <p>${h(item.progress)}</p><small>${h(item.source)}　截止 ${short(item.due)}</small>
-      ${sub('下一项')}${item.nextId?btn('t:'+item.nextId,item.next,'arrow','sublink'):h(item.next)}
+    const progress=item.total?`已完成 ${item.done}/${item.total} ${meter(item.done,item.total,id)} `:'';
+    html+=`<div class="statline">${item.state}　${progress}${completion(item)}</div>
+      ${d.live?.projectButton(item.id,'sublink')||''}
+      ${projectProgress(item)}
+      ${sub('下一项')}${item.nextId&&item.next?.trim()?btn('t:'+item.nextId,item.next,'arrow','sublink'):h(item.next?.trim()||'尚未指定')}
       ${sub('项目任务')}${all.map(t=>taskRow(t,true)).join('')}
       ${btn('add:t:'+id,'添加项目任务','plus','sublink')}
       ${sub('资料与反馈')}${rows(d.notes.filter(n=>n.projectId===id),'n',()=> '笔记')}
@@ -765,12 +897,12 @@ function detail(kind,id){
       ${sources.length?sub('来源反馈')+rows(sources,'f',f=>f.status):''}
       ${p?sub('项目资料')+rows(d.notes.filter(n=>n.projectId===p.id),'n')+rows(d.feedback.filter(f=>f.projectId===p.id&&f.link!==id),'f',f=>f.status):''}`;
   }else if(kind==='n'){
-    html+=`<small>${item.date}</small><p class="body-copy">${h(item.body)}</p>
+    html+=`<small>${h(item.date)}</small><p class="body-copy">${h(item.body)}</p>
       <div class="actions">${btn('edit:n:'+id,'编辑笔记','pencil','solid')}${btn('pin:'+id,v.pinned.has(id)?'取消置顶':'置顶','pin')}${btn('from:'+id,'提取任务','plus')}</div>`;
   }else if(kind==='b'){
-    html+=`<div class="statline">读到 ${item.page} / ${item.pages} 页 ${meter(item.page,item.pages,item.projectId)} ${fraction(item.page,item.pages)}%</div>
-      <div class="actions">${btn('read:'+id,'更新页码','book','solid')}${btn('add:n:'+item.projectId,'添加读书笔记','plus')}</div>
-      ${sub('项目笔记')}${rows(d.notes.filter(n=>n.projectId===item.projectId),'n',n=>short(n.date))}`;
+    html+=`<div class="statline">读到 ${item.page} / ${item.pages||'未填'} 页 ${meter(item.page,item.pages,item.projectId)} ${item.pages?fraction(item.page,item.pages)+'%':''}</div>
+      <div class="actions">${btn('read:'+id,'更新页码','book','solid')}${btn('add:n:'+(item.projectId||'')+(d.live?':'+id:''),'添加读书笔记','plus')}</div>
+      ${sub('项目笔记')}${rows(d.notes.filter(n=>n.bookId===id||item.projectId&&n.projectId===item.projectId),'n',n=>short(n.date))}`;
   }else if(kind==='f'){
     html+=`<small>${h(item.from)}　${short(item.date)}　${item.resolved?'已处理':item.status}</small>
       <p class="body-copy">${h(item.body)}</p><div class="actions">
@@ -778,8 +910,8 @@ function detail(kind,id){
       ${btn('resolve:'+id,item.resolved?'重新打开':'标为已处理','check')}</div>`;
   }else if(kind==='s'){
     html+=`<p>${short(item.date)}　${item.start} – ${item.end}　${duration(hm(item.end)-hm(item.start))}</p>
-      ${item.google?'<small>模拟外部日历事件</small>':''}
-      ${item.taskId?taskRow(task(item.taskId),true)+btn('t:'+item.taskId,'打开关联任务','jobs','sublink'):rows(d.books.filter(b=>b.title===item.title),'b',b=>b.page+' 页')}`;
+      ${item.google?'<small>'+(d.live?'只读':'模拟')+' Google 日历事件</small>':''}
+      ${item.taskId&&task(item.taskId)?taskRow(task(item.taskId),true)+btn('t:'+item.taskId,'打开关联任务','jobs','sublink'):rows(d.books.filter(b=>d.live?b.id===item.sourceId:b.title===item.title),'b',b=>b.page+' 页')}`;
   }else if(kind==='g')html+=rows(d.plans.filter(a=>a.goalId===id),'l',()=> '规划');
   else html+=rows(d.projects.filter(a=>a.planId===id),'p',completion);
   openPanel(heading[kind],html,{task:kind==='t'?item:null});
@@ -789,7 +921,7 @@ function listPage(key){
   switch(key){
     case 'current':label=tabs()[v.tab][0];html=taskList().map(t=>taskRow(t,true)).join('');break;
     case 'todos':html=`<div class="actions">${btn('add:t','添加任务','plus','solid')}${btn('filter','筛选今日任务','settings')}</div>`+
-      [['当前待办',openTasks().filter(t=>!late(t))],['逾期',liveTasks().filter(late)],...['暂缓','以后再做','已取消'].map(state=>[state,liveTasks().filter(t=>t.state===state)]),['其他待办',liveTasks().filter(t=>actionable(t)&&!late(t)&&keyDate(t)!==v.date)],['已完成',liveTasks().filter(t=>t.done)]].filter(([,list])=>list.length).map(([key,list])=>sub(key+'　'+list.length)+list.map(t=>taskRow(t,true)).join('')).join('');break;
+      [['当前待办',openTasks().filter(t=>!late(t))],['逾期',liveTasks().filter(late)],...['暂缓','以后再做','已取消'].map(state=>[state,liveTasks().filter(t=>t.state===state)]),['其他待办',liveTasks().filter(t=>actionable(t)&&!late(t)&&!onDay(t,v.date))],['已完成',liveTasks().filter(t=>t.done)]].filter(([,list])=>list.length).map(([key,list])=>sub(key+'　'+list.length)+list.map(t=>taskRow(t,true)).join('')).join('');break;
     case 'agenda':html=`<div class="actions">${btn('add:s','添加日程','plus','solid')}${short(v.date)}　星期${weekday(v.date)}</div>`+
       agendaRows(events())+sub('未安排时段')+openTasks().filter(t=>!events().some(o=>o.taskId===t.id)).map(t=>taskRow(t,true)).join('');break;
     case 'progress':html=d.projects.map(p=>projectRow(p,true)).join('')+btn('goals','查看目标与规划','goal','sublink');break;
@@ -826,20 +958,26 @@ function review(ai=false){
   openPanel(ai?'工作台助手':'当天复盘',html);
 }
 
-function edit(kind,obj={},source=''){
-  const pid=obj.projectId||v.pid;
+function edit(kind,obj={},source='',bookId=''){
+  const pid=d.live?obj.projectId??v.pid:obj.projectId||v.pid;
+  const selectedPlan=d.live&&obj.dayPlans
+    ?obj.dayPlans.includes(v.date)?v.date:obj.dayPlans[0]||''
+    :d.live&&obj.id?obj.date||'':obj.date||v.date;
+  const minutes=d.live&&obj.id?estimate(obj)||'':obj.minutes||30;
+  const priorities={1:'低',2:'普通',3:'高'};
+  if(d.live&&obj.priority===0)priorities[0]='未定';
   const label={t:'任务',n:'笔记',f:'反馈',s:'日程'}[kind];
   const src=feedback(source)||note(source);
   const desc=src?`<blockquote>${h(src.body)}<small>${h(src.from||src.title)}</small></blockquote>`:'';
-  const form=`<form data-form="edit" data-kind="${kind}" data-id="${obj.id||''}" data-source="${source}">
+  const form=`<form data-form="edit" data-kind="${kind}" data-id="${obj.id||''}" data-source="${source}" data-book="${bookId}">
     ${desc}<label>${label}名称<input name="title" value="${h(obj.title||src?.title||'')}" maxlength="100" required pattern=".*\\S.*"></label>
-    <label>所属项目${projectsSelect(src?.projectId||pid)}</label>
+    <label>所属项目${projectsSelect(src?.projectId??pid)}</label>
     ${kind==='n'?`<label>正文<textarea name="body" rows="6" maxlength="8000">${h(obj.body)}</textarea></label>`:''}
     ${kind==='f'?'<label>来自<input name="from" required maxlength="24"></label><label>反馈原文<textarea name="body" rows="4"></textarea></label>':''}
-    ${kind==='t'?`<div class="pair"><label>计划日期<input name="date" type="date" required value="${obj.date||v.date}"></label>
+    ${kind==='t'?`<div class="pair"><label>计划日期<input name="date" type="date" ${d.live&&obj.id?'':'required'} value="${selectedPlan}"></label>
       <label>截止日期<input name="due" type="date" value="${obj.due||''}"></label></div>
-      <div class="pair"><label>预估分钟<input type="number" name="minutes" required min="1" max="720" value="${obj.minutes||30}"></label>
-      <label>优先级${options('priority',String(obj.priority||2),{1:'低',2:'普通',3:'高'},'优先级')}</label></div>
+      <div class="pair"><label>预估分钟<input type="number" name="minutes" ${d.live&&obj.id?'':'required'} min="1" max="720" value="${minutes}"></label>
+      <label>优先级${options('priority',String(obj.priority??2),priorities,'优先级')}</label></div>
       <label>说明<textarea name="note" maxlength="1500" rows="3">${h(obj.note||note(source)?.body||'')}</textarea></label>`:''}
     ${kind==='s'?`<label>日期<input name="date" type="date" required value="${v.date}"></label>
       <div class="pair"><label>开始<input name="start" type="time" required value="12:30"></label>
@@ -872,11 +1010,13 @@ function switchFocus(id){
 function activate(id){
   if(!isOpenTask(task(id)))return;
   const at=performance.now();
+  if(focusActive())d.live?.timer('stop',focus.id);
   if(focus.id)focus.parked.set(focus.id,elapsedMs(at));
   focus.id=id;
   focus.ms=focus.parked.get(id)||0;
   focus.parked.delete(id);
   focus.since=at;
+  d.live?.timer('start',id);
   clear();render();
   $('surface').scrollTop=0;
 }
@@ -884,10 +1024,12 @@ function pause(){
   if(!focus.id)return;
   if(focusActive()){focus.ms=elapsedMs();focus.since=null}
   else focus.since=performance.now();
+  d.live?.timer(focusActive()?'start':'stop',focus.id);
   clear();render();
 }
 function finishSession(id){
   const ms=id===focus.id?elapsedMs():focus.parked.get(id);
+  if(id===focus.id&&focusActive())d.live?.timer('stop',id);
   focus.history.set(id,(focus.history.get(id)||0)+ms);
   focus.parked.delete(id);
   if(id===focus.id){focus.id=null;focus.since=null;focus.ms=0}
@@ -901,7 +1043,7 @@ function layout(){
     <div>${tool('up:'+key,'up','上移'+partNames[key],'',16,i===0)}${tool('down:'+key,'down','下移'+partNames[key],'',16,i===config[side].length-1)}${tool('move:'+key,side==='left'?'arrow':'left','移动到另一栏','',15)}</div>
   </div>`;
   const body=`<form data-form="layout">
-    ${digest?'':'<small>任务行数决定列表高度，超出时可在列表内滚动。</small>'}
+    <small>任务和日程行数决定列表高度，超出时可在列表内滚动。</small>
     <div class="slider"><label for="width">左栏宽度</label><input id="width" name="ratio" min="51" max="66" type="range" value="${config.ratio}"><span>${config.ratio}%</span></div>
     ${['left','right'].map(side=>sub(side==='left'?'左栏':'右栏')+config[side].map((k,i)=>label(k,side,i)).join('')).join('')}
     <p class="error" role="alert"></p>
@@ -919,7 +1061,8 @@ function lookupResults(text){
 function openPage(key,remember=true){
   if(remember&&v.active&&$('panel').open&&key!==v.active)v.trail.push(v.active);
   v.active=key;
-  const [type,id,pid]=key.split(':');
+  const [type,part,pid,bookId]=key.split(':');
+  const id=type==='s'?key.slice(2):part;
   switch(type){
     case 'menu':openPanel(digest?'事务菜单':'菜单',menu(digest),{cls:'menu-panel'});break;
     case 'trash':trashPage(id);break;
@@ -927,13 +1070,13 @@ function openPage(key,remember=true){
     case 'restoreConflict':restoreConflict(id,pid);break;
     case 'list':listPage(id);break;
     case 'search':openPanel('搜索工作区','<input id="term" type="search" aria-label="关键词" placeholder="搜索任务、项目、笔记和反馈"><div id="found"></div>',{focus:'#term'});lookupResults('');break;
-    case 'assistant':review(true);break;
+    case 'assistant':if(d.live){clear();d.live.openAssistant()}else review(true);break;
     case 'switchFocus':switchFocus(id);break;
     case 'review':review();break;
     case 'goals':openPanel('目标与规划',d.goals.map(g=>`<div class="goal">${btn('g:'+g.id,g.title,'goal','sublink')}${rows(d.plans.filter(l=>l.goalId===g.id),'l',l=>d.projects.filter(p=>p.planId===l.id).length+' 个项目')}</div>`).join(''));break;
     case 'library':openPanel('阅读与记录',sub('继续阅读')+d.books.map(bookRow).join('')+sub('笔记')+notes().map(noteRow).join(''));break;
     case 'read':openPanel('阅读进度',`<form data-form="read" data-id="${id}"><h3>${h(book(id).title)}</h3>
-      <label>当前页码，共 ${book(id).pages} 页<input name="page" type="number" value="${book(id).page}" min="0" max="${book(id).pages}" required></label>
+      <label>当前页码${book(id).pages?'，共 '+book(id).pages+' 页':''}<input name="page" type="number" value="${book(id).page}" min="0" ${book(id).pages?'max="'+book(id).pages+'"':''} required></label>
       ${formEnd('保存进度')}</form>`,{focus:'input'});break;
     case 'layout':v.draft=structuredClone(v.layout);layout();break;
     case 'filter':openPanel('任务筛选与排序',`<form data-form="filter">
@@ -943,7 +1086,7 @@ function openPage(key,remember=true){
       ${formEnd('应用筛选')}</form>`);break;
     case 'fromState':
     case 'slot':placement(id);break;
-    case 'add':edit(id,{projectId:pid});break;
+    case 'add':edit(id,{projectId:pid},'',bookId);break;
     case 'edit':edit(id,lookup(id,pid));break;
     case 'convert':if(feedback(id).link)detail('t',feedback(id).link);else edit('t',{},id);break;
     case 'from':edit('t',{},id);break;
@@ -1007,7 +1150,10 @@ document.addEventListener('click',e=>{
       break;
     case 'pin':v.pinned.has(id)?v.pinned.delete(id):v.pinned.add(id);render();refreshPanel();break;
     case 'fold':v.folded.has(id)?v.folded.delete(id):v.folded.add(id);render();break;
-    case 'resolve':feedback(id).resolved=!feedback(id).resolved;clear();render();say(feedback(id).resolved?'反馈已处理':'反馈已重新打开');break;
+    case 'resolve':
+      // The persistent inbox requires a decision and outcome to close a record.
+      if(d.live){clear();d.live.openFeedback(id);break}
+      feedback(id).resolved=!feedback(id).resolved;clear();render();say(feedback(id).resolved?'反馈已处理':'反馈已重新打开');break;
     case 'promote':project(task(id).projectId).nextId=id;d.sync();clear();render();say('已设为项目下一项');break;
     case 'theme':if($('panel').open)clear();openPreviewTheme(b);break;
     case 'reset':v.draft=defaultLayout();layout();break;
@@ -1040,7 +1186,7 @@ function dropSource(el,day=v.date){
 function planDrop(day,source,minutes){
   const end=minutes+source.minutes;
   const existing=source.existing;
-  const blocked=liveSlots().filter(o=>o.date===day&&o.id!==existing?.id);
+  const blocked=busySlots(day,existing?.id);
   const conflict=blocked.find(o=>hm(o.start)<end&&hm(o.end)>minutes);
   const unchanged=existing?.date===day&&hm(existing.start)===minutes;
   let error='';
@@ -1060,6 +1206,10 @@ function previewDrop(form){
   if(!source){target.textContent='这条记录已不能安排';return null}
   const input=form.elements.time.value;
   const result=planDrop(form.dataset.day,source,input?hm(input):NaN);
+  renderSchedulePicker(form.elements.time,target,{
+    minutes:source.minutes,omit:source.existing?.date===form.dataset.day?source.existing.start:null,
+    slots:busySlots(form.dataset.day,source.existing?.id)
+  });
   target.innerHTML=`<b>${input?h(input)+' – '+h(result.end):'请选择时间'}</b>
     ${result.error?`<span class="error">${h(result.error)}</span>`:'<span>时段可用</span>'}
     ${result.fit?btn('fitDrop:'+result.fit,'改到 '+result.fit+' 的空档','clock','sublink',`data-fit="${result.fit}"`):''}`;
@@ -1079,7 +1229,7 @@ function dropDialog(el,day,at){
   openPanel(existing?'调整日程':'加入日程',`<form data-form="drop" ${field} data-day="${day}" data-calendar="${fromCalendar}">
     <h3>${h(name)}</h3>
     <p>${description}，共 ${minutes} 分钟。计划日期和截止日保留。</p>
-    <div class="pair"><label>安排日期<input type="date" name="day" readonly value="${day}"></label>
+    <div class="pair sp-fields"><label>安排日期<input type="date" name="day" readonly value="${day}"></label>
     <label>开始时间<input type="time" name="time" required value="${initial}"></label></div>
     <div class="drop-summary" role="status"></div>
     ${formEnd(existing?'保存调整':'确认安排')}</form>`,{focus:'input[name=time]'});
@@ -1094,15 +1244,16 @@ function confirmDrop(form){
   if(result.ref?.startsWith('f:')&&!taskId){
     const follow=d.addTask(result.name,result.item.projectId,day);
     taskId=follow.id;
+    if(d.live)follow.feedbackId=result.item.id;
     Object.assign(result.item,{link:taskId,status:'跟进中'});
   }
-  const ev=existing||{id:'sLocal'+v.next++,taskId,done:false,google:false,ref:result.ref,
+  const ev=existing||{id:localId('sLocal'),taskId,done:false,google:false,ref:result.ref,
     title:result.name,projectId:result.item?.projectId||(result.ref?.startsWith('p:')?result.item.id:'')};
   Object.assign(ev,{start,end,date:day});
   if(!existing)d.slots.push(ev);
   const t=task(taskId);
   if(t)t.time=t.date===day?start:'';
-  d.sync();v.recentSlot=ev.id;v.date=day;
+  d.sync();v.date=day;
   nextVisible('agenda');
   if(form.dataset.calendar==='true'){
     render();openPage(v.trail.pop()||'list:agenda',false);
@@ -1133,6 +1284,24 @@ function bindDrop(){
     proposal=null;tip?.remove();tip=null;
   };
   const stop=()=>{clearTarget();source?.classList.remove('moving-row');source=null};
+  function appointmentAt(area,target,y){
+    const hit=target.closest('.event[data-row]');
+    if(hit)return hit;
+    const rows=[...area.querySelectorAll('.event[data-row]')];
+    if(!area.classList.contains('agenda-scroll'))return rows.at(-1)||area;
+    // Header, footer and clock gutter drops refer to a visible appointment.
+    // The final DOM child may still be several hours below the viewport.
+    const view=area.getBoundingClientRect();
+    let last;
+    for(const row of rows){
+      const box=row.getBoundingClientRect();
+      if(box.bottom<=view.top)continue;
+      if(box.top>=view.bottom)break;
+      if(y<box.bottom)return row;
+      last=row;
+    }
+    return last||area;
+  }
   function over(target,y){
     if(!source||!target)return false;
     const dest=target.closest('.todos .task-row,[data-desk-ref]');
@@ -1145,8 +1314,7 @@ function bindDrop(){
     if(!area||area.closest('dialog')!==source.closest('dialog')){clearTarget();return false}
     const day=area.dataset.deskAgenda,data=dropSource(source,day);
     if(!data)return false;
-    const entries=[...area.querySelectorAll('.event[data-row]')];
-    const row=target.closest('.event[data-row]')||entries.at(-1)||area;
+    const row=appointmentAt(area,target,y);
     if(row===source){clearTarget();return false}
     const rect=row.getBoundingClientRect();
     const after=y>rect.top+rect.height/2;
@@ -1226,7 +1394,7 @@ document.addEventListener('change',e=>{
   if(e.target.name==='task-order'){v.sort=e.target.value;render()}
 });
 function conflict(date,start,end,except=''){
-  return liveSlots().some(o=>o.id!==except&&o.date===date&&o.start<end&&o.end>start);
+  return busySlots(date,except).some(o=>o.start<end&&o.end>start);
 }
 function submitItem(form,values){
   const {kind,id,source}=form.dataset;
@@ -1238,11 +1406,12 @@ function submitItem(form,values){
   if(kind==='s'){
     if(values.end<=values.start)return error('结束时间应晚于开始时间');
     if(conflict(date,values.start,values.end))return error('与已有日程重叠，请选择其他时段');
-    const ev={id:'extra'+v.next++,title,projectId,date,start:values.start,end:values.end,taskId:'',google:false};
+    const ev={id:localId('extra'),title,projectId,date,start:values.start,end:values.end,taskId:'',google:false};
     d.slots.push(ev);v.date=date;showUpdate('agenda','s:'+ev.id,'已添加日程');
   }
   if(kind==='t'){
-    const linked=id&&d.slots.find(o=>o.taskId===id);
+    // A live estimate or plan date does not implicitly move a booked slot.
+    const linked=!d.live&&id&&d.slots.find(o=>o.taskId===id);
     if(linked){
       const end=hm(linked.start)+Number(values.minutes);
       if(end>=1440)return error('时段超出当天，请调整预估分钟');
@@ -1251,21 +1420,36 @@ function submitItem(form,values){
       linked.date=date;linked.end=time;
     }
     const t=id?task(id):d.addTask(title,projectId,date);
-    Object.assign(t,{title,projectId,date});
-    if(values.minutes)Object.assign(t,{due:values.due,minutes:Number(values.minutes),priority:Number(values.priority),note:values.note});
-    if(feedback(source))Object.assign(feedback(source),{link:t.id,status:'跟进中'});
-    d.sync();v.date=keyDate(t);resetFilters();v.tab=t.done?'done':isPaused(t)?'other':'open';
+    if(!t)return;
+    Object.assign(t,{title,projectId});
+    if(!d.live||!id)t.date=date;
+    else if(values.date!==form.elements.date.defaultValue){
+      t.planFrom=form.elements.date.defaultValue;
+      t.date=t.planDate=values.date;
+    }
+    if(values.minutes!==undefined){
+      Object.assign(t,{due:values.due,minutes:Number(values.minutes),priority:Number(values.priority),note:values.note});
+      if(d.live)t.estimate=Number(values.minutes);
+    }
+    if(feedback(source)){
+      Object.assign(feedback(source),{link:t.id,status:'跟进中'});
+      if(d.live)t.feedbackId=source;
+    }
+    if(d.live&&note(source))Object.assign(t,{sourceId:source,sourceKind:'notes'});
+    d.sync();v.date=keyDate(t)||v.date;resetFilters();v.tab=t.done?'done':isPaused(t)?'other':'open';
     if(!id){d.tasks.unshift(...d.tasks.splice(d.tasks.indexOf(t),1))}
     showUpdate('todos','t:'+t.id,id?'已更新任务':'已添加任务',!id);
   }
   if(kind==='n'){
-    const n=id?note(id):{id:'nLocal'+v.next++};
+    const n=id?note(id):{id:localId('nLocal')};
+    if(!n)return;
     if(!id)d.notes.unshift(n);
-    Object.assign(n,{title,body:values.body||'',projectId,date:d.today});
+    Object.assign(n,{title,body:values.body||'',projectId,date:d.live&&id?n.date:d.today});
+    if(d.live&&form.dataset.book)n.bookId=form.dataset.book;
     showUpdate('notes','n:'+n.id,id?'已更新笔记':'已添加笔记',!id);
   }
   if(kind==='f'){
-    const f={id:'fLocal'+v.next++,date:d.today,from:values.from||'速记',body:values.body||'',status:'待处理',title,projectId};
+    const f={id:localId('fLocal'),date:d.today,from:values.from||'速记',body:values.body||'',status:'待处理',title,projectId};
     d.feedback.unshift(f);
     showUpdate('inbox','f:'+f.id,'已添加反馈',true);
   }
@@ -1298,8 +1482,9 @@ document.addEventListener('submit',e=>{
       if(!isOpenTask(t)){form.querySelector('.error').textContent='请先重新打开任务';return}
       const end=String(Math.floor(after/60)).padStart(2,'0')+':'+String(after%60).padStart(2,'0');
       if(after>=1440||conflict(date,start,end)){form.querySelector('.error').textContent='与日程重叠或超过当天，请更换时段。';return}
-      t.date=date;t.time=start;
-      const ev={id:'sLocal'+v.next++,date,taskId:id,start,end,google:false};
+      if(!d.live)t.date=date;
+      t.time=start;
+      const ev={id:localId('sLocal'),date,taskId:id,start,end,google:false};
       d.slots.push(ev);d.sync();v.date=date;
       if(v.active==='fromState:'+id){
         nextVisible('agenda');render();openPage(v.trail.pop()||'t:'+id,false);
@@ -1337,11 +1522,55 @@ $('panel').addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!$('panel').open){e.preventDefault();openPage('search')}
 });
-render();
+function receiveTimer(timer){
+  if(!timer||!isOpenTask(task(timer.id))){
+    // A user pause is a stopped database timer, with a local resume action.
+    if(focusActive()||!isOpenTask(task(focus.id)))Object.assign(focus,{id:null,since:null,ms:0});
+    return;
+  }
+  const elapsed=Math.max(0,Date.now()-timer.startedAt);
+  const ms=focus.id===timer.id?Math.max(elapsedMs(),elapsed):elapsed;
+  focus.parked.delete(timer.id);
+  Object.assign(focus,{id:timer.id,since:performance.now(),ms});
+}
+function receiveDesk(){
+  for(const id of bin.keys())if(!task(id)?.trashedAt)bin.delete(id);
+  for(const tracked of [focus.history,focus.parked]){
+    for(const id of tracked.keys())if(!task(id))tracked.delete(id);
+  }
+  if(focus.id&&!isOpenTask(task(focus.id)))receiveTimer(null);
+  if(v.filter&&!project(v.filter))v.filter='';
+  if(v.pid&&!project(v.pid))v.pid='';
+  if(v.detail&&!task(v.detail))v.detail='';
+  render(false);
+  const panel=$('panel');
+  if(!panel.open||!v.active||panel.querySelector('form,input,textarea'))return;
+  const [kind,id]=v.active.split(':');
+  if(['t','n','p','f','b','g','l'].includes(kind)&&!lookup(kind,id))clear();
+  else if(kind==='s'&&!slot(v.active.slice(2)))clear();
+  else if(['t','n','p','f','b','g','l','s','list','review','library','goals','menu'].includes(kind))refreshPanel();
+}
+render(false);
+d.live?.attach({
+  render:receiveDesk,day:()=>v.date,setDay:next=>{v.date=next||d.today},
+  focus:receiveTimer,notify:say,closeProject:clear
+});
 
 import {bindNoteHints} from './remarks.js';
 bindNoteHints(el=>{
   if(el.closest('input,textarea,select,[role=menu],[data-key^="check:"],[data-key^="timer:"]'))return;
+  const progress=d.live&&el.closest('.project-name,.fraction,.ratio');
+  if(progress){
+    const row=progress.closest('.project-row[data-row]');
+    const p=row&&project(row.dataset.row.slice(2));
+    if(p?.autoProgress)return {anchor:progress,title:p.title,note:activityHeading(p)+'\n'+p.autoProgress};
+  }
+  const bar=el.closest('[data-ruler-slot]');
+  if(bar){
+    const id=bar.dataset.rulerSlot,event=slot(id),hint=previewRemark(d,{slotId:id});
+    if(hint)return {anchor:bar,title:event.start+' – '+event.end+'　'+hint.title,note:hint.note};
+    return;
+  }
   const anchor=el.closest('[data-row^="t:"],[data-row^="s:"],[data-focus-id]');
   if(!anchor)return;
   const key=anchor.dataset.row||'',id=key.slice(2),slotId=key.startsWith('s:')?id:'';

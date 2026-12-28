@@ -88,11 +88,14 @@ function check(t){
   return control('check',t.id,`<i>${done?art('check',11):t.state==='cancelled'?'×':''}</i>`,
     'tv-check '+(t.state==='doing'?'tv-doing':''),label,`role="checkbox" aria-checked="${done}"`);
 }
-function taskTitle(t){
-  return action('taskdialog',t.id,cut(t.title)+markers(t),'tv-task-title',t.title);
+function taskTitle(t,selecting=false){
+  const body=cut(t.title)+markers(t);
+  return selecting?`<span class="tv-task-title">${body}</span>`:action('taskdialog',t.id,body,'tv-task-title',t.title);
 }
-function stageCell(t){
-  return action('stage-picker',t.id,h(stages[stage(t)]),'tv-stage tv-col-state','切换状态，当前'+stages[stage(t)],`aria-haspopup="menu" data-stage="${stage(t)}"`);
+function stageCell(t,selecting=false){
+  const key=stage(t),label=stages[key];
+  if(selecting)return `<span class="tv-stage tv-col-state" data-stage="${key}">${h(label)}</span>`;
+  return action('stage-picker',t.id,h(label),'tv-stage tv-col-state','切换状态，当前'+label,`aria-haspopup="menu" data-stage="${key}"`);
 }
 function priority(t){
   return `<i class="tv-level" data-priority="${t.priority}" title="${priorities[t.priority]}"><i></i><i></i><i></i></i>`;
@@ -104,15 +107,17 @@ function tools(m,t){
     ${tool('more',t.id,'more','更多操作，'+t.title)}
   </span>`;
 }
-function timeCell(m,t){
+function timeCell(m,t,selecting=false){
   const slots=m.timed.get(t.id)||[];
+  const label=slots.length?slots[0].time+(slots.length>1?' +'+(slots.length-1):''):
+    !active(t)?'—':m.daily.chosen.has(t.id)?when(m.s,m.v.date):'未排';
+  if(selecting||(!slots.length&&!active(t)))return `<span class="tv-col-time">${h(label)}</span>`;
   if(slots.length){
-    const first=slots[0],label=first.time+(slots.length>1?' +'+(slots.length-1):'');
-    return action(slots.length===1&&active(t)?'slotedit':'taskdialog',slots.length===1&&active(t)?first.id:t.id,
+    const edit=slots.length===1&&active(t);
+    return action(edit?'slotedit':'taskdialog',edit?slots[0].id:t.id,
       h(label),'tv-col-time',slots.map(x=>x.time+'　'+x.minutes+' 分钟').join('，'));
   }
-  if(!active(t))return '<span class="tv-col-time">—</span>';
-  return action('schedule',t.id,m.daily.chosen.has(t.id)?when(m.s,m.v.date):'未排','tv-col-time','安排时段 · '+t.title);
+  return action('schedule',t.id,h(label),'tv-col-time','安排时段 · '+t.title);
 }
 function tree(m){
   const {state:st}=m;
@@ -171,9 +176,9 @@ function taskTable(m){
       control('inline',t.id,body,cls,tip,`data-prop="${field}"`);
     switch(k){
       case 'project':return inline('parent',`<i class="tv-dot"></i>${cut(p?p.title.split(' · ')[0]:'独立')}`,p?.title||'独立任务','tv-col-project');
-      case 'state':return stageCell(t);
+      case 'state':return stageCell(t,bulk);
       case 'priority':return inline('priority',priority(t)+`<span>${priorities[t.priority]}</span>`,'优先级 · '+priorities[t.priority],'tv-col-priority');
-      case 'time':return timeCell(m,t);
+      case 'time':return timeCell(m,t,bulk);
       case 'minutes':return inline('minutes',t.details.estimate?t.details.estimate+' 分':'—','预计分钟 · '+t.title,'tv-col-minutes');
       case 'due':return inline('due',when(m.s,t.due),'截止日期 · '+(t.due||'未定'),'tv-col-due '+urgency(m,t));
     }
@@ -191,7 +196,7 @@ function taskTable(m){
     const drag=bulk?'':`data-desk-row="${h(t.id)}" ${editing?'data-skip-drag':''}`;
     return `<div class="tv-grid tv-grid-task ${active(t)?'':'tv-ended'} ${chosen||editing?'tv-current':''}" data-task="${h(t.id)}" ${drag} ${active(t)&&!bulk&&!editing&&m.s.busy?.target!==t.id?`data-desk-task="${h(t.id)}"`:''} ${tone(m.color(t))}>
       ${!bulk&&!editing?rowGrip:''}${bulk?active(t)?select(t.id,chosen,'选择 '+t.title):'<span class="tv-check">—</span>':check(t)}
-      ${taskTitle(t)}
+      ${taskTitle(t,bulk)}
       <div class="tv-meta-cols">${cols.map(k=>cell(t,k)).join('')}</div>
       ${bulk?'<span class="tv-end"></span>':tools(m,t)}
     </div>${editing?inlineEditor(m,t):''}`;
@@ -368,6 +373,24 @@ function keyInTree(root,e,select){
     if(toggle.getAttribute('aria-expanded')==='false')toggle.click();else focus(rows[i+1]);
   }
 }
+function revealTreeCapture(app,desk,m,{kind,id}){
+  if(kind!=='task')return;
+  const task=m.sets.pending.find(t=>t.id===id);
+  if(!task)return app.toast('已保存到当日待办，当前筛选未显示');
+  const st=m.state;
+  if(st.group!=='all')st.group='pending';
+  st.selected=id;
+  // Reuse the same parent chain as the outline, including independent tasks.
+  for(let nodes=outline(m.s,[task]);nodes.size;){
+    const branch=nodes.values().next().value;
+    st.fold.delete(branch.item.id);
+    nodes=branch.children;
+  }
+  const typing=desk.querySelector('#quick input:focus');
+  app.render();
+  if(typing)desk.querySelector('#quick input')?.focus({preventScroll:true});
+  desk.querySelector('.tv-outline .tv-current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
 export function bindTaskViews(app,desk){
   const root=desk.querySelector('.task-views');
   if(!root)return;
@@ -378,6 +401,7 @@ export function bindTaskViews(app,desk){
     quick.elements.title.value=st.quick||'';
     quick.addEventListener('input',()=>{st.quick=quick.elements.title.value});
     quick.addEventListener('submit',()=>{st.quick=''});
+    if(m.v.id==='tree')quick.addEventListener('desk:captured',e=>revealTreeCapture(app,desk,m,e.detail));
   }
   const select=id=>{
     const t=m.s.map.get(id);if(!available(t))return;
@@ -412,7 +436,10 @@ export function bindTaskViews(app,desk){
     if(row&&row.dataset.task!==st.selected)select(row.dataset.task);
   };
   root.onclick=async e=>{
-    const b=e.target.closest('[data-tv]');if(!b)return;
+    // Batch rows have one action. Route clicks on their text to the same
+    // checkbox so keyboard focus and Shift selection share the normal path.
+    const b=e.target.closest('[data-tv]')||e.target.closest('.tv-grid-task')?.querySelector('[data-tv="picked"]');
+    if(!b)return;
     const {tv:cmd,id,prop}=b.dataset;
     const focusKey=`[data-tv="${cmd}"][data-id="${CSS.escape(id)}"]`;
     try{

@@ -1,6 +1,6 @@
 # 第三方素材声明
 
-[试用排版](public/icons.js)和[个人工作区](web/desk-icons.js)使用 Lucide 图标，其中部分图标源自 Feather。
+[八套排版](public/icons.js)和[侧栏页面](web/desk-icons.js)使用 Lucide 图标，其中部分图标源自 Feather。
 
 | 素材 | 适用许可 |
 | --- | --- |

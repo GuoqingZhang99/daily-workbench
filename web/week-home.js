@@ -4,6 +4,7 @@ import {opening,pref,writePref} from './workspace.js';
 import {canArrange,flagsOf,stageLabel} from './task-state.js';
 import {changeStage} from './stage-picker.js';
 import {manualOrder} from './desk-drag.js';
+import {renderSchedulePicker} from './schedule-picker.js';
 import {deskSortControl,sortDeskTasks} from './desk-sort.js';
 import {bindSections,grab,handle,rowGrip,resetButton,wireReset} from './tv-layout.js';
 import {plannerContext,measureDay,inspectSlot,suggestSlot,slotCommand} from './planner.js';
@@ -44,19 +45,25 @@ export function dayIntervals(rows){
 }
 export function weekLoads(s,v){
   const first=monday(v.date),ctx=calendar(s,v);
-  const planned=Array.from({length:7},(_,index)=>{
+  // A deadline is a reminder, not a second booking. Check all dates, including
+  // the days just outside the selected week, before falling back to it.
+  const booked=new Set(s.activeSlots.map(x=>x.target));
+  const plans=s.commitments.filter(c=>c.active&&c.unit==='day');
+  const assigned=new Set(plans.map(c=>c.target));
+  const delivered=v.weekly?.first===first?v.weekly.delivered:null;
+  return Array.from({length:7},(_,index)=>{
     const day=shift(first,index),rows=dayRows(ctx,day);
-    const timed=new Set(rows.filter(x=>!x.google).map(x=>x.target));
-    const targets=new Set(s.commitments.filter(c=>c.first===day&&c.unit==='day'&&c.active).map(c=>c.target));
-    for(const id of timed)targets.add(id);
-    for(const task of s.byKind.task)if(task.due===day&&active(task))targets.add(task.id);
-    if(v.daily?.first===day)for(const id of v.daily.actual)targets.add(id);
+    const targets=new Set(plans.filter(c=>c.first===day).map(c=>c.target));
+    for(const row of rows)if(!row.google)targets.add(row.target);
+    for(const t of s.byKind.task)if(t.due===day&&active(t)&&!booked.has(t.id)&&!assigned.has(t.id))targets.add(t.id);
+    if(delivered){
+      for(const x of delivered)if(x.day===day)targets.add(x.id);
+    }else if(v.daily?.first===day)for(const id of v.daily.actual)targets.add(id);
     const tasks=[...targets].map(id=>s.map.get(id)).filter(t=>available(t)&&t.kind==='task'&&t.state!=='cancelled');
-    const untimed=tasks.filter(t=>!timed.has(t.id)&&active(t)).reduce((n,t)=>n+(Number(t.details.estimate)||0),0);
+    const untimed=tasks.filter(t=>!booked.has(t.id)&&active(t)).reduce((n,t)=>n+estimate(t),0);
     const {gaps,busy,overlap}=dayIntervals(rows);
     return {day,rows,gaps,busy,overlap,tasks,untimed,total:busy+untimed};
   });
-  return planned;
 }
 function model(s,v){
   const prefs=pref(s,settingsKey,{});
@@ -307,6 +314,11 @@ function placement(app,m,{item=null,slot=null,time='',until=null}={}){
   const output=form.querySelector('.wh-preview');
   function draw(){
     const plan=getPlan(),newTask=plan.target==='new',ctx=calendar(s,v),current=s.map.get(plan.target);
+    renderSchedulePicker(fields.time,output,{
+      slots:(ctx.plannerCalendar?.busy||ctx.activeSlots).filter(x=>x.day===plan.day&&x.id!==slot?.id),
+      minutes:plan.minutes,from:windowStart,until:windowEnd,
+      omit:slot?.day===plan.day&&slot.minutes===plan.minutes?slot.time:null
+    });
     if(!item){
       form.querySelector('.wh-new').hidden=!newTask;
       fields.namedItem('title').required=newTask;
@@ -354,7 +366,7 @@ function options(app,m){
   app.editor.show('显示设置',`<div class="wh-dialog">
     <label class="checklabel"><input type="checkbox" name="readable" ${m.st.readable?'checked':''}>舒展行距</label>
     <label class="checklabel"><input type="checkbox" name="wide" ${m.st.wide?'checked':''}>加宽日程</label>
-    <p>周条以 8 小时为参考。深色表示时段占用，浅色表示未排任务的预计时长。重叠只计算一次。</p>
+    <p>周条以 8 小时为参考。深色表示已排时段，重叠只计算一次。浅色表示日计划中未排时段的任务，未填时长按 30 分钟估算。没有日计划和时段的任务才计入到期日。</p>
     <p>空档按 08:00 至 21:00 查找。点任务右侧的预计时长，查看能容纳这项任务的空档。</p>
     <small>拖动分区标题，或用 Alt 加方向键调整位置。窄窗的标签顺序单独保存。</small>${resetButton}
     </div>`,o=>{

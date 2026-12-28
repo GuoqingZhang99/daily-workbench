@@ -1,7 +1,7 @@
 {
   "name": "daily-workbench",
-  "version": "0.2.0",
-  "description": "A local desktop workbench with eight trial layouts, persistent personal pages and optional calendar and model connections",
+  "version": "0.3.0",
+  "description": "Local daily workbench with eight layouts, project planning and separate personal and example workspaces",
   "private": true,
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",

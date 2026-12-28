@@ -102,6 +102,8 @@
 .tv-grid,.tv-tree-task,.tv-node-line{min-height:var(--tv-row)}
 .tv-grid,.tv-tree-task{padding-left:12px}
 .tv-grid-task{border-bottom:1px solid #edf0f5}
+.tv-grid-task:has(.tv-square){cursor:pointer}
+.tv-grid-task>span.tv-task-title{display:flex;align-items:center;padding:1px 3px}
 .tv-meta-cols{display:contents}
 .tv-grid-task:hover,.tv-tree-task:hover{background:#f9faff}
 .tv-main .tv-current{background:#efefff;color:#3d43b7}

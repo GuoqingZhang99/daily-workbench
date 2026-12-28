@@ -15,9 +15,30 @@ export function drawer(app){
  function close(restore=true){
     if(!pane||pane.hidden)return;
     app.v.peek=null;pane.hidden=true;pane.innerHTML='';stampId++;trail=[];document.body.classList.remove('peek-open');
+    // A save or an update from another tab may have replaced the source row.
+    if(restore&&returnFocus&&!returnFocus.isConnected&&returnFocus.dataset.do==='peek'){
+      const id=CSS.escape(returnFocus.dataset.id);
+      const scope=returnFocus.classList.contains('pc-peek')?'#project-context':'.project-flow';
+      returnFocus=document.querySelector(scope+' [data-do=peek][data-id="'+id+'"]');
+    }
     if(restore&&returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
     returnFocus=null;
  }
+ // A task preview opened from its project already has the parent page's
+ // hash. A normal anchor in this case would never dispatch hashchange.
+ pane.addEventListener('click',event=>{
+   const link=event.target.closest('a[href^="#item/"]');
+   if(!link||link.hash!==location.hash||event.defaultPrevented||event.button!==0||
+      event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   event.preventDefault();
+   const pending=pane.querySelector('.peek-edit[data-dirty=yes]');
+   if(pending){
+     app.toast('预览中有未保存的更改，请先保存或关闭预览。');
+     pending.querySelector('button').focus();
+     return;
+   }
+   close();
+ });
  function open(id,back=false){
    const {s,v}=app;
    if(!s.map.has(id))return;
@@ -65,13 +86,20 @@ export function drawer(app){
   if(body)app.api('/bodies/'+id).then(doc=>{if(gen===stampId)pane.querySelector('#peek-body').textContent=doc.text||'还没有正文。'}).catch(e=>{if(gen===stampId)pane.querySelector('#peek-body').textContent=e.message});
   const edit=pane.querySelector('form');
   if(!edit)return;
-  edit.oninput=()=>{edit.dataset.dirty='yes';edit.querySelector('button').disabled=false};
-  edit.onsubmit=async e=>{
-    e.preventDefault();
+  function changes(){
     const o=Object.fromEntries(new FormData(edit));
     const actions=[];
     if(o.due!==(i.due||'')||Number(o.priority)!==i.priority||Number(o.estimate)!==(d.estimate||0))actions.push({op:'update',id,priority:Number(o.priority),due:o.due||null,details:{estimate:Number(o.estimate)}});
     if(o.state!==stageOf(i))actions.push({op:'task-stage',id,stage:o.state});
+    return actions;
+  }
+  edit.oninput=()=>{
+    const changed=changes().length>0;
+    edit.dataset.dirty=changed?'yes':'';edit.querySelector('button').disabled=!changed;
+  };
+  edit.onsubmit=async e=>{
+    e.preventDefault();
+    const actions=changes();
     if(!actions.length)return;
     edit.dataset.dirty='';edit.querySelector('button').disabled=true;
     try{await app.execute(actions,s.version)}catch(e){edit.dataset.dirty='yes';edit.querySelector('button').disabled=false;app.toast(e.message)}
@@ -112,22 +140,33 @@ export function milestoneEditor(app,type,id,el){
  const action=type==='msadd'?'add':type==='msedit'?'edit':m?.completed?'reopen':'confirm';
  const run=o=>app.execute([{op:'milestone',project:id,rev:p.rev,milestone:m?.id,action,...o}],base);
  if(type==='msaccept'){
-   if(m.completed)return app.editor.confirm('重开里程碑',mono(m.title)+tip('保留上次验收依据。项目的进展结论不会自动变化。'),()=>run({}));
-   return app.editor.show('验收里程碑',mono(m.title)+tip(m.criterion||'确认阶段成果已经交付')+area('验收依据','evidence','',3,'required maxlength="600"'),run,'确认验收')
+   if(m.completed)return app.editor.confirm('重开里程碑',mono(m.title)+tip('保留上次验收依据。项目的进展结论不会自动变化。'),()=>run({}),'确认重开','milestone');
+   return app.editor.show('验收里程碑',mono(m.title)+tip(m.criterion||'确认阶段成果已经交付')+area('验收依据','evidence','',3,'required maxlength="600"'),run,'确认验收',false,'milestone')
  }
- app.editor.show(m?'调整里程碑':'新增里程碑',field('阶段交付','title',m?.title||'','text','required maxlength="180"')+field('计划日期','due',m?.due||'','date')+area('验收标准','criterion',m?.criterion||''),run);
+ app.editor.show(m?'调整里程碑':'新增里程碑',
+   '<div class="pj-context">'+I('project',14)+'<span>'+h(p.title)+'</span></div>'+
+   '<div class="columns pj-step">'+field('阶段交付','title',m?.title||'','text','required maxlength="180"')+
+   field('计划日期','due',m?.due||'','date')+'</div>'+area('验收标准','criterion',m?.criterion||'',2),
+   run,'保存里程碑',false,'milestone');
 }
 export async function insight(app,id){
  const r=await app.api('/insight?id='+encodeURIComponent(id)),p=app.s.map.get(id);
  if(r.version!==app.s.version)throw Error('记录刚刚更新，请重新打开统计。');
  const g=r.original;
  const rate=x=>x==null?'未定':x+'%';
- const rows=r.projects.map(j=>`<tr><td>${ref(j.id,j.title)}</td><td>${j.completed}/${j.built}</td><td>${j.expected||'—'}</td><td>${rate(j.progress)}</td><td>${rate(j.efficiency)}</td><td>${j.milestones?j.accepted+'/'+j.milestones:'—'}</td><td>${j.archived?'归档':names[j.state]}</td></tr>`).join('');
- app.editor.show('指标来源 · '+p.title,tip('这里按所属项目统计全部已建任务，包括已取消和已归档的任务。回收站中的任务和仅有支持关系的任务不计入。')+
+ const project=p.kind==='project'?r.projects[0]:null;
+ const summary=project?
+  `<table class="compare pj-metrics"><thead><tr><th>统计依据</th><th>完成 / 数量</th><th>比例</th></tr></thead>
+   <tbody><tr><td>${project.expected&&project.expected===g.built?'已建与预定任务':'已建任务'}</td><td>${g.built?g.done+'/'+g.built:'暂无'}</td><td>${rate(g.taskEfficiency)}</td></tr>
+   ${project.expected&&project.expected!==g.built?`<tr><td>预定任务</td><td>${g.done}/${project.expected}</td><td>${rate(g.taskProgress)}</td></tr>`:''}
+   ${project.milestones?`<tr><td>里程碑验收</td><td>${project.accepted}/${project.milestones}</td><td>${rate(Math.round(100*project.accepted/project.milestones))}</td></tr>`:''}
+   <tr><td>项目状态</td><td colspan="2">${status(p)}</td></tr></tbody></table>`:
   `<div class="numbers"><div><span>完成 / 已建</span><b>${g.done} / ${g.built}</b></div><div><span>占预定量</span><b>${rate(g.taskProgress)}</b></div><div><span>占已建量</span><b>${rate(g.taskEfficiency)}</b></div></div>
-  <div class="grid-scroll"><table class="compare"><thead><tr><th>项目</th><th>任务</th><th>预定</th><th>进度</th><th>效率</th><th>里程碑</th><th>状态</th></tr></thead><tbody>${rows}</tbody></table></div>
-  ${p.kind!=='project'?tip('直接下级 '+g.children+' 项。已完成 '+g.closed+' 项，已归档 '+g.archived+' 项。完成与归档分别计数。'):tip('项目首页会排除已取消的任务和未完成的归档任务，所以完成比例可能与这里不同。进度按预定任务数计算，效率按已建任务数计算。')}
+  <div class="grid-scroll"><table class="compare"><thead><tr><th>项目</th><th>任务</th><th>预定</th><th>进度</th><th>效率</th><th>里程碑</th><th>状态</th></tr></thead><tbody>${r.projects.map(j=>`<tr><td>${ref(j.id,j.title)}</td><td>${j.completed}/${j.built}</td><td>${j.expected||'—'}</td><td>${rate(j.progress)}</td><td>${rate(j.efficiency)}</td><td>${j.milestones?j.accepted+'/'+j.milestones:'—'}</td><td>${j.archived?'归档':names[j.state]}</td></tr>`).join('')}</tbody></table></div>`;
+ app.editor.show('指标来源 · '+p.title,`${summary}
+  ${tip('按项目归属统计，含取消和归档任务。工作台排除已取消和未完成的归档任务。仅有关联的任务不重复计入。')}
+  ${project?tip('任务全部完成后，项目仍需单独验收。'):tip('直接下级 '+g.children+' 项。已完成 '+g.closed+' 项，已归档 '+g.archived+' 项。完成与归档分别计数。')}
   ${g.partial?tip('部分项目没有预定量，所以不计算整体预定比例。'):''}
   <details><summary>查看任务明细 · ${r.tasks.length}</summary>${r.tasks.map(t=>`<div class="row data-row"><div class="grow">${ref(t.id,t.title)}</div>${status(t)}</div>`).join('')}</details>
-  <details><summary>最近的操作依据</summary>${r.evidence.map(e=>`<div class="journey"><span>${h(e.day)}</span>${mono(e.description)}</div>`).join('')}</details>`,null,'',true)
+  <details><summary>最近的操作依据</summary>${r.evidence.map(e=>`<div class="journey"><span>${h(e.day)}</span>${mono(e.description)}</div>`).join('')}</details>`,null,'',true,'insight')
 }

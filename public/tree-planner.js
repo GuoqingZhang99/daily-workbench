@@ -1,4 +1,5 @@
 import {isOpenTask,countsForProgress} from './dense.js';
+import {renderSchedulePicker} from './schedule-picker.js';
 
 // Tree, ledger and week have separate example desks, but share the same
 // booking semantics. A preview holds references only and never edits the desk.
@@ -20,7 +21,7 @@ const when=slot=>slot.date+' '+slot.start+' 至 '+slot.end;
 export function slotCommand(slot){
   if(slot.google)return 'google:'+slot.id;
   if(slot.taskId)return 'task:'+slot.taskId;
-  const kind={books:'book',projects:'project',notes:'note'}[slot.sourceKind];
+  const kind={books:'book',projects:'project',notes:'note',feedback:'feedback'}[slot.sourceKind];
   return kind&&slot.sourceId?kind+':'+slot.sourceId:'';
 }
 
@@ -28,8 +29,8 @@ export function conflictAt(d,date,start,duration,skip=()=>false){
   if(!date||!start||!Number.isInteger(duration)||duration<=0)return '请填写日期、时间和时长。';
   const a=minute(start),b=a+duration;
   if(a<0||b>1440)return '结束时间超过当日，请缩短时长或提前开始。';
-  const hit=daySlots(d,date).find(s=>!skip(s)&&a<minute(s.end)&&b>minute(s.start));
-  return hit?`与${hit.google?'外部日历':''}「${hit.title}」${hit.start} 至 ${hit.end} 重叠，请换个时间。`:'';
+  const hit=daySlots(d,date).find(s=>s.busy!==false&&!skip(s)&&a<minute(s.end)&&b>minute(s.start));
+  return hit?`与${hit.google?' Google 日历':''}「${hit.title}」${hit.start} 至 ${hit.end} 重叠，请换个时间。`:'';
 }
 
 // Cancelling removes the time from the busy set but keeps each original
@@ -43,23 +44,28 @@ export function reopenConflict(d,task,editedSlot){
   }
   return '';
 }
-export function primarySlot(d,task){
+export function primarySlot(d,task,day=task.date){
   const slots=d.slots.filter(s=>!s.google&&s.taskId===task.id);
+  if(d.live)return slots.find(s=>s.date===day&&s.id===task.slotId)||
+    slots.find(s=>s.date===day&&s.start===task.time)||slots.find(s=>s.date===day);
   return slots.find(s=>s.date===task.date&&s.start===task.time)||slots[0];
 }
 
 // Retain the selected block's identity so that moving one block never removes
 // its siblings, including other appointments linked to the same task.
-export function assignTask(d,task,date,time,minutes,slot=primarySlot(d,task)){
-  Object.assign(task,{date,time,minutes});
+export function assignTask(d,task,date,time,minutes,slot=primarySlot(d,task),slotOnly=false){
+  // A change to an appointment never moves a separate daily commitment.
+  if(!d.live||!slotOnly)Object.assign(task,{date,time,minutes});
   if(!time){
     if(slot&&d.slots.includes(slot))d.slots.splice(d.slots.indexOf(slot),1);
+    if(d.live)return;
     const remaining=primarySlot(d,task);
     if(remaining)Object.assign(task,{date:remaining.date,time:remaining.start,minutes:bookingLength(remaining)});
     return;
   }
-  const booking=slot||{id:'slot-'+task.id,taskId:task.id,google:false};
+  const booking=slot||{id:d.live?crypto.randomUUID():'slot-'+task.id,taskId:task.id,google:false};
   Object.assign(booking,{date,start:time,end:clock(minute(time)+minutes),title:task.title,projectId:task.projectId,done:task.done});
+  if(d.live)booking.minutes=minutes;
   if(!slot)d.slots.push(booking);
   return booking;
 }
@@ -86,7 +92,7 @@ export function trialDialog(title,body,confirm,submit){
 }
 
 function freeTime(d,date,minutes,slot){
-  const busy=daySlots(d,date).filter(s=>s!==slot);
+  const busy=daySlots(d,date).filter(s=>s!==slot&&s.busy!==false);
   const candidates=[480,...busy.map(s=>minute(s.end)),0].sort((a,b)=>(a<480)-(b<480)||a-b);
   return candidates.map(clock).find(start=>!conflictAt(d,date,start,minutes,s=>s===slot))||'09:00';
 }
@@ -148,7 +154,7 @@ function previewBooking(ctx,{date,minute:at,minutes,slot,kind,item,end}){
       <blockquote>${h(item.body)}</blockquote>
       <label>跟进任务名称<input name="title" required maxlength="160" value="${h('跟进 · '+item.title)}"></label>`:''}
     <p>${h(before)}。${kind==='task'?'截止日期不变。':''}${end!=null?'空档至 '+clock(end)+'。':''}</p>
-    <div class="trial-fields">
+    <div class="trial-fields sp-fields">
       <label>日期<input name="date" type="date" required min="1900-01-01" max="2099-12-31" value="${date}"></label>
       <label>开始时间<input name="time" type="time" required value="${start}"></label>
       <label>预计分钟<input name="minutes" type="number" required min="1" max="1440" value="${minutes}"></label>
@@ -163,25 +169,33 @@ function previewBooking(ctx,{date,minute:at,minutes,slot,kind,item,end}){
       }
       const priorTask=task&&{date:task.date,time:task.time,minutes:task.minutes};
       let booking;
-      if(task)booking=assignTask(d,task,v.date,v.time,+v.minutes,slot);
+      if(task)booking=assignTask(d,task,v.date,v.time,+v.minutes,slot,true);
       else{
-        booking=slot||{id:'slot-'+item.id,google:false,done:false};
+        booking=slot||{id:d.live?crypto.randomUUID():'slot-'+item.id,google:false,done:false};
         Object.assign(booking,{sourceKind:kind+'s',sourceId:item.id,projectId:kind==='project'?item.id:item.projectId,
           title:item.title,taskId:'',date:v.date,start:v.time,end:clock(minute(v.time)+Number(v.minutes))});
+        if(d.live)booking.minutes=+v.minutes;
         if(!slot)d.slots.push(booking);
       }
       d.sync();close();
       jump(v.date,week?'slots':task);
       const undo=()=>{
-        if(previous)Object.assign(booking,previous);
+        if(previous){
+          // Preserve the revision and the owner returned by the last save.
+          if(d.live)Object.assign(booking,{date:previous.date,start:previous.start,end:previous.end,minutes:bookingLength(previous)});
+          else Object.assign(booking,previous);
+        }
         else if(d.slots.includes(booking))d.slots.splice(d.slots.indexOf(booking),1);
-        if(task)Object.assign(task,priorTask);
+        if(task&&!d.live)Object.assign(task,priorTask);
         d.sync();jump(ctx.day,week?'slots':null);
       };
       notice(follow?'已建立关联任务并排期。撤销只取消时段。':'已安排 '+v.time+(task?'，截止日期不变':''),undo);
     });
   function draw(){
     const v=Object.fromEntries(new FormData(form));
+    renderSchedulePicker(form.elements.time,form.querySelector('output'),{
+      minutes:+v.minutes,slots:daySlots(d,v.date).filter(s=>s!==slot&&s.busy!==false)
+    });
     const error=!canBook(kind,item)?'记录已结束。':follow&&(item.taskId||linkedTask(d,item))?'该反馈已有跟进任务。':
       follow&&!v.title.trim()?'请填写跟进任务名称。':conflictAt(d,v.date,v.time,+v.minutes,s=>s===slot);
     form.querySelector('[role="alert"]').textContent=error;

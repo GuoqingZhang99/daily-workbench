@@ -35,30 +35,83 @@ export function taskTools(s,v,total){
   </div>
   <div class="saved-views row wrap">${btn('clearview','全部任务','','small-btn '+(v.view?'':'tinted'))}
   ${views.map((a,n)=>`<div class="saved-pair ${v.view===a.name?'tinted':''}">${btn('restoreview',h(a.name),'','small-btn',n)}${iconBtn('forgetview','close','移除视图 '+a.name,n)}</div>`).join('')}
-  <span class="small muted">共 ${total} 项</span>${v.query?btn('clearquery',h(v.query),'close','tag'):''}</div>`
+  <span class="small muted">共 ${total} 项</span>${v.query?btn('clearquery','<span>'+h(v.query)+'</span>','close','tag','','aria-label="清除搜索：'+h(v.query)+'" title="'+h(v.query)+'"'):''}</div>`
 }
 export function listLimit(v,n){
  const max=v.limit||150;
  return n>max?`<div class="load-next">${btn('loadmore','已显示 '+max+' 项，继续加载','down','outline')}</div>`:''
 }
 
-export function projectTimeline(s,v,list){
+// Keep the live input (and its IME session, selection and undo history) in
+// place. Project order and commands are delegated above this results region.
+export function bindProjectSearch(app,desk,screen){
+ const input=desk.querySelector('#project-query'),results=desk.querySelector('.project-results');
+ if(!input||!results)return;
+ const count=desk.querySelector('.project-count');
+ function search(){
+   if(input.value===(app.v.projectQuery||''))return;
+   app.v.projectQuery=input.value;
+   const page=document.createElement('template');
+   page.innerHTML=screen(app.s,app.v);
+   count.textContent=page.content.querySelector('.project-count').textContent;
+   results.replaceChildren(...page.content.querySelector('.project-results').childNodes);
+ }
+ input.oninput=e=>{if(!e.isComposing)search()};
+ input.oncompositionend=search;
+ results.addEventListener('click',e=>{
+   if(!e.target.closest('[data-clear-project-query]'))return;
+   input.value='';search();input.focus({preventScroll:true});
+ });
+}
+
+// A project can need two independent actions. Use the same reasons to filter
+// and to render every view, including the date range view.
+export function projectSummary(s,p,colorSlot,execution){
+ const info=projectInfo(s,p),reasons=[];
+ const finished=execution?.total>0&&execution.done===execution.total;
+ const recent=execution?.latest;
+ const automatic=recent?execution.summary:'';
+ const eventLabel=recent?.kind==='cancelled'?'已取消':recent?.kind==='reopened'?'已重开':'已完成';
+ const activityLabel=recent?eventLabel+' · '+recent.item.title:'';
+ if(active(p)){
+   if(!info.fact&&!automatic)reasons.push(['未确认进展',btn('progress','补进展','','text',p.id)]);
+   if(info.changed)reasons.push(['依据已变化',`<a class="btn text" href="#item/${p.id}">复查依据</a>`]);
+   if(execution?.pending.length){
+     reasons.push([execution.pending.length+' 项待补成果',`<a class="btn text" href="#item/${p.id}">查看任务</a>`]);
+   }else if(finished){
+     reasons.push([h(execution.status),`<a class="btn text" href="#item/${p.id}">查看进展</a>`]);
+   }else if(!info.next)reasons.push(['<span class="sd-next">待指定下一步</span>',btn('nextstep','指定下一步','','text',p.id)]);
+ }
+ const follow=reasons.length?`<div class="sd-follow"><b>待跟进</b>${reasons.map(([why,action])=>`<span>${why}${action}</span>`).join('')}</div>`:'';
+ const day=d=>`<time datetime="${d}">${d.slice(5).replace('-','/')}</time>`;
+ const range=p.start&&p.due?day(p.start)+' 至 '+day(p.due):p.start?day(p.start)+' 开始':p.due?day(p.due)+' 到期':'起止未定';
+ const deadline=active(p)&&p.due&&p.due<=shift(s.today,3)?
+   p.due<s.today?'已逾期':p.due===s.today?'今天':'临近':'';
+ const warning=deadline?`<span class="sd-due ${deadline==='已逾期'?'sd-late':''}" title="${p.due} 到期">${deadline}</span>`:'';
+ const period=`<span class="sd-period" title="${p.start||'未定'} 至 ${p.due||'未定'}">
+   <span class="sd-statuses"><span class="sd-state" data-state="${h(p.state)}">${h(names[p.state])}</span>${warning}</span>
+   <span class="sd-dates">${range}</span></span>`;
+ const calendar=`<a class="icon sd-calendar" href="#calendar/project/${p.id}" aria-label="在日历查看 ${h(p.title)}" title="在日历查看项目">${I('calendar',15)}</a>`;
+ return {p,...info,colorSlot,needsFollowup:reasons.length>0,follow,period,calendar,automatic,activityLabel,autoAt:execution?.at||''};
+}
+
+export function projectTimeline(s,v,list,blank){
  const start=monday(v.lineDate||v.date),span=35,end=shift(start,span-1);
  const scale=d=>Math.round((Date.parse(d)-Date.parse(start))/86400000);
  const bar=(from,to)=>`left:${Math.max(0,scale(from))*100/span}%;width:${(Math.min(span,scale(to)+1)-Math.max(0,scale(from)))*100/span}%`;
- const row=t=>{
-   const a=t.start||t.due,b=t.due||t.start,info=projectInfo(s,t),visible=a&&b>=start&&a<=end;
-   return `<div class="gantt-row"><div class="gantt-name"><div>${ref(t.id,t.title,'strong')}${iconBtn('peek','peek','预览 · '+t.title,t.id)}</div><span>${t.start?fmt(t.start):'无起点'} 至 ${t.due?fmt(t.due):'未定'}</span></div>
-    <div class="gantt-days">${visible?`<button data-do="edit" data-id="${t.id}" class="gantt-bar ${t.state==='done'?'is-done':''}" style="${bar(a,b)}" title="调整项目起止日期 · ${h(t.title)}"><i style="width:${info.list.length?info.done/info.list.length*100:0}%"></i><span>${info.done}/${info.list.length}</span></button>`:
+ const row=info=>{
+   const t=info.p,a=t.start||t.due,b=t.due||t.start,visible=a&&b>=start&&a<=end;
+   return `<div class="gantt-row" data-project="${t.id}"><div class="gantt-name"><div>${ref(t.id,t.title,'strong')}${info.calendar}${iconBtn('peek','peek','预览 · '+t.title,t.id)}</div>${info.period}${info.follow}</div>
+    <div class="gantt-days">${visible?`<button data-do="edit" data-id="${t.id}" class="gantt-bar ${t.state==='done'?'is-done':''}" style="${bar(a,b)}" data-label-side="${scale(a)>span/2?'left':'right'}" aria-label="调整项目起止日期 · ${h(t.title)}，任务完成 ${info.done}/${info.list.length}" title="调整项目起止日期 · ${h(t.title)}"><i style="width:${info.list.length?info.done/info.list.length*100:0}%"></i><span>${info.done}/${info.list.length}</span></button>`:
        a?btn('goto-range',b<start?'早于本期':'晚于本期','calendar','text',a):btn('edit','添加日期','plus','text',t.id)}
     ${(t.details.milestones||[]).filter(m=>m.due>=start&&m.due<=end).map(m=>`<button type="button" data-do="peek" data-id="${t.id}" class="gantt-point ${m.completed?'passed':''}" style="left:${(scale(m.due)+0.5)*100/span}%" title="${fmt(m.due)+' · '+h(m.title)}" aria-label="里程碑 ${h(m.title)}"></button>`).join('')}</div></div>`
  };
  return `<section class="panel gantt"><div class="phead"><h2>${fmt(start)} 至 ${fmt(end)}</h2>
    ${iconBtn('prior-range','left','向前四周')}${btn('goto-range','本周','','outline small-btn',s.today)}${iconBtn('later-range','right','向后四周')}</div>
-   <div class="gantt-scroll"><div class="gantt-body">
+   ${list.length?`<div class="gantt-scroll"><div class="gantt-body">
     <div class="gantt-row gantt-top"><b>项目 / 起止日</b><div>${Array.from({length:5},(_,i)=>`<span>${fmt(shift(start,i*7))} · 周一</span>`).join('')}</div></div>
-    ${list.map(row).join('')||empty('筛选范围内没有项目')}
-   </div></div><small>条形为项目起止范围，深色段为已建任务完成比例。菱形代表计划中的里程碑日期。点条形调整项目，任务日期保持原值。</small></section>`
+    ${list.map(row).join('')}
+   </div></div><small>条形为项目起止范围，深色段为已建任务完成比例。菱形代表计划中的里程碑日期。点条形调整项目，任务日期保持原值。</small>`:blank}</section>`
 }
 
 function showBatch(app){
@@ -126,8 +179,29 @@ export function portfolioAction(app,type,id){
 }
 function tip(s){return '<p class="muted small">'+h(s)+'</p>'}
 
+// The workbench rebuilds the task DOM after each confirmed edit. Remember
+// positions only in this tab and only while the result scope is unchanged.
+const scrollByDesk=new WeakMap();
+function bindTaskScroll(app,desk){
+  const {s,v}=app;
+  const scope=JSON.stringify([s.workspace,v.date,v.project,v.filter,v.window,v.sort,v.query]);
+  let state=scrollByDesk.get(app);
+  if(state?.scope!==scope){
+    state={scope,positions:new Map()};
+    scrollByDesk.set(app,state);
+  }
+  for(const area of desk.querySelectorAll('main .grid-scroll,main .board [data-lane]')){
+    const key=area.dataset.lane||'table',saved=state.positions.get(key);
+    if(saved)area.scrollTo(saved);
+    area.addEventListener('scroll',()=>{
+      if(area.isConnected)state.positions.set(key,{top:area.scrollTop,left:area.scrollLeft});
+    },{passive:true});
+  }
+}
+
 export function bindTaskTools(app,desk){
   const v=app.v;
+  bindTaskScroll(app,desk);
   for(const [id,key] of [['project-filter','project'],['state-filter','filter'],['task-date-filter','window'],['task-sort','sort']]){
     const field=desk.querySelector('#'+id);
     if(field)field.onchange=e=>{v[key]=e.target.value;v.view='';v.limit=150;app.render()}

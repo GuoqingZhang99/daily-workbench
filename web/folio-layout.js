@@ -53,7 +53,7 @@ export function arrangeDecks(app,m,tab,groups){
   render()
 }
 export function boardHeader(m,tab,groups,modules,jump){
-  const day=m.today,title=tab==='home'?'全景工作区' :modules[tab];
+  const day=m.today,title=tab==='home'?'领域工作区' :modules[tab];
   const ids=[...new Set(groups.flatMap(([,views])=>views.map(v=>v.source)))];
   const actions=ids.filter(db=>!m.schema[db].native).slice(0,4).map((db,i)=>action('create','新建'+m.schema[db].name,db,'plus',i===0?'primary':'')).join('');
   const menu=`<div class="sd-tabs-box"><div class="fx-routebar">${Object.entries(modules).map(([k,name])=>
@@ -67,6 +67,7 @@ export function boardHeader(m,tab,groups,modules,jump){
     </div></div>`;
   const links=`<div class="sd-action-row">
     <div class="sd-addset">${actions}</div><div class="sd-tools">
+      <a class="btn fx-soft" href="#folio/areas">${art('grid',15)}领域一览</a>
       <a href="#${h(jump)}" class="btn text sd-alt-page">${art('top',14)}${tab==='home'?'今天的计划':'全部资料库'}</a>${action('blockdir','区块目录',tab,'list','fx-soft')}
     </div></div>`;
   return titleBlock+menu+links;

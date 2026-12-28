@@ -20,6 +20,14 @@ const sheet=[
  ['p12','l6','月末回顾','待归集本月记录。','每周小结','2026-12-31','#716e9e','整理本月未结事项|汇总实际投入|检查原定目标|整理关键决定|列出下月重点|确认本期复盘']
 ];
 export function makeDesk(){
+ // BEGIN PERSONAL DESK
+ if(typeof window!=='undefined'&&new URLSearchParams(location.search).get('desk')==='1'){
+   if(window===window.parent||!window.parent.workbench)throw Error('请从日常工作台打开。');
+   const d=window.parent.workbench.mount(window);
+   import('./preview-remarks.js').then(({installPreviewRemarks})=>installPreviewRemarks(window,location.pathname.split('/').pop().replace(/\.html$/,''),d));
+   return d;
+ }
+ // END PERSONAL DESK
  const original=simple(),today=original.today;
  const offset=n=>new Date(Date.parse(today)+n*86400000).toISOString().slice(0,10);
  const goals=['完成工作坊交付','建立阅读与知识体系','发布调研与作品','安排家庭与个人生活'].map((title,i)=>({id:'g'+(i+1),title}));

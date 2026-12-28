@@ -1,4 +1,7 @@
-import {I,h,active,shift,monday,fmt,week,labels,names,option,ref,priorities} from './ui.js';
+import {I,h,active,shift,monday,fmt,week,labels,names,option,ref,priorities,projectInfo} from './ui.js';
+import {renderSchedulePicker} from './schedule-picker.js';
+import {stageLabel} from './task-state.js';
+import {bindPointerDrag} from './drag-pointer.js';
 
 const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
 const hh=n=>String(n).padStart(2,'0');
@@ -34,7 +37,8 @@ function outsideCalendar(s,day){
   const calendar=s.plannerCalendar;
   return !!calendar&&(day<calendar.start||day>=calendar.end);
 }
-const estimate=i=>i?.kind==='task'&&i.details.estimate>0&&i.details.estimate<=1440?i.details.estimate:0;
+// Projects estimate the number of tasks. Only task estimates are minutes.
+export const estimate=i=>i?.kind==='task'&&i.details?.estimate>0&&i.details.estimate<=1440?i.details.estimate:0;
 const owner=(s,i)=>i?.kind==='project'?i.title:i?.parent?s.map.get(i.parent)?.title||'未分配':i?.kind==='task'?'独立任务':labels[i?.kind];
 const interval=(a,b)=>Math.max(0,Math.min(a.end,b.end)-Math.max(a.start,b.start));
 const asSpan=x=>({start:mins(x.time),end:mins(x.time)+x.minutes});
@@ -124,9 +128,12 @@ export function packDay(slots,stop=1440){
   return blocks;
 }
 
-export function weekModel(s,date,full=false,window=defaultWindow){
-  const first=monday(date),last=shift(first,6);
-  const days=Array.from({length:7},(_,j)=>({day:shift(first,j),slots:[],committed:new Set(),reminders:[]}));
+export function weekModel(s,date,full=false,window=defaultWindow,scope='week'){
+  // The detailed planner's full-day option only changes its hours. A calendar
+  // day also restricts booking, overlap and load calculations to that date.
+  const single=scope==='day';
+  const first=single?date:monday(date),last=single?date:shift(first,6);
+  const days=Array.from({length:single?1:7},(_,j)=>({day:shift(first,j),slots:[],committed:new Set(),reminders:[]}));
   const lookup=new Map(days.map(d=>[d.day,d])),booked=new Map(),planned=new Set();
   let start=full?0:Math.min(480,Math.floor(window.start/60)*60);
   let end=full?1440:Math.max(1200,Math.ceil(window.end/60)*60);
@@ -219,6 +226,7 @@ export function slotCommand(s,candidate,existing,allowOverlap=false){
   const p=inspectSlot(s,candidate,existing);
   if(p.error)throw Error(p.error);
   if(p.unchanged)throw Error('时段没有变化。');
+  if(sameBooking(candidate,p))throw Error('同一事项在该时间已有安排，请选择其他事项或时间。');
   if(p.overlaps.length&&!allowOverlap)throw Error('此处与其他时段重叠。请换时间或明确允许重叠。');
   return {op:'slot',...(existing?{id:existing.id,rev:existing.rev}:{target:item.id}),
     day:candidate.day,time:candidate.time,minutes:candidate.minutes,overlap:!!(p.overlaps.length&&allowOverlap)};
@@ -367,10 +375,9 @@ function timeline(s,v,m){
     ${allDay}
     <div class="pl-panel-scroll">
       <div class="pl-grid" style="--hours:${hours};--pl-from:${percent(m.window.start)};--pl-to:${percent(m.window.end)}">
-        <div class="pl-axis" aria-hidden="true">${Array.from({length:hours},(_,i)=>'<span>'+time(m.start+i*60)+'</span>').join('')}</div>
+        <div class="pl-axis">${Array.from({length:hours},(_,i)=>'<span>'+time(m.start+i*60)+'</span>').join('')}</div>
         ${days.map(d=>`<div class="pl-day-column ${d.day===v.date?'pl-focus':''}" data-pl-col="${d.day}">
           <button class="pl-place" type="button" data-plan="place" aria-label="在${fmt(d.day)}安排时段"></button>
-          ${d.day===s.today?'<span aria-hidden="true" class="pl-now" hidden></span>':''}
           ${d.blocks.map(b=>slotBlock(s,b,m)).join('')}
         </div>`).join('')}
       </div>
@@ -506,7 +513,17 @@ function commitVersion(app,s){
   if(app.s.workspace!==s.workspace||app.s.version!==s.version)throw Error('工作区刚刚有变更。请关闭当前预览后按最新日程调整。');
 }
 const digits=(name,label,value,type,props='')=>`<label class="field"><span>${label}</span><input type="${type}" name="${name}" required ${props} value="${e(value)}"></label>`;
-function preview(s,m,item,form,prev,result){
+function sameBooking(form,result){
+  return result.overlaps?.some(({slot})=>!slot.google&&slot.target===form.target&&slot.time===form.time);
+}
+// One-click consent is for a new slot aligned with the selected local
+// appointment. Moving an existing slot and external conflicts stay explicit.
+function parallelPreview(anchor,form,result){
+  return !!(anchor&&anchor.day===form.day&&anchor.time===form.time&&
+    result.overlaps?.some(({slot})=>!slot.google&&slot.id===anchor.id)&&
+    !result.overlaps.some(({slot})=>slot.google)&&!sameBooking(form,result));
+}
+function preview(s,m,item,form,prev,result,parallel=false){
   if(!item)return '<p class="pl-muted">选择本周要做的事情，即可检查冲突。</p>';
   if(result.error)return '<p class="pl-hot">'+e(result.error)+'</p>';
   const conflicts=result.overlaps;
@@ -530,27 +547,30 @@ function preview(s,m,item,form,prev,result){
       <p class="pl-muted">当天总占用 ${duration(result.after.busy)} · ${item.due?'期限 '+item.due:'无期限'}</p>
       <p class="pl-muted">${windowText(m.window)} 内空余 ${duration(result.capacity.free)} · 最长空档 ${duration(result.capacity.longest)}</p>
     </div>
-    ${conflicts.length?`<div class="pl-conflicts"><strong>与 ${conflicts.length} 个时段重叠</strong>
+    ${conflicts.length?`<div class="pl-conflicts${parallel?' pl-alongside':''}"><strong>${parallel?'与以下时段并排':'与 '+conflicts.length+' 个时段重叠'}</strong>
         ${conflicts.map(({slot,minutes})=>'<p>'+range(slot)+' · '+e(itemName(s,slot))+' · 重叠 '+duration(minutes)+'</p>').join('')}</div>`:
       '<p class="pl-clear">'+icon('check')+(outsideCalendar(s,form.day)?' 与本地时段没有冲突':' 此时段没有冲突')+'</p>'}
     ${warnings.map(label=>'<p class="pl-hot">'+e(label)+'</p>').join('')}
     <p class="pl-muted">${note}这里只改日程，不改变期限、日周承诺和任务状态。</p>`;
 }
 
-function editSlot(app,s,v,m,{item=null,prev=null,date=v.date,at=null,length=null}={}){
+function editSlot(app,s,v,m,{item=null,prev=null,anchor=null,date=prev?.day||v.date,at=null,length=null}={}){
   const current=prev?s.map.get(prev.target):item;
+  const another='<button type="button" class="btn text pl-parallel" data-plan="parallel">'+icon('plus',14)+'同时间再安排</button>';
+  const alongside=()=>editSlot(app,s,v,m,{date:prev.day,at:prev.time,anchor:prev});
   const remove=()=>app.editor.confirm('移除这个时间块？',
     '<p>'+e(itemName(s,prev))+'</p><p class="pl-muted">'+prev.day+' '+range(prev)+' · 任务、期限和日周承诺都会保留。</p>',
     ()=>{commitVersion(app,s);return app.execute([{op:'slot',id:prev.id,rev:prev.rev,remove:true}],s.version)},'确认移除');
   if(prev&&!enabled(current)){
     const body=`<p>${e(itemName(s,prev))} · ${e(current?.archived?'已归档':names[current?.state])}</p>
        <p>${prev.day} ${range(prev)}</p><p class="pl-muted">该项已经结束，可保留历史时段或只撤下安排。</p>
-       <button type="button" data-plan="remove" class="btn outline">移除此时段</button>`;
+       <div class="pl-bar">${another}<button type="button" data-plan="remove" class="btn outline">移除此时段</button></div>`;
     app.editor.show('查看时段',body);
+    document.querySelector('#modal [data-plan="parallel"]').onclick=alongside;
     document.querySelector('#modal [data-plan="remove"]').onclick=remove;
     return;
   }
-  const choices=current?[]:s.items.filter(enabled).sort((a,b)=>Number(b.kind==='task')-Number(a.kind==='task'));
+  const choices=current?[]:s.items.filter(i=>enabled(i)&&i.id!==anchor?.target).sort((a,b)=>Number(b.kind==='task')-Number(a.kind==='task'));
   if(!current&&!choices.length){
     app.editor.show('安排时段','<p>还没有可以排期的任务或活动。</p><button class="btn primary" type="button" data-plan="create">新建任务</button>');
     document.querySelector('#modal [data-plan="create"]').onclick=()=>app.editor.action('create','task');
@@ -559,8 +579,10 @@ function editSlot(app,s,v,m,{item=null,prev=null,date=v.date,at=null,length=null
   const minutes=length||prev?.minutes||estimate(current)||30;
   const day=date;
   const proposed=at||prev?.time||suggestion(s,day,minutes,null,m.window)||'';
-  const caption=prev?'移动或调整时段':'安排时段';
+  const caption=prev?'移动或调整时段':anchor?'同时间再安排':'安排时段';
   const formHTML=`<div class="pl-editor">
+      ${prev?another:''}
+      ${anchor?`<div class="pl-anchor">保留原安排 <strong>${e(itemName(s,anchor))}</strong> · ${fmt(anchor.day)} ${range(anchor)}</div>`:''}
       ${current?`<div><strong>${e(current.title)}</strong><p class="pl-muted">${e(owner(s,current))}${!prev&&!estimate(current)?' · 未给当次时长，暂按 30 分钟预览':''}</p></div>`:
         `<label class="field"><span>安排对象</span><select name="target" required>${option('','请选择任务或活动','')+choices.map(t=>option(t.id,labels[t.kind]+' · '+t.title+(t.parent?' / '+owner(s,t):''))).join('')}</select></label>`}
       ${digits('day','日期',day,'date')}
@@ -583,7 +605,8 @@ function editSlot(app,s,v,m,{item=null,prev=null,date=v.date,at=null,length=null
       .filter(row=>row.slot.google).map(({slot})=>[slot.id,slot.time,slot.minutes]);
     if(JSON.stringify(externalConflicts(s))!==JSON.stringify(externalConflicts(currentView)))
       throw Error('Google 日历的忙碌时间已变化，请重新打开排期预览。');
-    const command=slotCommand(currentView,candidate,prev,!!o.overlap);
+    const parallel=parallelPreview(anchor,candidate,inspectSlot(currentView,candidate,prev,m.window));
+    const command=slotCommand(currentView,candidate,prev,parallel||!!o.overlap);
     await app.execute([command],s.version);
     if(app.v===v&&v.date!==candidate.day){
       v.date=candidate.day;
@@ -595,11 +618,20 @@ function editSlot(app,s,v,m,{item=null,prev=null,date=v.date,at=null,length=null
   const update=()=>{
     const candidate=toValue(Object.fromEntries(new FormData(form)));
     const item=s.map.get(candidate.target),r=inspectSlot(s,candidate,prev,m.window);
-    q('.pl-preview').innerHTML=preview(s,m,item,candidate,prev,r);
+    const earliest=candidate.day<s.today?1440:candidate.day===s.today?currentMinute(s.zone):0;
+    renderSchedulePicker(input('time'),q('.pl-bar'),{
+      slots:occupied(s).filter(x=>x.day===candidate.day&&x.id!==prev?.id),
+      minutes:candidate.minutes,from:Math.max(earliest,m.window.start),until:m.window.end,
+      omit:prev?.day===candidate.day&&prev.minutes===candidate.minutes?prev.time:null
+    });
+    const duplicate=sameBooking(candidate,r),parallel=!!item&&parallelPreview(anchor,candidate,r);
+    q('.pl-preview').innerHTML=preview(s,m,item,candidate,prev,r,parallel);
+    if(duplicate)q('.pl-preview').insertAdjacentHTML('afterbegin','<p class="pl-hot">同一事项在该时间已有安排，请选择其他事项或时间。</p>');
     input('overlap').checked=false;
-    q('.pl-allow').hidden=!item||!r.overlaps?.length;
+    q('.pl-allow').hidden=!item||!r.overlaps?.length||parallel||duplicate;
     input('overlap').required=!q('.pl-allow').hidden;
-    q('[type=submit]').disabled=!!(r.error||r.unchanged||!enabled(item));
+    q('[type=submit]').textContent=parallel?'确认并排':prev?'确认调整':'确认安排';
+    q('[type=submit]').disabled=!!(duplicate||r.error||r.unchanged||!enabled(item));
     if(r.unchanged)q('.pl-preview').insertAdjacentHTML('beforeend','<p class="pl-muted">调整日期、开始时间或时长后即可确认。</p>');
   };
   const gap=q('.pl-gap-status');
@@ -619,7 +651,10 @@ function editSlot(app,s,v,m,{item=null,prev=null,date=v.date,at=null,length=null
     gap.textContent=slot?'已找到当日 '+windowText(m.window)+' 的首个可用空档，请确认。':'没有尚未开始的连续空档。可缩短时长、换日或手动选时。';
     if(slot){input('time').value=slot;update()}
   };
-  if(prev)q('[data-plan="remove"]').onclick=remove;
+  if(prev){
+    q('[data-plan="parallel"]').onclick=alongside;
+    q('[data-plan="remove"]').onclick=remove;
+  }
   update();
 }
 
@@ -651,8 +686,7 @@ export function bindPlanner(app,desk){
     if(find('.pl-all-days'))find('.pl-all-days').style.marginRight=gutter;
     timeline.onscroll=()=>{if(root.isConnected)v.planScroll={week:m.first,y:timeline.scrollTop}};
   }
-  const marker=find('.pl-now');
-  if(marker)followClock(marker,s.zone,m.start,m.end);
+  if(grid)followClock(grid,s,m);
   const rerender=()=>app.refresh().catch(err=>app.toast(err.message));
   const redraw=()=>app.render();
   find('[data-pl-color]').onchange=ev=>{v.planColor=ev.target.value;redraw()};
@@ -799,10 +833,423 @@ export function bindPlanner(app,desk){
   };
 }
 
-function followClock(marker,zone,start,end){
-  if(!marker.isConnected)return;
-  const minute=currentMinute(zone);
-  marker.hidden=minute<start||minute>=end;
-  marker.style.top=(minute-start)/(end-start)*100+'%';
-  setTimeout(()=>followClock(marker,zone,start,end),60000-Date.now()%60000);
+// Keep the line visible on occupied slots without striking through their text.
+// Bound the gaps by each label's clipped box, including side-by-side bookings.
+function clockLine(col,y){
+  const gaps=[],edge=col.getBoundingClientRect().left+col.clientLeft;
+  const range=document.createRange();
+  for(const block of col.querySelectorAll('.wg-event,.pl-block')){
+    const b=block.getBoundingClientRect();
+    if(y<b.top||y>b.bottom)continue;
+    for(const label of block.querySelectorAll('strong,time,small,.pl-slot-name,.wg-owner,.wg-note,.wg-edit')){
+      const box=label.getBoundingClientRect();
+      if(y<box.top-1||y>box.bottom+1||!box.width)continue;
+      range.selectNodeContents(label);
+      const text=range.getBoundingClientRect();
+      gaps.push([Math.max(box.left,text.left)-edge-3,Math.min(box.right,text.right)+3-edge]);
+    }
+  }
+  if(!gaps.length)return '';
+  const ink='var(--calendar-now)',stops=[];
+  let from=0;
+  for(const [left,right] of gaps.sort((a,b)=>a[0]-b[0])){
+    if(left>from)stops.push(ink+' '+from+'px '+left+'px');
+    stops.push('transparent '+Math.max(from,left)+'px '+right+'px');
+    from=Math.max(right,from);
+  }
+  return 'linear-gradient(90deg,'+stops.join(',')+','+ink+' '+from+'px 100%)';
+}
+
+function followClock(grid,{zone,example,today},{start,end}){
+  const axis=grid.querySelector('.pl-axis,.wg-times'),ticks=[...axis.children];
+  const line=document.createElement('i'),label=document.createElement('time');
+  line.className=axis.matches('.pl-axis')?'pl-now':'wg-now';
+  line.setAttribute('aria-hidden','true');
+  label.className='calendar-clock';label.hidden=true;
+  if(example)label.dataset.example='示例';
+  axis.append(label);
+  const clock=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function paint(){
+    const p=Object.fromEntries(clock.formatToParts().map(x=>[x.type,x.value]));
+    const date=example?today:[p.year,p.month,p.day].join('-'),minute=+p.hour*60+Number(p.minute);
+    const col=grid.querySelector('[data-pl-col="'+date+'"],[data-wg-day="'+date+'"]');
+    if(!col?.clientWidth||minute<start||minute>=end){
+      line.remove();label.hidden=true;
+      for(const tick of ticks)tick.classList.remove('clock-covered');
+      return;
+    }
+    if(line.parentElement!==col)col.append(line);
+    const pos=(minute-start)/(end-start)*100+'%',value=time(minute);
+    line.style.top=pos;
+    label.style.top='clamp(12px,'+pos+',100% - 12px)';
+    label.hidden=false;label.dateTime=value;label.textContent=value;
+    label.setAttribute('aria-label',(example?'示例时刻 ':'当前时间 ')+value);
+    const box=label.getBoundingClientRect();
+    for(const tick of ticks){
+      const r=tick.getBoundingClientRect();
+      tick.classList.toggle('clock-covered',r.top<box.bottom+1&&r.top+14>box.top-1);
+    }
+    line.style.setProperty('--line-fill',clockLine(col,line.getBoundingClientRect().top));
+  }
+  const size=new ResizeObserver(paint);
+  for(const col of grid.querySelectorAll('[data-pl-col],[data-wg-day]'))size.observe(col);
+  function tick(){
+    if(!grid.isConnected){size.disconnect();return}
+    paint();
+    setTimeout(tick,60000-Date.now()%60000);
+  }
+  tick();
+}
+
+// The calendar overview and the detailed planner share the same occupied
+// minutes, lane assignment, edit preview and conflict rules.
+const overviewHours=Object.freeze({start:7*60,end:21*60});
+const wgPosition=(n,m)=>100*(n-m.start)/(m.end-m.start)+'%';
+
+function weeklyEvent(s,v,m,{x,start,end,lane,width,conflict}){
+  const item=x.google?null:s.map.get(x.target),related=v.calendarProject&&
+    (item?.parent===v.calendarProject||x.target===v.calendarProject);
+  const label=x.google?googleName(x):itemName(s,x);
+  const description=[range(x),label,x.google?googleStatus(x)+' · 只读':owner(s,item),
+    conflict?'时间重叠':'',item?.state==='done'?'已完成':'',item?.details?.summary].filter(Boolean).join(' · ');
+  const style='top:'+wgPosition(start,m)+';height:'+100*(end-start)/(m.end-m.start)+'%;'+
+    'left:'+100*lane/width+'%;width:'+100/width+'%';
+  const band=x.google?'google':tone(m,item);
+  const state=[related?'wg-related':'',conflict?'wg-conflict':'',item?.state==='done'?'wg-done':'',x.busy===false?'wg-free':''].join(' ');
+  if(m.days.length===1){
+    const source=x.google?'只读':owner(s,item);
+    const marker=x.google?icon('lock',12):item?.state==='done'?icon('check',12):'';
+    const controls=x.google?'data-wg-google':'draggable="'+!!enabled(item)+'" data-wg-slot="'+e(x.id)+'"';
+    const edit=x.google?'':`<button type="button" class="wg-edit" data-wg-edit="${e(x.id)}" data-skip-drag
+        title="${enabled(item)?'调整时段':'查看时段'}" aria-label="${enabled(item)?'调整时段':'查看时段'} · ${e(label)}">${icon(enabled(item)?'edit':'right',14)}</button>`;
+    return `<div ${controls} class="wg-event ${state}" data-wg-tone="${band}" style="${style}" title="${e(description)}">
+      <div class="wg-ink">
+        <button type="button" class="wg-detail" data-wg-detail="${e(x.id)}" aria-expanded="false" aria-controls="wg-day-detail"
+          aria-label="${e(description)}">
+          <time>${x.time}<span>–${time(end)}</span></time>
+          <strong>${marker}${e(label)}</strong>
+          ${source&&source!==label?`<span class="wg-owner">${e(source)}</span>`:''}
+          <small>${duration(x.minutes)}</small>
+          ${item?.details?.summary?`<span class="wg-note">${e(item.details.summary)}</span>`:''}
+        </button>${edit}
+      </div>
+    </div>`;
+  }
+  const tag=x.google?'div':'button';
+  const controls=x.google?'tabindex="0" role="note" data-wg-google':'type="button" draggable="'+!!enabled(item)+'" data-wg-slot="'+e(x.id)+'"';
+  return `<${tag} ${controls} class="wg-event ${state}" data-wg-tone="${band}" style="${style}"
+    title="${e(description)}" aria-label="${fmt(x.day)} ${e(description)}">
+    <span class="wg-ink"><span class="wg-text">
+      <strong>${x.google?icon('lock',12):item?.state==='done'?icon('check',12):''}${e(label)}</strong>
+      <time>${x.time}<span class="wg-end">–${time(end)}</span></time>
+    </span></span></${tag}>`;
+}
+
+function weeklyPeriods(s,v,m,periods,mobile){
+  const {projects=[],focus,undated=[],focusedTasks=''}=periods;
+  if(!projects.length&&!undated.length&&!focus)return '';
+  const count=m.days.length,short=Math.min(count,3);
+  const dateRange=(from,n)=>[m.days[from].day,m.days[from+n-1].day];
+  const [first,last]=dateRange(0,count),[a,b]=dateRange(mobile,short);
+  const covers=(p,lo,hi)=>(p.start||p.due)<=hi&&(p.due||p.start)>=lo;
+  const inNarrow=projects.filter(p=>covers(p,a,b)).length;
+  const cell=(day,base,n)=>Math.min(n,Math.max(1,1+Math.round((Date.parse(day)-Date.parse(base))/86400000)));
+  const range=(p,first,n)=>{
+    const left=cell(p.start||p.due,first,n),right=cell(p.due||p.start,first,n);
+    return left+' / '+(right+1);
+  };
+  function band(p){
+    const {done,list}=projectInfo(s,p),track=projects.includes(p),selected=focus?.id===p.id;
+    const state=p.archived?'已归档':p.state==='done'||p.state==='cancelled'?names[p.state]:
+      p.start===v.date&&p.due===v.date?'当日起止':p.start===v.date?'当日开始':p.due===v.date?'当日截止':names[p.state];
+    const dates=p.start&&p.due?p.start+' 至 '+p.due:p.start?p.start+' 开始':p.due?p.due+' 截止':'未定日期';
+    const hint=[p.title,state,dates,'任务 '+done+'/'+list.length].join(' · ');
+    const compact=track&&covers(p,a,b);
+    const placement=track?'--wg-wide-span:'+range(p,first,count)+';--wg-narrow-span:'+range(p,a,short):'';
+    const progress=list.length?done+'/'+list.length:'—';
+    return `<div data-calendar-project="${e(p.id)}" class="wg-period-entry${!compact&&track&&!selected?' wg-outside':''}"${selected?' aria-current="true"':''}>
+      <a class="cal-period-count" href="#calendar/project/${p.id}" aria-label="${e('在日历查看 '+hint)}" title="${e('查看关联任务 · '+hint)}">${progress}</a>
+      <div class="wg-period-track" style="${placement}">
+        <a href="#item/${p.id}" class="cal-period-title wg-project${track?'':' wg-undated'}"
+          data-wg-tone="${tone(m,p)}" title="${e(hint)}" aria-label="${e(hint)}">
+          ${p.state==='done'?icon('check',12):p.start&&p.start<first?icon('left',12):''}<span>${e(p.title)}</span>
+          ${p.due&&p.due>last?icon('right',12):''}
+        </a>
+        <span class="cal-current">${e(state)} · ${e(dates)}</span>
+      </div>
+    </div>`;
+  }
+  const total=focus?e(focus.title):`<span class="wg-n-wide">${projects.length} 个</span><span class="wg-n-short">${inNarrow} 个</span>`;
+  const other=projects.filter(p=>p!==focus);
+  const backfill=undated.length?`<details class="wg-undated-group"><summary>未定日期 ${undated.length}</summary>${undated.map(band).join('')}</details>`:'';
+  return `<details class="cal-periods wg-periods" data-section="periods-${v.tab||'week'}-${focus?.id||'all'}" ${focus?'open':''}>
+    <summary data-wg-action="periods" title="色带表示项目起止范围，不占用日程。点击左边的完成数查看任务。">
+      ${icon('project',14)}<strong>项目周期</strong><span class="wg-total">${total}</span>
+      <span class="wg-label-closed">展开</span><span class="wg-label-open">收起</span>${icon('down',14)}
+    </summary>
+    <div class="wg-period-body">
+      <div class="wg-caption"><span>任务</span><span>项目起止 · 点名称打开项目，点完成数看任务</span></div>
+      ${focus?`<div class="cal-period-focus">${band(focus)}${focusedTasks}</div>`:''}
+      ${focus&&other.length?`<details><summary>其他项目 ${other.length}</summary>${other.map(band).join('')}</details>`:other.map(band).join('')}
+      ${backfill}
+    </div>
+  </details>`;
+}
+
+function duePopover(s,date,items){
+  const id='wg-due-list-'+date;
+  return `<section popover="auto" class="wg-due-list" id="${id}" aria-labelledby="${id}-title">
+    <header><strong id="${id}-title">${fmt(date)} · 到期任务</strong><span>${items.length} 项</span>
+      <button type="button" aria-label="关闭到期清单" popovertarget="${id}" popovertargetaction="hide">${icon('close',15)}</button>
+    </header>
+    <div class="wg-due-tasks">${items.map(item=>`<button type="button" data-do="peek" data-id="${e(item.id)}"
+      title="${e(item.title)} · ${e(owner(s,item))}">
+      <span>${e(item.title)}</span><small>${e(owner(s,item))}</small>
+      <span class="wg-stage">${e(stageLabel(item))}</span>${icon('right',13)}
+    </button>`).join('')}</div>
+  </section>`;
+}
+
+export function weeklyGrid(state,v,periods){
+  const single=v.tab==='day';
+  const s=plannerContext(state,v.google),m=weekModel(s,v.date,single,overviewHours,v.tab);
+  const mobile=Math.min(4,Math.max(0,m.days.findIndex(d=>d.day===v.date)-1));
+  const shown=i=>i>=mobile&&i<mobile+3?'':'wg-outside';
+  const selected=d=>d.day===v.date?'wg-active':'';
+  const dueLists=[];
+  const titles=m.days.map((d,i)=>{
+    const count=d.slots.length-d.googleCount,items=s.byKind.task.filter(t=>active(t)&&t.due===d.day),due=items.length;
+    if(due)dueLists.push(duePopover(s,d.day,items));
+    const caption=[fmt(d.day),week(d.day),count&&'本地 '+count+' 段',d.googleCount&&'Google '+d.googleCount+' 段',
+      due&&due+' 项任务到期'].filter(Boolean).join(' · ');
+    const meta=[
+      count&&'<span class="cal-local-count">'+count+' 段</span>',
+      d.googleCount&&'<span class="gc-day" aria-label="Google '+d.googleCount+' 段"><span>Google </span>'+d.googleCount+'</span>',
+      due&&`<button type="button" class="wg-due" data-wg-due="${d.day}" aria-expanded="false"
+        popovertarget="wg-due-list-${d.day}" aria-controls="wg-due-list-${d.day}"
+        aria-label="${fmt(d.day)} · ${due} 到期" title="查看${fmt(d.day)}到期的 ${due} 项任务">${due} 到期</button>`
+    ].filter(Boolean).join('');
+    return `<div class="cal-day ${shown(i)} ${d.day===s.today?'real':''} ${d.day===v.date?'selected':''}"
+      data-id="${d.day}" ${d.day===s.today?'aria-current="date"':''} title="${e(caption)}">
+      <button type="button" data-do="date" data-id="${d.day}" class="wg-date-pick" ${d.day===s.today?'aria-current="date"':''}>
+        <span class="cal-date">${week(d.day)} <strong>${+d.day.slice(8)}</strong>${d.day===v.date?'<span class="cal-current">已选中</span>':''}</span>
+        ${periods.badge(d.day,true)}
+      </button>
+      ${meta?'<span class="wg-meta">'+meta+'</span>':''}
+    </div>`;
+  }).join('');
+  const fullDays=single&&m.days[0].allDay.length?`<div class="wg-row wg-whole"><span>全天</span><div>
+    ${m.days[0].allDay.map(({x})=>`<button type="button" data-wg-google data-wg-detail="${e(x.id)}" aria-expanded="false" aria-controls="wg-day-detail">
+      ${icon('lock',12)}${e(googleName(x))}</button>`).join('')}</div></div>`
+    :m.days.some(d=>d.allDay.length)?`<div class="wg-row wg-whole"><span>全天</span>${m.days.map((d,i)=>
+    `<div class="${shown(i)} ${selected(d)}">${d.allDay.length?
+      `<span data-wg-google tabindex="0" title="${e(d.allDay.map(({x})=>googleName(x)+' · '+googleStatus(x)+' · 只读').join('\n'))}">${icon('lock',12)}${e(d.allDay[0].x.title)}${d.allDay.length>1?' +'+(d.allDay.length-1):''}</span>`:''}</div>`).join('')}</div>`:'';
+  const hours=(m.end-m.start)/60;
+  const axis=Array.from({length:hours+1},(_,i)=>`<span style="top:${100*i/hours}%">${time(m.start+i*60)}</span>`).join('');
+  const columns=m.days.map((d,i)=>`<div class="wg-col ${shown(i)} ${selected(d)}" data-wg-day="${d.day}">
+    <button type="button" class="wg-blank" aria-label="在${fmt(d.day)}添加时段"></button>
+    ${d.blocks.map(b=>weeklyEvent(s,v,m,b)).join('')}
+    </div>`).join('');
+  const pending=m.tasks.map(t=>`<button type="button" draggable="true" data-wg-task="${e(t.id)}"
+      data-wg-tone="${tone(m,t)}" title="${e(t.title)} · ${e(owner(s,t))}">
+      ${icon('grip',13)}<span>${e(t.title)}</span><small>${poolLabel(t)}</small></button>`).join('');
+  const nudge=(amount,dir)=>{
+    // Move the three-day window, not the selected weekday. Clamp at the
+    // edges of each loaded Google week, so Sunday is never skipped.
+    const index=amount<0?(mobile===0?-1:Math.max(0,mobile-2)):(mobile===4?7:Math.min(6,mobile+4));
+    return `<button type="button" data-id="${shift(m.first,index)}" data-do="date"
+      aria-label="${amount<0?'向前':'向后'}三天">${icon(dir,15)}</button>`;
+  };
+  const scope=single?'当日':'本周';
+  return `<section class="calendar ${single?'day wg-single':'week'} wg-grid" data-week-grid aria-label="${scope}日程" style="--wg-hours:${hours}">
+    <div class="wg-row wg-head"><div class="wg-gutter">
+      <button type="button" data-wg-action="pool" aria-controls="wg-task-pool" aria-expanded="false" title="${scope}待排任务，可拖入下方日程">待排 <b>${m.tasks.length}</b>${icon('down',11)}</button>
+      ${single?'':`<span class="wg-short">${nudge(-3,'left')}${nudge(3,'right')}</span>`}</div>${titles}</div>
+    <div class="wg-pool" id="wg-task-pool" hidden><span>拖入日程或点选安排</span><div>${pending||scope+'暂无待排任务'}</div></div>
+    ${weeklyPeriods(s,v,m,periods,mobile)}
+    ${fullDays}
+    ${single?'<div id="wg-day-detail" role="region" aria-label="时段详情" hidden></div>':''}
+    <div class="wg-scroll"><div class="wg-row wg-plot"><div class="wg-times">${axis}</div>${columns}</div></div>
+    ${dueLists.join('')}
+  </section>`;
+}
+export function bindWeeklyGrid(app,desk){
+  const root=desk.querySelector('[data-week-grid]');
+  if(!root)return;
+  const surface=root.parentElement,v=app.v,s=plannerContext(app.s,v.google);
+  const single=v.tab==='day';
+  const m=weekModel(s,v.date,single,overviewHours,v.tab),slots=new Map(localSlots(s).map(x=>[x.id,x]));
+  const pool=root.querySelector('.wg-pool'),picker=root.querySelector('[data-wg-action=pool]');
+  const periods=root.querySelector('.cal-periods');
+  for(const trigger of root.querySelectorAll('[data-wg-due]')){
+    const panel=trigger.popoverTargetElement;
+    const dismiss=()=>panel.hidePopover();
+    let lifecycle;
+    const place=()=>{
+      const r=trigger.getBoundingClientRect();
+      if(!r.width||r.bottom<=0||r.top>=innerHeight){dismiss();return}
+      const above=innerHeight-r.bottom<210&&r.top>innerHeight-r.bottom;
+      panel.style.setProperty('--wg-due-center',(r.left+r.width/2)+'px');
+      panel.style.top=above?'auto':(r.bottom+6)+'px';
+      panel.style.bottom=above?(innerHeight-r.top+6)+'px':'auto';
+      panel.style.maxHeight=Math.min(350,(above?r.top:innerHeight-r.bottom)-16)+'px';
+    };
+    panel.addEventListener('beforetoggle',ev=>{
+      const opening=ev.newState==='open';
+      trigger.setAttribute('aria-expanded',String(opening));
+      lifecycle?.abort();
+      if(!opening)return;
+      lifecycle=new AbortController();
+      const {signal}=lifecycle;
+      place();
+      window.addEventListener('blur',dismiss,{signal});
+      window.addEventListener('resize',place,{signal});
+      document.addEventListener('scroll',ev=>{if(!panel.contains(ev.target))place()},{signal,capture:true});
+    });
+    // Let the normal data-do handler open the same task in the workspace drawer.
+    panel.addEventListener('click',ev=>{if(ev.target.closest('[data-do=peek]'))dismiss()});
+  }
+  // Only a user-selected day change gets a transition, not calendar polling.
+  if(v.calendarHeadDate&&v.calendarHeadDate!==v.date)root.querySelector('.wg-head .selected')?.classList.add('wg-date-enter');
+  v.calendarHeadDate=v.date;
+  function showPool(open){
+    v.calendarPool=open;pool.hidden=!open;picker.setAttribute('aria-expanded',String(open));
+  }
+  showPool(!!v.calendarPool);
+  if(periods){
+    const expanded=()=>root.querySelectorAll('[data-wg-action=periods]').forEach(button=>button.setAttribute('aria-expanded',String(periods.open)));
+    periods.ontoggle=expanded;
+    expanded();
+  }
+  const pane=root.querySelector('.wg-scroll'),plot=root.querySelector('.wg-plot');
+  // Match the actual time canvas on platforms with non-overlay scrollbars.
+  const alignColumns=()=>root.style.setProperty('--wg-scrollbar',pane.offsetWidth-pane.clientWidth+'px');
+  alignColumns();
+  new ResizeObserver(alignColumns).observe(pane);
+  if(single){
+    const day=m.days[0],first=day.blocks.find(b=>!b.x.google)||day.blocks[0];
+    const initial=first?Math.max(0,Math.floor(first.start/60)*60-15):overviewHours.start;
+    const y=v.singleScroll?.date===v.date?v.singleScroll.y:initial*plot.clientHeight/(m.end-m.start);
+    pane.scrollTop=y;
+    pane.onscroll=()=>{if(root.isConnected)v.singleScroll={date:day.day,y:pane.scrollTop}};
+    const detail=root.querySelector('#wg-day-detail');
+    const buttons=[...root.querySelectorAll('[data-wg-detail]')];
+    const select=id=>{
+      const x=day.slots.find(x=>x.id===id);
+      for(const el of buttons)el.setAttribute('aria-expanded',String(el.dataset.wgDetail===x?.id));
+      detail.hidden=!x;
+      v.slotDetail=x?{day:day.day,id}:null;
+      if(!x){detail.replaceChildren();return}
+      const item=x.google?null:s.map.get(x.target),source=x.google?'Google 日历 · '+googleStatus(x)+' · 只读':owner(s,item);
+      const span=x.allDay?'全天':range(x)+' · '+duration(x.minutes);
+      const summary=item?.details?.summary;
+      detail.innerHTML=`<div class="wg-inspect"><strong>${e(itemName(s,x))}</strong>
+        <button type="button" data-wg-collapse aria-label="收起时段详情">${icon('close',14)}</button></div>
+        <div class="wg-inspect"><span>${span}</span><span>${e(source)}</span>
+          ${x.google?'':ref(item.id,'原记录')+'<button type="button" data-wg-edit="'+e(x.id)+'">'+(enabled(item)?'调整时段':'查看时段')+'</button>'+
+            '<button type="button" data-wg-parallel="'+e(x.id)+'">'+icon('plus',14)+'同时间再安排</button>'}</div>
+        ${summary?'<p>'+e(summary)+'</p>':''}`;
+    };
+    if(v.slotDetail?.day===day.day)select(v.slotDetail.id);
+    else v.slotDetail=null;
+    root.addEventListener('click',ev=>{
+      const control=ev.target.closest('[data-wg-detail],[data-wg-collapse],[data-wg-edit],[data-wg-parallel]');
+      if(!control)return;
+      if(control.dataset.wgParallel){
+        const anchor=slots.get(control.dataset.wgParallel);
+        if(anchor)editSlot(app,s,v,m,{anchor,date:anchor.day,at:anchor.time});
+        return;
+      }
+      if(control.dataset.wgEdit){
+        const prev=slots.get(control.dataset.wgEdit);
+        if(prev)editSlot(app,s,v,m,{prev});
+        return;
+      }
+      const id=control.dataset.wgDetail,prev=v.slotDetail?.id;
+      select(id===prev?null:id);
+      if(control.hasAttribute('data-wg-collapse'))buttons.find(el=>el.dataset.wgDetail===prev)?.focus({preventScroll:true});
+    });
+  }else if(m.start<overviewHours.start)pane.scrollTop=(overviewHours.start-m.start)*plot.clientHeight/(m.end-m.start);
+  followClock(plot,s,m);
+  const hover=document.createElement('div');
+  hover.className='wg-hover';
+  let moving=null,proposal=null,offset=0;
+  const selector='[data-wg-task][draggable=true],[data-wg-slot][draggable=true]';
+  const offsetAt=(el,y)=>el?.dataset.wgSlot?(y-el.getBoundingClientRect().top)*(m.end-m.start)/plot.clientHeight:0;
+  const at=(col,y,skip=0)=>{
+    const box=col.getBoundingClientRect();
+    const raw=m.start+(y-box.top)*(m.end-m.start)/box.height-skip;
+    return Math.max(m.start,Math.min(m.end-5,5*Math.round(raw/5)));
+  };
+  const clear=()=>{hover.remove();proposal=null};
+  const finish=()=>{moving=null;offset=0;clear();surface.classList.remove('wg-dragging')};
+  function start(el){
+    const prev=slots.get(el.dataset.wgSlot),item=s.map.get(prev?.target||el.dataset.wgTask);
+    if(!enabled(item)||prev?.google)return false;
+    const booked=prev?[]:localSlots(s).filter(x=>x.target===item.id&&x.day===v.date);
+    const existing=prev||(booked.length===1?booked[0]:null);
+    moving={prev:existing,item,booked,minutes:existing?.minutes||estimate(item)||30,offset:prev?offset:0};
+    surface.classList.add('wg-dragging');
+    return true;
+  }
+  function over(target,x,y){
+    const col=target.closest('.wg-col');
+    if(!col){clear();return false}
+    const anchor=moving&&!moving.prev&&!moving.booked.length?slots.get(target.closest('[data-wg-slot]')?.dataset.wgSlot):null;
+    const date=col.dataset.wgDay,n=anchor?mins(anchor.time):at(col,y,moving?.offset),end=n+(moving?.minutes||30);
+    const busy=m.lookup.get(date).slots.some(row=>row.busy!==false&&row.id!==moving?.prev?.id&&interval({start:n,end},asSpan(row))>0);
+    proposal={date,at:time(n),anchor};
+    hover.classList.toggle('wg-warn',(!anchor&&busy)||end>1440);
+    hover.textContent=(anchor?'并排 ':busy||end>1440?'! ':'+ ')+time(n);
+    hover.style.top=wgPosition(n,m);hover.style.height=100*(Math.min(end,m.end)-n)/(m.end-m.start)+'%';
+    if(hover.parentElement!==col)col.append(hover);
+    return true;
+  }
+  function commit(){
+    const source=moving,where=proposal;finish();
+    if(!source||!where)return;
+    if(source.booked.length>1){
+      const choices=source.booked.map(x=>option(x.id,range(x),'')).join('');
+      app.editor.show('选择要移动的时段',`<p>${e(source.item.title)}</p><label class="field">原时段<select name="oldSlot" required>${choices}${option('new','另加一段','')}</select></label>`,o=>{
+        commitVersion(app,s);
+        const prev=source.booked.find(x=>x.id===o.oldSlot);
+        editSlot(app,s,v,m,{item:source.item,prev,...where});return false;
+      },'预览新时间');
+    }else editSlot(app,s,v,m,{item:source.item,prev:source.prev,...where});
+  }
+  root.onclick=ev=>{
+    const button=ev.target.closest('button');
+    if(!button)return;
+    clear();
+    if(button.dataset.wgAction==='pool')return showPool(pool.hidden);
+    if(button.dataset.wgSlot)return editSlot(app,s,v,m,{prev:slots.get(button.dataset.wgSlot)});
+    if(button.dataset.wgTask)return editSlot(app,s,v,m,{item:s.map.get(button.dataset.wgTask)});
+    if(button.classList.contains('wg-blank')){
+      const col=button.closest('.wg-col');
+      editSlot(app,s,v,m,{date:col.dataset.wgDay,at:ev.detail?time(at(col,ev.clientY)):null});
+    }
+  };
+  plot.onpointermove=ev=>{
+    if(moving||ev.pointerType==='touch'||ev.buttons)return;
+    if(ev.target.closest('.wg-blank'))over(ev.target,ev.clientX,ev.clientY);
+    else clear();
+  };
+  plot.onpointerleave=()=>{if(!moving)clear()};
+  surface.addEventListener('pointerdown',ev=>{offset=offsetAt(ev.target.closest(selector),ev.clientY)},true);
+  bindPointerDrag(surface,{selector,start,over,commit,finish,ignore:'[data-do],input,select'});
+  surface.ondragstart=ev=>{
+    const el=ev.target.closest(selector);
+    if(!el)return;
+    offset=offsetAt(el,ev.clientY);
+    if(!start(el)){ev.preventDefault();return}
+    ev.dataTransfer.effectAllowed='move';
+    ev.dataTransfer.setData('application/x-desk-time',moving.prev?.id||moving.item.id);
+  };
+  surface.ondragover=ev=>{if(moving&&over(ev.target,ev.clientX,ev.clientY))ev.preventDefault()};
+  surface.ondrop=ev=>{
+    if(!moving)return;
+    ev.preventDefault();
+    if(over(ev.target,ev.clientX,ev.clientY))commit();else finish();
+  };
+  surface.ondragend=finish;
 }

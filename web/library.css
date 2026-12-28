@@ -55,6 +55,9 @@
 .lib-card-ops .lib-icon[aria-pressed=true] svg{fill:var(--lib-green);color:var(--lib-green)}
 .lib-card-ops .lib-icon:hover,.lib-card-ops .lib-icon:focus-visible{box-shadow:0 0 0 1px #cae2d8;background:white}
 .lib-more{width:100%}
+.lib-more[data-lib=earlier] svg{transform:rotate(180deg)}
+.lib-locate{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 6px;padding:3px 12px;flex:none;border-bottom:1px solid var(--lib-rule);font-size:12px;color:var(--lib-muted)}
+.lib-locate .lib-act{margin-left:auto;padding-inline:3px}
 .lib-reader{padding:21px clamp(18px,3cqw,40px) 0;background:white}
 .lib-reader>header{max-height:42%;overflow:auto;scrollbar-width:thin;flex:none;padding:0 0 13px}
 .lib-title,.lib-title>div,.lib-book,.lib-links,.lib-linked,.lib-linked a,.lib-editor-head,.lib-footer,.lib-alert,.lib-pair{display:flex;align-items:center;gap:6px;min-width:0}

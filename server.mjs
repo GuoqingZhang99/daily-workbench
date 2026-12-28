@@ -1,4 +1,4 @@
-// The public workspace always opens a new, local data folder on first run.
+// The launcher keeps the example and the user's workspace in separate stores.
 import {start} from './server/main.mjs';
 import {extensions} from './server/extensions.mjs';
 

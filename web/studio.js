@@ -2,8 +2,8 @@ import {quickBar,sourceMode} from './home-modes.js';
 import {openTheme} from './workbench-theme.js';
 import {menuButton,syncRailSwitches} from './layout-navigation.js';
 import {h,I,btn,week,fmt,shift,monday,active,projectInfo,stamp,names,sectionNames} from './ui.js';
-import {hasFolioPack} from './folio.js';
 import {art} from './desk-icons.js';
+import {workspaceProfile as profile} from './workspace-profile.js';
 
 export function projectTone(p){
   const k=p?.id||'';
@@ -31,30 +31,32 @@ export function rail(s,selected,offline,route,sections){
       <div class="nav-caption">工作</div>
       ${nav('home','home')+nav('tasks','jobs',s.byKind.task.filter(active).length)+nav('calendar','calendar')+nav('projects','folder')+nav('goals','goal')}
       <div class="nav-caption">收集与回顾</div>
-      ${nav('records','records')+nav('feedback','feedback',s.byKind.feedback.filter(active).length)+nav('review','review')}
-      <div class="nav-caption">全景与资料</div>
-      ${nav('folio','layout')+nav('domains','life')+nav('monitor','monitor')+nav('periods','today')+nav('database','database')+nav('rules','rules')}
+      ${nav('records','records')+nav('feedback','feedback',s.byKind.feedback.filter(active).length)+nav('review','review')+nav('fitness','today')}
+      <div class="nav-caption">工作区</div>
+      ${nav('panorama','layout')+nav(profile.route,'folder')+nav('domains','life')+nav('monitor','monitor')+nav('periods','today')+nav('database','database')+nav('rules','rules')}
       <div class="grow"></div>
       <div class="sd-tail">${nav('trash','repeat')}${nav('settings','settings')}</div>
     </div>
     <div class="sd-footer">
-      <div class="local"><i class="sd-connection ${offline?'offline':''}"></i><span>${s.demo?'试用排版 · 虚构数据':'个人库 · 本机保存'}</span>${art('lock',14)}</div>
+      <div class="local"><i class="sd-connection ${offline?'offline':''}"></i><span>${s.demo||s.example?'示例工作区':'本机工作区'}</span>${art('lock',14)}</div>
     </div>
   </nav>`;
 }
 export function bar(s,selected,offline,route,sections){
-  const state=offline?'本机连接中断':s.demo?'试用 · 虚构数据':'个人库 · 本机保存';
+  const inDb=profile.collectionAssistant&&!!route.folio?.schema;
+  const state=offline?'连接中断':s.demo||s.example?'示例数据':'本机已保存';
   return `<div class="topline">
     ${menuButton(sourceMode(s,route))}
     <div class="sd-where"><span class="crumb">${h(sections[selected]||'工作台')}</span>
-    <span class="sync ${offline?'bad':''}" role="status" title="${state}"><b></b>${state}</span></div>
+    <span class="sync ${offline?'bad':''}" role="status"><b></b>${state}</span></div>
     ${quickBar(selected)}
     <div class="grow"></div>
     <button type="button" class="btn search sd-search" data-do="search" aria-label="搜索">${art('search',16)}<span>搜索任务、项目或资料</span><kbd>Ctrl K</kbd></button>
     <div class="grow"></div>
-    <div class="sd-tools">${s.demo?'<span class="demo-label">示例</span>':''}
-      <a class="btn sd-settings" href="#settings" aria-label="设置与数据" title="设置与数据 · Google 日历和本机 Ollama">${art('settings',17)}<span>设置</span></a>
-      ${btn('chat',art('sparkles',17)+'<span>工作台助手</span>'+(s.pending.length?'<i>'+s.pending.length+'</i>':''),'','assistant-button','','aria-label="工作台助手" title="工作台助手"')}
+    <div class="sd-tools">${s.demo||s.example?'<span class="demo-label">示例</span>':''}
+      ${profile.connections?`<a class="btn sd-settings" href="#settings" aria-label="设置与数据" title="设置与数据">${art('settings',17)}<span>设置</span></a>`:''}
+      ${inDb?`<button class="btn sd-assist" data-do="foliochat" type="button" aria-label="资料助手">${art('sparkles',17)}<span>资料助手</span></button>`:''}
+      ${btn('chat',art('sparkles',17)+'<span>工作台助手</span>'+(s.pending.length?'<i>'+s.pending.length+'</i>':''),'','assistant-button '+(inDb?'sd-ai-extra':''),'','aria-label="工作台助手" title="工作台助手"')}
     </div></div>`
 }
 export function dateStrip(s,d,day){
@@ -92,30 +94,78 @@ export function panorama(s,v,f,stats,{dateNav,newBtn}){
     <div class="sd-day-controls">${dateNav(today,'home')}${newBtn('task','添加任务')}</div>
   </div>`;
 }
-export function projectTile(s,p,small=false){
-  const {list,done,fact,next,changed,planned}=projectInfo(s,p);
-  const idx=Math.max(0,s.byKind.project.findIndex(t=>t.id===p.id));
+export function projectTile(s,p,small=false,info=projectInfo(s,p)){
+  const {list,done,fact,next,changed,planned}=info;
+  const idx=small?Math.max(0,s.byKind.project.findIndex(t=>t.id===p.id)):projectTone(p);
   const tone=category(idx),percent=list.length?Math.round(done/list.length*100):0;
-  const future=list.filter(active).filter(t=>t.id!==p.details.nextId).sort((a,b)=>b.priority-a.priority);
   const milestones=p.details.milestones||[];
   const hit=milestones.filter(t=>t.completed).length;
-  const issue=p.due&&p.due<s.today&&active(p);
-  const need=changed||!fact;
-  return `<article class="sd-project sd-${tone} ${small?'compact':''}">
-    <a class="project-card ${small?'compact':''}" href="#item/${p.id}">
+  const open=active(p),issue=p.due&&p.due<s.today&&open;
+  const peek=`<button type="button" class="icon" title="快速查看项目" aria-label="查看项目 ${h(p.title)}" data-do="peek" data-id="${p.id}">${art('peek',16)}</button>`;
+  if(!small){
+    // A five-step stride visits all twelve 30-degree hues before repeating.
+    // A small ID-based variation distinguishes later projects in the cycle.
+    const seed=[...p.id].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
+    const hue=(165+150*(info.colorSlot??idx)+seed%11-5)%360;
+    const shade=(seed%11-5)/100;
+    const tasks=list.filter(active);
+    const count=`项目任务 · ${tasks.length} 项未完成`;
+    const source=s.map.get(fact?.source);
+    const proof=fact?[stamp(fact.confirmed,s.zone),fact.evidence,
+      source&&!source.details.private&&source.title!==fact.evidence?source.title:''].filter(Boolean).join(' · '):'';
+    // Each row has room for one short fact and one source. Never attach the
+    // manual record's date or evidence to a task that completed later.
+    const useActivity=info.automatic&&(!fact||info.autoAt>fact.confirmed);
+    const result=useActivity?info.activityLabel:fact?.result||(p.details.criterion?'验收标准 · '+p.details.criterion:open?'':'尚无已确认进展');
+    const evidence=useActivity?stamp(info.autoAt,s.zone)+' · 任务动态':proof;
+    const detail=[info.automatic, fact?'手动确认 · '+fact.result:result,proof].filter(Boolean).join('\n');
+    const action=(op,text,icon)=>btn(op,'<span>'+text+'</span>',icon,'text',p.id,'aria-label="'+text+'" title="'+text+'"');
+    return `<article class="sd-project sd-${tone}" data-project="${p.id}" draggable="true"
+        style="--project-hue:${hue};--project-shade:${shade}">
+      <button type="button" class="project-grip sd-file" data-project-grip="${p.id}" data-drag-grip
+        title="拖动排序，或用方向键移动" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home End"
+        aria-label="拖动排序 · ${h(p.title)}">${I('grip',17)}</button>
+      <a class="project-card" href="#item/${p.id}" draggable="false">
+        <div class="sd-project-title"><strong title="${h(p.title)}">${h(p.title)}</strong></div>
+        ${info.period||''}
+        <div class="sd-metrics">
+          <span class="sd-meter"><span style="--percent:${percent}%"></span></span><strong>${list.length?percent+'%':'未拆分'}</strong>
+          <span class="sd-count">${done} / ${list.length} 项${planned?' · 预定 '+planned+' 项':''}</span>
+          ${milestones.length?'<span class="sd-milestones">里程碑 '+hit+'/'+milestones.length+'</span>':''}
+        </div>
+        <div class="sd-outcome">
+          <p class="sd-project-result" title="${h(detail)}">${h(result)}</p>
+          ${evidence?`<div class="sd-proof" title="${h(detail)}">${h(evidence)}</div>`:''}
+        </div>
+        ${next||!open?`<div class="sd-next">${art('arrow',14)}<span title="${h(next)}">${h(next||'无下一步')}</span></div>`:''}
+      </a>
+      ${info.follow||''}
+      <details class="sd-items" data-section="project-${p.id}">
+        <summary title="${count}" aria-label="${count}"><span>待办 </span>${tasks.length}</summary>
+        ${tasks.map(x=>`<div class="sd-step"><button type="button" data-do="toggle" data-id="${x.id}" aria-label="在项目内完成 ${h(x.title)}">${art('circle',16)}</button><a href="#item/${x.id}">${h(x.title)}</a><small>${x.due?fmt(x.due):''}</small></div>`).join('')}
+        ${open?btn('create','添加关联任务','plus','text','task','data-parent="'+p.id+'"'):''}
+      </details>
+      <div class="sd-project-actions">
+        ${open&&(fact||info.automatic)?action('progress','更新进展','edit'):''}
+        ${open&&next?action('nextstep','下一步','arrow'):''}
+        ${info.calendar||''}${peek}
+      </div>
+    </article>`;
+  }
+  return `<article class="sd-project sd-${tone} compact">
+    <a class="project-card compact" href="#item/${p.id}">
       <div class="sd-project-title">${projectIcon(s,p)}<div><strong>${h(p.title)}</strong>
         <small>${p.due?(issue?'已逾期 · ':'')+fmt(p.due)+' 到期':h(names[p.state])}${milestones.length?' · 里程碑 '+hit+'/'+milestones.length:''}</small></div></div>
       <p class="sd-project-result">${h(fact?.result||p.details.criterion||'还没有更新进展')}</p>
       <div class="sd-meter"><span style="--percent:${percent}%"></span></div>
-      <div class="sd-metrics"><strong>${list.length?percent+'%':'未拆分'}</strong><span>${done} / ${list.length} 项${!small&&planned?' · 预定 '+planned+' 项':''}</span></div>
+      <div class="sd-metrics"><strong>${list.length?percent+'%':'未拆分'}</strong><span>${done} / ${list.length} 项</span></div>
       <div class="sd-next">${art('arrow',15)}<span>${h(next||'待指定下一步')}</span></div>
       <div class="sd-proof">${fact?h(stamp(fact.confirmed,s.zone))+' · '+h(fact.evidence):'尚未确认进展'}${changed?' · 需复查':''}</div>
     </a>
     <div class="sd-project-actions">
       ${active(p)?btn('progress','更新进展','edit','text',p.id)+btn('nextstep','下一步','arrow','text',p.id):''}
-      <button type="button" class="icon" title="快速查看项目" aria-label="查看项目 ${h(p.title)}" data-do="peek" data-id="${p.id}">${art('peek',16)}</button>
+      ${peek}
     </div>
-    ${!small?`<details class="sd-items"><summary>项目任务 · ${future.length+Number(!!p.details.nextId)} 项未完成</summary>${list.filter(active).map(x=>`<div class="sd-step"><button type="button" data-do="toggle" data-id="${x.id}" aria-label="在项目内完成 ${h(x.title)}">${art('circle',16)}</button><a href="#item/${x.id}">${h(x.title)}</a><small>${x.due?fmt(x.due):''}</small></div>`).join('')}${active(p)?btn('create','添加关联任务','plus','text','task','data-parent="'+p.id+'"'):''}</details>`:''}
   </article>`;
 }
 export function projectShelf(s,projects,newBtn){
@@ -176,11 +226,11 @@ export function look(){
 const destinations=[
   ['home','今天','home'],['tasks','任务与看板','jobs'],['calendar/planner','周排期','calendar'],['projects','项目','folder'],['goals','目标规划','goal'],
   ['records/cards','卡片工作区','records'],['records','阅读与记录','book'],['feedback','反馈','feedback'],['review','复盘','review'],
+  ['home/atlas','分区总台','layout'],['fitness',sectionNames.fitness,'today'],['panorama',sectionNames.panorama,'layout'],
+  [profile.route,profile.title,'folder'],['domains',sectionNames.domains,'life'],['monitor',sectionNames.monitor,'monitor'],['periods',sectionNames.periods,'today'],
+  ['database',sectionNames.database,'database'],['rules',sectionNames.rules,'rules'],['trash',sectionNames.trash,'repeat'],
   ['assistant','工作台助手','sparkles'],['settings',sectionNames.settings,'settings'],
-  ['settings/google','连接 Google 日历','calendar'],['settings/ollama','设置本机 AI · Ollama','sparkles'],
-  ['folio',sectionNames.folio,'layout'],['database',sectionNames.database,'database'],['domains',sectionNames.domains,'life'],
-  ['monitor',sectionNames.monitor,'monitor'],['periods',sectionNames.periods,'today'],['rules',sectionNames.rules,'rules'],
-  ['trash',sectionNames.trash,'repeat']
+  ...profile.destinations
 ];
 export async function palette(app){
   const s=app.s,v=app.v;
@@ -226,9 +276,9 @@ export async function palette(app){
   };
   render();q.focus();
   try{
-    if(!await hasFolioPack(app)||!root.isConnected||app.s.workspace!==s.workspace)return;
-    const [catalog,data]=v.folio?.schema?[v.folio,v.folio]:await Promise.all([app.api('/folio/schema'),app.api('/folio')]);
-    if(!root.isConnected||app.s.workspace!==s.workspace)return;
+    const result=v.folio?.schema?[v.folio,v.folio]:await profile.catalog(app.api);
+    if(!result||!root.isConnected||app.s.workspace!==s.workspace)return;
+    const [catalog,data]=result;
     dbs=Object.values(catalog.schema).map(b=>({link:'database/'+b.id,title:b.name,key:(b.name+' '+b.properties.map(p=>p.name).join(' ')).toLowerCase(),group:'资料库',icon:'database'}));
     extra=Object.values(data.rows).flat().filter(t=>!s.map.has(t.id)).map(t=>({link:'record/'+t.id,title:t.title,key:t.title.toLowerCase(),group:catalog.schema[t.db].name,icon:'note'}));
     if(q.value)render();

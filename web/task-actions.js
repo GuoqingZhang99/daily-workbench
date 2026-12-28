@@ -1,4 +1,5 @@
 import {stageOf,flagsOf} from './task-state.js';
+import {taskResultButton,editTaskResult} from './task-result.js';
 import {I,h,fmt,names,labels} from './ui.js';
 import {art} from './desk-icons.js';
 
@@ -123,6 +124,7 @@ function detail(s,t,day){
     ${menu(stage,flags,info.slots,closed)}
     <p class="${t.details.summary?'':'ta-empty'}">${h(t.details.summary||'暂无说明')}</p>
     ${taskButtons(running,closed)}
+    ${taskResultButton(s,t,true)}
     ${closed?'':button('schedule',art('calendar',15)+'加入日程','ta-schedule')}
     ${group('项目资料',items.filter(i=>i.kind!=='feedback'))}
     ${group('相关反馈',items.filter(i=>i.kind==='feedback'))}
@@ -310,6 +312,7 @@ export function taskDialog(app,id){
     });
     form.addEventListener('click',async e=>{
       const control=e.target.closest('button[data-ta]'),action=control?.dataset.ta;
+      if(action==='result')e.stopPropagation();
       if(!action||action==='back'||form.hasAttribute('aria-busy'))return;
       if(action==='menu'||action==='more'){toggleMenu(control);return}
       if(!menu.hidden)setMenu(false,false);
@@ -326,6 +329,10 @@ export function taskDialog(app,id){
         if(action==='record'){
           const item=view.items.find(x=>x.id===control.dataset.item);
           if(item)preview(item);
+          return;
+        }
+        if(action==='result'){
+          if(editTaskResult(app,id))attach(()=>render()).querySelector('[name=result]').focus();
           return;
         }
         if(action==='scheduled')return schedule(view.slots,view.closed);

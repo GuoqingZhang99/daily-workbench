@@ -5,7 +5,7 @@ import {check,hash,uid,Problem} from './domain.mjs';
 
 const schema=readFileSync(new URL('./schema.sql',import.meta.url),'utf8');
 const format='local-project-desk-backup/1';
-const extraTables=['folio','folio_link','folio_settings','folio_log','folio_runs'];
+const extraTables=['folio','folio_link','folio_settings','folio_log','folio_runs','task_result'];
 const tables=['meta','item','edge','progress','slot','commitment','baseline','review','activity','body','journal','event_batch',...extraTables];
 const idPattern=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
 const digestPattern=/^[a-f0-9]{64}$/;
@@ -70,6 +70,24 @@ function validDb(db){
     '正文有重复标识、缺失或格式冲突，请先处理后再备份');
 }
 
+// Foreign keys alone cannot prove that a completion and its supplementary
+// results refer to the same task. Check the rebuilt archive, whose schema is
+// ours, including when the source predates the optional task_result table.
+function checkResultHistory(db){
+  verify(!single(db,`SELECT 1 FROM journal j LEFT JOIN task_result r ON r.seq=j.seq
+    WHERE j.op='task-result' AND r.seq IS NULL LIMIT 1`),'任务成果历史不完整');
+  verify(!single(db,`SELECT 1 FROM task_result r
+    JOIN journal j ON j.seq=r.seq JOIN journal c ON c.seq=r.completion
+    JOIN item t ON t.id=r.task LEFT JOIN item src ON src.id=r.source
+    WHERE t.kind<>'task' OR j.op<>'task-result' OR j.target IS NOT r.task
+      OR c.op<>'state' OR c.state IS NOT 'done' OR c.target IS NOT r.task
+      OR EXISTS (SELECT 1 FROM journal u WHERE u.target=r.task AND u.op='state'
+        AND u.seq>r.completion AND u.seq<r.seq)
+      OR (r.source IS NOT NULL AND (src.kind NOT IN ('note','book','life')
+        OR json_extract(src.details,'$.private')=1))
+    LIMIT 1`),'任务成果与完成记录或引用来源不匹配');
+}
+
 // Build the archive from this application's schema. Never replay a backup's SQL text.
 // No pages belonging to device keys, proposal drafts or retry receipts enter the archive.
 function copyData(source,restore=false){
@@ -102,6 +120,7 @@ function copyData(source,restore=false){
     }
     target.exec('COMMIT');
     validDb(target);
+    checkResultHistory(target);
     return target;
   }catch(e){target.close();throw e}
 }
@@ -129,8 +148,9 @@ function bodyList(db){
 }
 
 function checkEvidence(db,files){
-  for(const r of db.prepare('SELECT DISTINCT source,source_hash FROM progress WHERE source_hash IS NOT NULL').iterate()){
-    verify(files.has(objectName(r.source,r.source_hash)),'项目进展引用的历史正文修订缺失');
+  for(const r of db.prepare(`SELECT source,source_hash FROM progress WHERE source_hash IS NOT NULL
+    UNION SELECT source,source_hash FROM task_result WHERE source_hash IS NOT NULL`).iterate()){
+    verify(files.has(objectName(r.source,r.source_hash)),'项目进展或任务成果引用的历史正文修订缺失');
   }
 }
 

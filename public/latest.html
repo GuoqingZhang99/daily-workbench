@@ -1,18 +1,172 @@
 <!doctype html>
 <html lang="zh-CN" data-workspace-pane><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Daily Workbench · 日常工作台</title>
-<link rel="stylesheet" href="./workbench-theme.css">
+<title>日常工作台 · 试用排版</title>
 <style>
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{font:13px/1.4 "Segoe UI Variable", "Microsoft YaHei UI",system-ui,sans-serif;display:flex;flex-direction:column;color:#212a40;background:white}header,nav,a,button,.clock{display:flex;align-items:center}header{gap:8px;padding:5px 10px;min-height:40px;background:#f7f8fc;border-bottom:1px solid #dfe3ef;flex-shrink:0}nav{flex:1;min-width:0;gap:2px}a,button{background:transparent;color:#53607b;cursor:pointer;text-decoration:none;font:inherit;white-space:nowrap;border:0;border-radius:6px;height:29px;justify-content:center;padding:4px 8px;gap:4px}button:hover,a:hover{background:#e6eaf6}button:focus-visible,a:focus-visible{outline:2px solid #534fd6}nav a{flex:1;font-size:12px;max-width:102px;padding:4px 6px}nav a[aria-current]{background:#e4e6ff;color:#373bb2;font-weight:620}a small{font:600 11px/1 "Segoe UI",sans-serif;opacity:.79}iframe{width:100%;flex:1;display:none;border:0;min-height:0}iframe.show{display:block}.clock{font-size:11px;color:#406859;gap:5px}.clock i{height:6px;width:6px;background:#339773;border-radius:100%}#again{font-size:12px;border:1px solid #dfe3ee;background:white}#again.fresh{background:#373bb2;color:white}#again:disabled{opacity:.6}.clock>span{display:block}#ready{font-size:11px}nav a.preparing{color:#757e92;text-decoration:underline dotted}
 #again:not(.fresh)::before{content:"↻"}
 @media(max-width:850px){header{gap:5px}.clock>span{display:none}nav a{padding:4px;font-size:12px}#again:not(.fresh) span{display:none}}
 @media(max-width:648px){nav a span{display:none}nav a[aria-current] span{display:inline}nav a[aria-current]{flex:1.8}header{padding:4px 6px;gap:3px}nav a small{font-size:12px}nav a{min-width:23px}#ready{display:none}}
 @media(max-width:435px){.clock{display:none}nav a[aria-current]{flex:1}nav a[aria-current] span{display:none}nav a{padding:3px 4px}#again{padding:4px}}
+#desk-source{border:1px solid var(--wb-stroke,#d5deeb);background:var(--wb-panel,#fff);font-size:12px;padding:4px 7px;gap:5px;color:var(--wb-fg,#374780);flex-shrink:0}
+#desk-source:hover{background:var(--wb-chosen,#e8ebff)}
+#desk-source svg{flex:none}
+body.personal-home .clock i{background:var(--wb-accent,#534fc6)}
+body.personal-home .clock{color:var(--wb-fg,#374780);font-weight:600}
+@media(min-width:451px) and (max-width:820px){
+  body>header:has(#desk-source) nav a:not([aria-current]) span{display:none}
+  #desk-source{padding-inline:5px;gap:3px;font-size:11px}
+}
+@media(min-width:566px) and (max-width:820px){
+  body>header:has(#desk-source){padding-inline:8px;gap:6px}
+}
+@media(min-width:451px) and (max-width:565px){
+  #desk-source svg{display:none}
+  body>header:has(#desk-source) nav a[aria-current] span{display:none}
+  body>header:has(#desk-source) nav a[aria-current]{min-width:15px}
+}
+@media(max-width:450px){
+  body>header:has(#desk-source){grid-template-columns:1.16fr .64fr 1.2fr 1fr 1fr}
+  body>header:has(#desk-source) #review-toggle{padding-inline:0}
+  body>header:has(#desk-source) #review-toggle svg{width:13px}
+  body>header:has(#desk-source) #review-toggle span{font-size:10px}
+  body>header:has(#desk-source) #desk-source{padding-inline:1px;font-size:11px}
+  body>header:has(#desk-source) #desk-source svg{display:none}
+  body.personal-home>header:not(:has(#review-home)) #desk-source{grid-column:3/5}
+}
 </style></head>
 <body><header>
-<div class="clock" title="试用排版使用虚构数据。请从侧栏打开个人库保存工作。"><i></i><span>试用排版</span></div>
+<div class="clock" title="试用排版使用示例数据，修改只保留在当前页面"><i></i><span>试用排版</span></div>
 <nav aria-label="试用排版"></nav>
-<button type="button" id="again" title="只重置当前排版的示例数据" aria-label="重置当前示例"><span>重置</span></button></header>
-<script type="module" src="./navigation.js"></script>
-<noscript>日常工作台需要开启 JavaScript。</noscript>
-</body></html>
+<button type="button" id="desk-source" aria-pressed="false" title="切换到个人工作台，和侧栏共用个人库">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg>
+  <span>个人工作台</span>
+</button>
+<button type="button" id="again" title="重新载入当前方案，清除本次试用改动" aria-label="刷新当前方案"><span>刷新</span></button></header>
+<script type="module">
+import './common-sidebar.js?workspace-pane';
+import {homes as modes} from './layout-catalog.js';
+const nav=document.querySelector('nav'),refresh=document.querySelector('#again'),frames=new Map();
+const live=document.documentElement.hasAttribute('data-live-desk');
+function notice(text){
+  const line=document.createElement('div');
+  line.className='trial-notice';line.setAttribute('role','status');line.textContent=text;
+  document.querySelector('.trial-notice')?.remove();document.body.append(line);
+  setTimeout(()=>line.remove(),5500);
+}
+function onCompleted(task){
+  const line=document.createElement('div');
+  line.className='trial-notice completion-offer';line.setAttribute('role','status');
+  const label=document.createElement('span'),add=document.createElement('button');
+  label.textContent='已完成 · '+task.title;label.title=task.title;
+  add.textContent=task.details.resultRequired?'待补成果':'补充结果';
+  add.type='button';add.setAttribute('aria-label',add.textContent+' · '+task.title);
+  add.onclick=()=>{dismiss();location.hash='item/'+task.id+'/result'};
+  line.append(label,add);
+  document.querySelector('.trial-notice')?.remove();
+  document.body.append(line);
+  const timeout=setTimeout(()=>{if(!line.matches(':focus-within,:hover'))dismiss()},6000);
+  const dismiss=()=>{
+    clearTimeout(timeout);
+    window.removeEventListener('hashchange',dismiss);
+    line.remove();
+  };
+  line.onmouseleave=()=>{if(!line.matches(':focus-within'))dismiss()};
+  line.onfocusout=dismiss;
+  line.onkeydown=e=>{if(e.key==='Escape')dismiss()};
+  window.addEventListener('hashchange',dismiss,{once:true});
+}
+if(live){
+  // A failed connection must never fall back to an independent sample.
+  document.getElementById('desk-source')?.remove();
+  nav.setAttribute('aria-label','工作台排版');
+  refresh.title='重新读取当前工作台数据';refresh.setAttribute('aria-label','刷新工作台数据');
+  refresh.onclick=()=>location.reload();
+  try{
+    const {openWorkbench}=await import('./desk-live.js');
+    window.workbench=await openWorkbench({notify:notice,onCompleted,openPage:key=>{location.hash=key}});
+  }catch(e){
+    const hint=document.createElement('p');hint.setAttribute('role','alert');
+    hint.textContent='工作台暂未连接，请点击刷新重试。';document.body.append(hint);
+    throw e;
+  }
+}
+nav.innerHTML=modes.map(([id,name],i)=>'<a title="'+(i+1)+' · '+name+'" href="#'+id+'" aria-label="'+(i+1)+' '+name+'"><small>'+(i+1)+'</small><span>'+name+'</span></a>').join('');
+const preference='review:last-home';
+// Opening a shared link or polling a second tab must not change the user's choice.
+nav.addEventListener('click',event=>{
+ const link=event.target.closest('a[href]');
+ if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+ try{localStorage.setItem(preference,link.hash.slice(1))}catch{}
+});
+let selected,versions,checking=false;
+const pending=nav.lastElementChild;
+function eighth(){
+  if(versions&&!versions.daily){pending.removeAttribute('href');pending.setAttribute('aria-disabled','true');pending.classList.add('preparing');pending.title='8 · 精排正在准备';pending.querySelector('span').textContent='准备中'}
+  else{pending.href='#daily';pending.removeAttribute('aria-disabled');pending.classList.remove('preparing');pending.title='8 · 精排';pending.querySelector('span').textContent='精排'}
+}
+function syncRefresh(){
+ if(live)return;
+ const fresh=!!frames.get(selected)?.fresh;
+ refresh.classList.toggle('fresh',fresh);
+ refresh.querySelector('span').textContent=fresh?'看新版 ↗':'刷新';
+ refresh.title=fresh?'另开新版，保留本页的试用改动。':'重新载入当前方案，清除本次试用改动';
+ refresh.setAttribute('aria-label',fresh?'另开新版，保留本页的试用改动':'刷新当前方案');
+}
+window.reviewBuild=data=>{
+ for(const [id,f] of frames){
+   if(versions?.[id]&&versions[id]!==data[id]){
+     const page=f.contentDocument;
+     if(!f.touched&&!page?.querySelector('dialog[open],input:focus,textarea:focus,select:focus'))f.contentWindow.location.reload();
+     else f.fresh=true;
+   }
+ }
+ versions=data;eighth();syncRefresh();
+};
+function check(){
+ if(document.hidden||checking)return;
+ checking=true;
+ const script=document.createElement('script');script.src='./release.js?'+Date.now();
+ script.onload=script.onerror=()=>{checking=false;script.remove()};document.body.append(script);
+}
+if(!live){
+ document.addEventListener('visibilitychange',check);
+ eighth();check();setInterval(check,5000);
+}
+
+function show(){
+ const key=location.hash.slice(1),[id,label]=modes.find(t=>t[0]===key&&!(key==='daily'&&versions&&!versions.daily))||modes[0];selected=id;
+ const title=(live?'日常工作台':'试用排版')+' · '+label;
+ if(!document.body.classList.contains('workspace-active'))document.title=title;
+ for(const a of nav.children)if(a.hash==='#'+id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+ for(const f of frames.values())f.classList.remove('show');
+ const url='./'+id+'.html'+(live?'?desk=1':'');
+ if(!frames.has(id)){
+   const f=document.createElement('iframe');f.title=title;f.src=url;
+   f.addEventListener('load',()=>{
+     f.touched=false;f.fresh=false;f.returnFocus=null;
+     f.contentWindow.addEventListener('focusin',event=>{f.returnFocus=event.target},true);
+     for(const type of ['input','change','pointerdown','keydown']){
+       f.contentWindow.addEventListener(type,()=>{f.touched=true},{capture:true,once:true});
+     }
+     if(id===selected){syncRefresh();refresh.disabled=false}
+   });
+   frames.set(id,f);document.body.append(f);
+ }
+ frames.get(id).classList.add('show');refresh.disabled=false;syncRefresh();
+ if(live)window.workbench.foreground();
+}
+refresh.onclick=async()=>{
+ refresh.disabled=true;
+ if(!live){frames.get(selected).contentWindow.location.reload();return}
+ try{await window.workbench.reload()}catch(error){notice(error.message)}
+ finally{refresh.disabled=false}
+};
+window.addEventListener('hashchange',show);
+if(location.hash)show();
+else{
+ let saved;
+ try{saved=localStorage.getItem(preference)}catch{}
+ // The sidebar observes the same hashchange. Keep one history entry on entry.
+ location.replace('#'+(modes.find(([id])=>id===saved)||modes[0])[0]);
+}
+</script></body></html>

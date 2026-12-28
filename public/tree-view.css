@@ -45,6 +45,9 @@
 .proj-title i{color:var(--strong)}
 .proj-title span{margin-left:auto;font-size:11.5px;color:var(--muted);flex:none}
 .context p{margin:3px 0 5px;font-size:12px;color:#4e5970;line-height:1.55}
+.context .activity-row{display:flex;gap:6px;align-items:baseline}
+.activity-row small{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.context .ref span{flex-shrink:0}
 .ref{width:100%;font-size:12px;gap:7px;min-height:24px}
 .ref span{min-width:37px;color:var(--muted);font-size:11.5px}
 .ref b{font-weight:500}

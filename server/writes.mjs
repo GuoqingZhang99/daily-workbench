@@ -31,6 +31,16 @@ function link(s,src,dst,role='related',remove=false){
   if(!remove){assertActive(a);assertActive(b)}
   if(role==='depends'){
     check(a.kind===b.kind&&['task','project'].includes(a.kind),'前置必须为同类任务或项目');
+    // Both relation pickers edit the same edge. Only the dependent task
+    // (src) would gain or lose a condition on work already under way.
+    if(a.kind==='task'){
+      check(isOpen(a)&&a.state!=='doing','进行中、已结束或已归档任务的前置关系只读。');
+      check(!s.get("SELECT 1 FROM activity WHERE target=? AND kind='timer' AND end_at IS NULL",src),
+        '任务正在专注，结束专注后再调整前置关系。');
+      if(a.parent)check(isOpen(s.item(a.parent)),'项目已结束，不能调整任务先后关系。');
+    }
+    if(!remove)check(!s.get("SELECT 1 FROM edge WHERE src=? AND dst=? AND role='depends'",src,dst),
+      '已存在这条先后关系。',409);
     if(!remove)check(!s.get(`WITH RECURSIVE chain(id) AS (
       SELECT ? UNION SELECT e.dst FROM chain c JOIN edge e ON c.id=e.src AND e.role='depends'
     ) SELECT 1 FROM chain WHERE id=?`,dst,src),'这条依赖将形成循环');
@@ -115,6 +125,21 @@ function reviewFollowups(s,feedback){
 function taskFollowups(s,id){
   for(const row of s.all("SELECT src FROM edge WHERE dst=? AND role='responds'",id))reviewFollowups(s,s.item(row.src));
 }
+// A completed task may have been reopened, moved, or recycled. Require the
+// result for this completion in this project, never an earlier confirmation.
+function requireTaskResults(s,project){
+  const missing=s.get(`SELECT t.title,t.archived FROM item t
+    WHERE t.parent=? AND t.kind='task' AND t.state='done'
+      AND json_extract(t.details,'$.resultRequired')=1 AND json_extract(t.details,'$.trashedAt') IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM task_result r JOIN journal e ON e.seq=r.seq
+        WHERE r.task=t.id AND e.parent=t.parent AND r.completion=(
+          SELECT j.seq FROM journal j WHERE j.target=t.id AND j.op='state' AND j.state='done'
+          ORDER BY j.seq DESC LIMIT 1
+        )
+      ) LIMIT 1`,project);
+  if(missing)throw new Problem('请先'+(missing.archived?'恢复已归档任务并':'')+'补充任务成果「'+missing.title+'」，再验收项目。');
+}
 function state(s,i,a,extraStage=''){
   assertActive(i);
   check(i.kind!=='feedback','反馈请使用处置功能');
@@ -130,6 +155,7 @@ function state(s,i,a,extraStage=''){
   if(i.kind==='project'&&['done','cancelled'].includes(i.state)){
     if(i.state==='done')check(a.accept===true&&str(a.reason,600,true),'结项需要确认验收结果');
     check(!s.get("SELECT id FROM item WHERE parent=? AND kind='task' AND archived=0 AND state NOT IN ('done','cancelled')",i.id),'还有未完成的任务，请先处理');
+    if(i.state==='done')requireTaskResults(s,i.id);
     if(i.state==='done')check(!(i.details.milestones||[]).some(m=>!m.completed),'请逐一确认里程碑，或调整交付范围');
     i.details.nextText='';i.details.nextId=null;
   }
@@ -167,7 +193,7 @@ function update(s,i,a,actor){
   }
   if(a.details)for(const [key,v] of Object.entries(validateDetails(i.kind,a.details,false,actor))){
     if(i.details[key]===v)continue;
-    changed.push(({phase:'阶段',criterion:'验收标准',summary:'说明',estimate:'预计量',received:'收到日期',checkOn:'复查日',from:'来源',owner:'负责人',pages:'总量',position:'阅读位置',author:'作者',decision:'决定',private:'私密',unit:'单位',source:'出处',on:'记录日',category:'分类',shareable:'可分享摘要',quadrant:'四象限'})[key]||key);i.details[key]=v;
+    changed.push(({phase:'阶段',criterion:'验收标准',summary:'说明',estimate:'预计量',received:'收到日期',checkOn:'复查日',from:'来源',owner:'负责人',pages:'总量',position:'阅读位置',author:'作者',decision:'决定',private:'私密',unit:'单位',source:'出处',on:'记录日',category:'分类',trainingMinutes:'训练时长',shareable:'可分享摘要',quadrant:'四象限',resultRequired:'成果要求',followUp:'跟进标记'})[key]||key);i.details[key]=v;
   }
   check(changed.length,'没有要保存的改动');
   if(a.archived===false&&i.parent&&isOpen(i))check(isOpen(s.item(i.parent)),'请先恢复上级，或将任务移到其他项目');
@@ -261,6 +287,27 @@ function freeze(s,a) {
   s.record(null,'freeze','确认 '+first+(unit==='week'?' 当周':' 当天')+' 原计划，共 '+planned.length+' 项',{state:unit+':'+first});
   return {first,unit};
 }
+function taskResult(s,a,actor){
+  check(['manual','confirmed','preview'].includes(actor),'请在工作台确认成果',403);
+  const task=checked(s,a.id,a.rev);
+  assertActive(task);assertNotTrashed(task);
+  check(task.kind==='task'&&task.state==='done','请先完成任务，再补充成果。');
+  const completion=s.get("SELECT seq,state FROM journal WHERE target=? AND op='state' ORDER BY seq DESC LIMIT 1",task.id);
+  check(completion?.state==='done','未找到对应完成记录，请重新核对任务状态。',409);
+  const key='state:'+completion.seq;
+  if(a.completion!==undefined)check(a.completion===key,'任务已重新完成，请刷新后再补充成果。',409);
+  const result=str(a.result,1400,true),evidence=str(a.evidence,800);
+  const source=a.source?s.item(a.source):null;
+  check(!source||(!source.archived&&!source.details.trashedAt&&!source.details.private&&
+    ['note','life','book'].includes(source.kind)),'任务成果只能引用可用的笔记、生活记录或书籍。');
+  const hash=source&&s.get('SELECT 1 FROM body WHERE target=?',source.id)?s.bodies.read(source.id).hash:null;
+  const description='补充任务成果 · '+task.title;
+  const seq=s.record(task.id,'task-result',description,{parent:task.parent,
+    effect:[description,result,evidence,source?.title].filter(Boolean).join(' · ')});
+  s.run(`INSERT INTO task_result(seq,task,completion,result,evidence,source,source_rev,source_hash)
+    VALUES(?,?,?,?,?,?,?,?)`,seq,task.id,completion.seq,result,evidence,source?.id??null,source?.rev??null,hash);
+  return {id:task.id,resultId:'result:'+seq,completion:key};
+}
 function progress(s,a){
   const i=activeOf(s,a.project,'project');
   const id=uid(),result=str(a.result,1400,true),evidence=str(a.evidence,900,true),blocker=str(a.blocker,600);
@@ -304,7 +351,8 @@ function repeatTask(s,t,a){
   const when=day(a.day);
   const original=t.details;
   const fresh=create(s,{title:t.title,kind:'task',priority:t.priority,parent:t.parent,
-    details:{summary:original.summary,estimate:original.estimate||0,quadrant:original.quadrant||'',owner:original.owner}},s.actor);
+    details:{summary:original.summary,estimate:original.estimate||0,quadrant:original.quadrant||'',owner:original.owner,
+      ...(original.resultRequired?{resultRequired:true}:{}),...(original.followUp?{followUp:true}:{})}},s.actor);
   const copy=s.item(fresh.id);copy.details.series=t.details.series||t.id;copy.details.occurrence=when;
   check(!s.get("SELECT id FROM item WHERE json_extract(details,'$.series')=? AND json_extract(details,'$.occurrence')=?",copy.details.series,when),'该日已生成过这项重复任务',409);
   persist(s,copy,'repeat','重复到 '+when+'，不沿用完成状态或原截止日');
@@ -444,6 +492,7 @@ export function mutate(s,a,actor){
       return {id:a.id};
     case 'next':return next(s,activeOf(s,a.project,'project'),a.nextId,a.text);
     case 'progress':return progress(s,a);
+    case 'task-result':return taskResult(s,a,actor);
     case 'milestone':check(actor==='manual','里程碑需要本人确认',403);return milestone(s,a);
     case 'activity':return activity(s,s.item(a.id),a);
     case 'decide':return decide(s,s.item(a.id),a);

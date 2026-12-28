@@ -1,4 +1,5 @@
 import {stageLabel,stages} from './task-state.js';
+import {workspaceProfile as profile} from './workspace-profile.js';
 const icons={
 layout:'M3 4h7v7H3zM14 4h7v4h-7zM3 15h7v5H3zM14 12h7v8h-7z',
 grip:'M9 5h.4M9 12h.4M9 19h.4M15 5h.4M15 12h.4M15 19h.4',
@@ -72,7 +73,8 @@ export function index(s){
   return s;
 }
 export function projectInfo(s,p){
-  const list=(s.children.get(p.id)||[]).filter(i=>i.kind==='task'&&i.state!=='cancelled'&&(!i.archived||i.state==='done'));
+  const list=(s.children.get(p.id)||[]).filter(i=>i.kind==='task'&&i.parent===p.id&&
+    !i.details?.private&&!i.details?.trashedAt&&i.state!=='cancelled'&&(!i.archived||i.state==='done'));
   const done=list.filter(i=>i.state==='done').length;
   const fact=s.facts.get(p.details.progressId);
   const next=p.details.nextId?titleOf(s,p.details.nextId):p.details.nextText;
@@ -97,4 +99,4 @@ export function totals(s,item){
     tasks:tasks.length,done:tasks.filter(x=>x.state==='done').length,
     planned:fields.reduce((a,b)=>a+b,0),completeEstimate:fields.length>0&&fields.every(Boolean)&&tasks.every(t=>seen.has(t.parent))};
 }
-export const sectionNames={home:'今天',tasks:'任务',calendar:'计划与日历',projects:'项目',goals:'目标与规划',records:'阅读与记录',feedback:'反馈',review:'复盘',settings:'设置与数据',assistant:'助手',folio:'全景工作区',domains:'领域看板',periods:'复盘中心',rules:'规则与操作',record:'记录详情',database:'全部资料',monitor:'待跟进',trash:'回收站'};
+export const sectionNames={home:'今天',tasks:'任务',calendar:'计划与日历',projects:'项目',goals:'目标与规划',records:'阅读与记录',feedback:'反馈',review:'复盘',settings:'设置与数据',assistant:'助手',[profile.route]:profile.title,...profile.labels,periods:'复盘中心',record:'记录详情',trash:'回收站',panorama:'全景工作区',fitness:'健身'};

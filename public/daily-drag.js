@@ -14,18 +14,47 @@ export function dailyDrag({root,dialog,d,day,periods,render,refresh,notify,h,ope
   let layout=initial(),lastKind;
   const snapshot=()=>JSON.stringify([d.tasks,d.slots,d.feedback]);
   const find=(kind,id)=>d[kind].find(t=>t.id===id);
+  function undoBooking(before){
+    // A successful save enriches the rows with revision numbers and plan dates.
+    // Compare only the chosen time block. Never replace the current database view.
+    const [tasks,slots,feedback]=JSON.parse(before);
+    const prior=new Map(slots.map(s=>[s.id,s]));
+    const same=(a,b)=>a&&b&&a.date===b.date&&a.start===b.start&&a.end===b.end&&a.taskId===b.taskId;
+    const row=d.slots.find(s=>!same(s,prior.get(s.id)));
+    if(!row)return;
+    const committed={...row},old=prior.get(row.id);
+    const followup=!old&&row.sourceKind==='feedback'&&!tasks.some(t=>t.id===row.taskId)&&
+      feedback.find(f=>f.id===row.sourceId&&f.status==='待处理'&&!f.taskId&&!f.link&&!f.taskIds?.length);
+    return ()=>{
+      const current=find('slots',committed.id);
+      if(!same(current,committed)||current.done||current.google||current.readOnly)return false;
+      if(followup){
+        const receipt=find('feedback',followup.id),task=find('tasks',committed.taskId);
+        if(!task||task.rev>1||task.state!=='待办'||receipt?.taskId!==task.id||receipt.status!=='跟进中'||
+          receipt.taskIds?.some(id=>id!==task.id)||d.slots.some(s=>s!==current&&s.taskId===task.id))return false;
+        Object.assign(receipt,{link:'',taskId:'',taskIds:[],status:followup.status,undoFollowupId:task.id});
+        d.tasks.splice(d.tasks.indexOf(task),1);
+      }
+      if(old){
+        const minutes=toMinutes(old.end)-toMinutes(old.start);
+        if(issue(old.date,old.start,minutes,old.id))return false;
+        Object.assign(current,{date:old.date,start:old.start,end:old.end});
+      }else d.slots.splice(d.slots.indexOf(current),1);
+      refresh();return true;
+    };
+  }
   function issue(date,start,minutes,skip){
     const at=toMinutes(start),end=at+minutes;
     if(!Number.isFinite(end)||at<0||end>1440)return '这个安排超出当天。';
-    const busy=periods(date).find(s=>s.id!==skip&&at<toMinutes(s.end)&&end>toMinutes(s.start));
-    if(busy)return '与 '+busy.start+' 至 '+busy.end+' 的「'+busy.title+'」重叠。'+(busy.google?'这是外部日历的模拟占用。':'');
+    const busy=periods(date).find(s=>s.id!==skip&&s.busy!==false&&at<toMinutes(s.end)&&end>toMinutes(s.start));
+    if(busy)return '与 '+busy.start+' 至 '+busy.end+' 的「'+busy.title+'」重叠。'+(busy.google?d.live?'这是 Google 日历的只读占用。':'这是 Google 日历的模拟占用。':'');
     return '';
   }
   function remember(e){lastKind=e.target.closest?.('[data-mt-kind]')?.dataset.mtKind}
   document.addEventListener('pointerdown',remember,true);
   document.addEventListener('keydown',remember,true);
   const ops=createOps({
-    root:document,d,day,esc:h,slotIssue:issue,toast:notify,singleTaskSlot:true,
+    root:document,d,day,esc:h,slotIssue:issue,toast:notify,singleTaskSlot:!d.live,
     render(){
       if(lastKind==='tasks')manual();
       render();
@@ -34,7 +63,9 @@ export function dailyDrag({root,dialog,d,day,periods,render,refresh,notify,h,ope
       const before=snapshot();
       apply();
       for(const f of d.feedback)if(f.taskId&&!f.link){f.link=f.taskId;f.status='跟进中'}
+      const reverse=d.live&&undoBooking(before);
       refresh();
+      if(reverse)return notify(message,reverse);
       const after=snapshot();
       notify(message,()=>{
         if(snapshot()!==after)return false;

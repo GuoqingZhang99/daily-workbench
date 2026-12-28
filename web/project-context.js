@@ -1,11 +1,12 @@
-import {stageLabel} from './task-state.js';
-import {I,h,labels,kinds,names} from './ui.js';
+import {I,h,labels,kinds,names,btn,iconBtn,relationTitles} from './ui.js';
+import {projectAreas as areas} from './project-areas.js';
 
+const {bindRows}=areas;
 const groups=[
   ['evidence','进度依据','flag','还没有确认过进展。更新进展时可以指定资料来源。'],
-  ['study','关联笔记','note','还没有关联笔记。'],
+  areas.study,
   ['books','关联书籍','book','没有直接关联或经任务、笔记引用的书籍。'],
-  ['life','生活记录','home','还没有关联生活记录。'],
+  areas.additional,
   ['tasks','任务材料','list','没有找到任务关联的资料或有文字的执行记录。'],
   ['feedback','反馈','feedback','没有可显示的反馈。']
 ];
@@ -14,6 +15,7 @@ const reverse=(edge,id)=>edge.src===id?edge.dst:edge.src;
 const visible=i=>i&&!i.details?.private&&!i.details?.trashedAt;
 const archive=i=>i.archived?' · 已归档':'';
 const short=(value,n=180)=>String(value??'').length>n?String(value).slice(0,n)+'…':String(value??'');
+const pages=8;
 const date=(value,zone)=>{
   if(!value)return '';
   if(typeof value==='object')return date(value.start,zone);
@@ -40,21 +42,22 @@ function neighbourMap(s){
 // a project note is discoverable, without changing its project membership.
 function contextModel(s,project){
   const adjacency=neighbourMap(s);
-  const owned=(s.children.get(project.id)||[]).filter(i=>i.kind==='task');
+  const owned=(s.children.get(project.id)||[]).filter(i=>i.kind==='task'&&visible(i));
   const entries=new Map(),hidden=new Set();
   const notes=new Set(),books=new Set();
   const bodies=new Map(s.bodies.map(b=>[b.target,b]));
   const add=(ref,group,path)=>{
     const core=s.map.get(ref?.id);
-    if(!visible(core)){
+    if(!ref?.id||!visible(ref)||(core?!visible(core):!areas.record||!ref.db)){
       if(core?.kind==='feedback'&&core.details.private)hidden.add(core.id);
       return;
     }
     if(!entries.has(ref.id))entries.set(ref.id,{
-      id:core.id,title:core.title,item:core,kind:core.kind,
-      groups:new Set(),paths:new Set(),updated:core.updated
+      id:ref.id,title:core?.title||ref.title,item:core,db:ref.db||areas.sheetsFor?.[core?.kind],
+      kind:core?.kind,groups:new Set(),paths:new Set(),updated:core?.updated
     });
-    const entry=entries.get(core.id);
+    const entry=entries.get(ref.id);
+    if(ref.db)entry.db=ref.db;
     entry.groups.add(group);entry.paths.add(path);
     if(entry.kind==='book')books.add(entry.id);
     if(entry.kind==='note')notes.add(entry.id);
@@ -63,27 +66,39 @@ function contextModel(s,project){
   const collect=(id,path)=>{
     for(const {item,role} of adjacency.get(id)||[]){
       if(!['note','life','book','feedback'].includes(item.kind))continue;
-      const group=({note:'study',life:'life',book:'books',feedback:'feedback'})[item.kind];
+      const group=({note:'study',life:areas.lifeGroup,book:'books',feedback:'feedback'})[item.kind];
       const origin=role==='responds'?'采纳后跟进 · '+path:path;
       const entry=add(item,group,origin);
       if(entry&&id!==project.id&&item.kind!=='feedback')entry.groups.add('tasks');
     }
   };
-  collect(project.id,'项目直接关联');
+  // The project detail used to render all edges separately. Keep every
+  // direct edge (including support and dependency) on its one material row.
+  // The editor resolves the original edge index with the same snapshot.
+  for(const [index,edge] of s.edges.entries()){
+    if(edge.src!==project.id&&edge.dst!==project.id)continue;
+    const item=s.map.get(reverse(edge,project.id));
+    const group=({note:'study',life:areas.lifeGroup,book:'books',feedback:'feedback'})[item?.kind]||'linked';
+    const label=edge.role==='related'?'项目直接关联':
+      edge.role==='depends'?(edge.src===project.id?'前置项目':'后续项目'):relationTitles[edge.role]||'关联';
+    const entry=add(item,group,label);
+    if(entry)(entry.links??=[]).push({index,label});
+  }
   for(const task of owned){
     collect(task.id,'任务 · '+task.title+archive(task));
     if(task.details.summary?.trim())add(task,'tasks','任务附注');
   }
   const proofs=[];
+  let restricted=false;
   for(const fact of s.progress){
-    if(fact.project!==project.id||fact.privateSource)continue;
+    if(fact.project!==project.id)continue;
     const source=s.map.get(fact.source),body=bodies.get(fact.source);
-    if(source?.details.private)continue;
+    if(fact.privateSource||fact.source&&!visible(source)){restricted=true;continue}
     proofs.push({id:fact.id,title:fact.evidence||fact.result,fact,item:visible(source)?source:null,
       current:project.details.progressId===fact.id,changed:proofChanged(source,body,fact),
       kind:'evidence',groups:new Set(['evidence']),paths:new Set(),updated:fact.confirmed});
-    const group=({book:'books',note:'study',life:'life'})[source?.kind];
-    if(group)add(source,group,'进展依据 · '+fact.effective);
+    const bucket=({book:'books',note:'study',life:areas.lifeGroup})[source?.kind];
+    if(bucket)add(source,bucket,'进展依据 · '+fact.effective);
   }
   // Stop after one contextual hop. A book reached through a cited note
   // must not pull the book's other notes into an unrelated project.
@@ -104,10 +119,22 @@ function contextModel(s,project){
     return {id:a.id,item:task,activity:a,title:short(a.note,80),kind:'activity',groups:new Set(['tasks']),
       paths:new Set(['任务 · '+task.title+archive(task)]),updated:a.at};
   });
+  // Distinct facts remain accessible in the evidence tab. The summary
+  // shows a cited record only once, regardless of its other paths.
+  const overview=()=>{
+    const all=new Map(entries);
+    for(const x of [...proofs,...activities]){
+      if(x.fact?.source&&all.has(x.fact.source)){
+        if(x.current)all.set(x.fact.source,{...all.get(x.fact.source),currentProof:x});
+      }else all.set(x.id,x);
+    }
+    const priority=x=>x.currentProof||x.current?0:x.kind==='feedback'&&x.item.state!=='closed'?1:x.links?2:3;
+    return [...all.values()].sort((a,b)=>priority(a)-priority(b)||(b.updated||'').localeCompare(a.updated||''));
+  };
   const list=group=>[...entries.values(),...proofs,...activities].filter(x=>x.groups.has(group)).sort((a,b)=>
-    Number(!!b.current)-Number(!!a.current)||
+    Number(!!b.current)-Number(!!a.current)||areas.compare?.(a,b,group)||
     (b.updated||'').localeCompare(a.updated||''));
-  return {project,owned,bodies,add,list,hidden,proofs,entries};
+  return {project,owned,bodies,add,list,hidden,proofs,entries,get overview(){return overview()},restricted};
 }
 function backLinks(s,item){
   const adjacency=neighbourMap(s),projects=new Map();
@@ -136,7 +163,7 @@ function backLinks(s,item){
   return {projects,add};
 }
 function originLabel(x){
-  return ({feedback:'反馈摘要',activity:x.activity?.kind==='timer'?'计时小结':'尝试记录',evidence:x.current?'当前依据':'历史依据'})[x.kind]||labels[x.kind]||'资料';
+  return areas.dbLabel?.(x.db)||({feedback:'反馈摘要',activity:x.activity?.kind==='timer'?'计时小结':'尝试记录',evidence:x.current?'当前依据':'历史依据'})[x.kind]||labels[x.kind]||'资料';
 }
 const attr=(k,v)=>v!=null&&v!==''?`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`:'';
 const button=(key,text,id='',icon='',props='')=>`<button type="button" data-pc="${key}" data-pc-id="${h(id)}" ${props}>${icon?I(icon,15):''}${text}</button>`;
@@ -144,39 +171,71 @@ const sourceLink=(path,id,label,icon)=>`<a href="#${path}/${h(id)}">${I(icon,14)
 const when=(i,s)=>date(i?.updated,s.zone);
 const latestDate=(body,i,s)=>date(body?.updated>i?.updated?body.updated:i?.updated,s.zone);
 const pathList=paths=>[...paths].map(p=>`<span>${h(p)}</span>`).join('');
-const headerBar=(model,tab)=>{
-  const current=model.proofs.find(x=>x.current);
-  return `<div class="pc-bar"><strong>${I('stack',17)}项目资料</strong>
-    <div class="pc-tabs">${groups.map(([key,label,glyph])=>{
-      const total=key==='feedback'||key==='evidence'?model.list(key).length:null;
-      const stale=key==='evidence'&&current?.changed;
-      return button('group',h(label)+(total?`<small>${total}</small>`:'')+(stale?'<em>待复查</em>':''),key,glyph,
-        `aria-expanded="${key===tab}" aria-controls="pc-detail"`);
-    }).join('')}</div></div>`;
-};
+function headerBar(model,view){
+  const {project,overview}=model;
+  const add=kind=>btn('create',labels[kind],'plus','text',kind,'data-parent="'+h(project.id)+'"');
+  const actions=project.archived?'':add('note')+add('feedback')+btn('link','关联','link','text',project.id);
+  return `<div class="pc-bar"><h2>${button('fold','资料与反馈<small>'+overview.length+'</small>'+I('down',13),'','',
+      `aria-expanded="${!view.folded}" aria-controls="pc-content"`)}</h2>
+    <div class="pc-tools">${actions}</div></div>`;
+}
+function filters(model,view){
+  const known=[],optional=[];
+  for(const [key,label,glyph] of groups){
+    const total=model.list(key).length;
+    const available=total||key===view.group||key==='feedback'&&model.hidden.size||key==='evidence'&&model.restricted;
+    // Domain-only sources are fetched on demand, never just to count tabs.
+    if(!available&&!(areas.extend&&(['study','books','objects'].includes(key)||key==='tasks'&&model.owned.length)))continue;
+    const labelText=key==='evidence'?'依据':key==='books'?'书籍':label;
+    (available?known:optional).push(button('group',h(labelText)+(total?`<small>${total}</small>`:''),key,glyph,
+      `aria-pressed="${key===view.group}" aria-label="${h(labelText)}${total?' '+total+' 项':''}"`));
+  }
+  if(!known.length&&!optional.length)return '';
+  return `<div class="pc-tabs" role="group" aria-label="项目资料分类">
+    ${button('group','全部','','',`aria-pressed="${!view.group}"`)}${known.join('')}
+    ${optional.length?button('extras',view.extras?'收起分类':'更多分类','','',`aria-expanded="${!!view.extras}"`):''}
+    ${view.extras?optional.join(''):''}</div>`;
+}
+
+function unlink(x){
+  return (x.links||[]).map(({index,label})=>iconBtn('unlink','close','解除'+label+' · '+x.title,index,'pc-unlink')).join('');
+}
+function overviewRow(x){
+  const record=x.item,caption=x.currentProof?.changed||x.changed?'依据待复查':x.currentProof||x.current?'当前依据':
+    x.kind==='feedback'?names[record.state]:x.activity?'任务记录':x.fact?'历史依据':
+    x.links?x.links.map(l=>l.label==='项目直接关联'?labels[x.kind]:l.label).join(' · '):
+    x.groups.has('tasks')?'任务材料':labels[x.kind]||originLabel(x);
+  const glyph=kinds[x.kind]||({activity:'clock',evidence:'flag'})[x.kind]||'note';
+  const label=I(glyph,15)+'<span>'+h(x.title)+'</span>';
+  const link=x.fact||x.activity?
+    button('summary',label,x.id,'','class="pc-item" data-group="'+(x.fact?'evidence':'tasks')+'"'):
+    `<a class="pc-item" href="#${record?'item':'record'}/${h(x.id)}" title="${h(x.title)}">${label}</a>`;
+  return `<div class="pc-row">${link}
+    <small class="${x.currentProof?.changed||x.changed?'pc-review':''}" title="${h([...x.paths].join(' / '))}">${h(caption+archive(record||{}))}</small>
+    ${record?iconBtn('peek','peek','预览 · '+record.title,record.id,'pc-peek'):''}${unlink(x)}</div>`;
+}
+function overview(model,view){
+  const rows=model.overview,remaining=rows.length-view.limit;
+  return rows.length?`<div class="pc-summary"${rows.length>5?' tabindex="0" role="region" aria-label="滚动查看全部资料与反馈"':''}>${rows.slice(0,view.limit).map(overviewRow).join('')}
+    ${remaining>0?button('more','再显示 '+Math.min(remaining,40)+' 条','','down'):''}</div>`:
+    `<p class="pc-empty">${model.hidden.size?'私密反馈已隐藏':model.restricted?'进展依据受限':'暂无关联资料'}</p>`;
+}
 function projectBack(rows){
   if(!rows.length)return '';
   return `<div class="pc-back"><span>${I('back',15)}关联项目</span>${rows.map(p=>
     `<a href="#item/${h(p.id)}" title="${h([...p.paths].join(' / '))}"><strong>${h(p.title+archive(p))}</strong><small>${h(short([...p.paths][0],38))}</small></a>`).join('')}</div>`;
 }
 function itemLine(s,x,selected){
-  const glyph=kinds[x.kind]||({evidence:'flag',activity:'clock'})[x.kind]||'note';
+  const glyph=areas.icon?.[x.db]||kinds[x.kind]||({evidence:'flag',activity:'clock'})[x.kind]||'note';
   const hint=x.fact?x.fact.effective:x.activity?.day||x.item?.details?.on||x.item?.details?.received||x.item?.details?.author||'';
   return `<button type="button" data-pc="show" data-pc-id="${h(x.id)}" aria-pressed="${x.id===selected}" class="pc-line">
     ${I(glyph,16)}<span><strong>${h(x.title)}</strong>
     <small>${h(originLabel(x))}${hint?' · '+h(hint):''}${x.changed?' · 待复查':''}${x.item?.archived?' · 已归档':''}</small></span>${I('right',13)}</button>`;
 }
-function metrics(i){
-  const d=i.details;
-  if(i.kind==='book')return attr('作者',d.author)+attr('状态',names[i.state])+
-    attr('阅读位置',(d.position||0)+' / '+(d.pages||'未定')+' '+(d.unit||'页'));
-  if(i.kind==='task')return attr('状态',stageLabel(i))+attr('期限',i.due)+
-    attr('预计用时',d.estimate?d.estimate+' 分钟':'');
-  return attr('日期',d.on);
-}
-function details(s,model,x){
+function details(s,model,x,row){
   const i=x.item,body=model.bodies.get(i?.id),fact=x.fact,act=x.activity;
-  const title=originLabel(x);
+  const db=row?.db||x.db;
+  const title=originLabel({...x,db:fact||act?null:db});
   let values='',summary='',links='',extra='';
   if(fact){
     values=attr('发生日',fact.effective)+attr('确认时间',date(fact.confirmed,s.zone))+
@@ -193,58 +252,117 @@ function details(s,model,x){
     values=attr('处理状态',names[i.state])+attr('收到日期',i.details.received)+attr('复查日',i.details.checkOn)+attr('更新时间',when(i,s));
     summary=short(i.details.shareable||i.details.summary||'尚未填写摘要。',180);
   }else{
-    values=metrics(i)+attr('资料更新',when(i,s));
+    const presentation=areas.present({s,row,x,attr,date,sourceLink});
+    values=presentation.metrics+attr('资料更新',when(row||i,s));
+    links+=presentation.links||'';
+    extra+=presentation.extra||'';
     if(body)values+=attr('正文更新',body.status==='ok'?date(body.updated,s.zone):'文件异常，需检查');
     if(i?.kind==='note'||i?.kind==='life')values+=attr('记录来源',i.details.source||i.details.category);
-    summary=short(i.details.summary,260);
-    if(i.archived)values+=attr('归档','已归档');
+    summary=short(i?.details.summary||presentation.summary,260);
+    if(presentation.archived||i?.archived)values+=attr('归档','已归档');
   }
   if(i&&visible(i)){
     links+=sourceLink('item',i.id,labels[i.kind]+'详情',kinds[i.kind]);
     if(body?.status==='ok'&&['note','book','life'].includes(i.kind))extra+=button('text','当前原文',x.id,'note');
   }
-  if(!fact&&!act&&visible(i)&&['book','note','task','life'].includes(i.kind))
-    links+=sourceLink('record',i.id,'在全景工作区查看','expand');
   return `<div class="pc-origin">${h(title)}${x.changed?'<em>待复查</em>':''}</div>
     <h3>${h(x.title)}</h3>${x.paths.size?`<div class="pc-paths">${pathList(x.paths)}</div>`:''}
     ${summary&&summary!==x.title?`<p>${h(summary)}</p>`:''}<dl>${values}</dl>
     <div class="pc-action">${links}${extra}</div><div data-pc-preview></div>`;
 }
-function mountGroup(s,model,view){
+function mountGroup(s,model,view,extending){
   const rows=model.list(view.group);
   if(!rows.some(x=>x.id===view.focus))view.focus=rows[0]?.id;
-  const hidden=model.hidden.size&&view.group==='feedback'?`<div class="pc-private">${I('lock',14)}私密反馈已隐藏</div>`:'';
+  const privateNote=model.hidden.size&&view.group==='feedback'?'私密反馈已隐藏':
+    model.restricted&&view.group==='evidence'?'进展依据受限':'';
+  const hidden=privateNote?`<div class="pc-private">${I('lock',14)}${privateNote}${view.group==='feedback'?'<a href="#feedback">查看收件箱</a>':''}</div>`:'';
   const paged=rows.slice(0,view.limit);
   const remaining=rows.length-paged.length;
   const list=`<div class="pc-choices" aria-label="选择资料">
-    ${paged.map(x=>itemLine(s,x,view.focus)).join('')}${remaining>0?button('more','再显示 '+Math.min(remaining,40)+' 条','','down'):''}</div>`;
+    ${paged.map(x=>'<div class="pc-choice">'+itemLine(s,x,view.focus)+unlink(x)+'</div>').join('')}${remaining>0?button('more','再显示 '+Math.min(remaining,40)+' 条','','down'):''}</div>`;
   const prompt=groups.find(g=>g[0]===view.group)?.[3];
+  const next=extending?button('extend',extending,'','down','class="pc-extend"'):'';
   return `<div id="pc-detail">${hidden}${rows.length?`<div class="pc-columns">${list}<section class="pc-show" aria-label="资料预览"></section></div>`:
-    `<div class="pc-empty">${h(prompt)}</div>`}</div>`;
+    hidden?'':`<div class="pc-empty">${h(prompt)}</div>`}${next}</div>`;
 }
-function bindProjectContext(app,root,anchor=root.querySelector('#project-context')){
+function bindProjectContext(app,root,anchor=root.querySelector('#project-context'),context){
   const {s,v}=app,item=s.map.get(v.id);
   if(!anchor||v.name!=='item'||!visible(item)||!['project','book','task','note','life'].includes(item.kind))return;
   const current=()=>anchor.isConnected&&app.v===v&&app.s.workspace===s.workspace&&app.s.version===s.version;
+  // Each binding addresses exactly one workspace version. Do not combine
+  // different snapshots if a write occurs during lazy expansion.
+  const cache=new Map();
+  function record(id){
+    if(!cache.has(id)){
+      cache.set(id,areas.record(app,id).then(res=>{
+        if(res.version!==s.version||res.row.id!==id)throw Error('资料刚刚变化，请刷新后重新查看。');
+        return res.row;
+      }).catch(e=>{cache.delete(id);throw e}));
+    }
+    return cache.get(id);
+  }
   if(item.kind!=='project'){
-    anchor.innerHTML=projectBack([...backLinks(s,item).projects.values()]);
+    const back=backLinks(s,item);
+    const render=(more='')=>{
+      if(!current())return;
+      anchor.innerHTML=projectBack([...back.projects.values()])+(more?button('check-back',h(more),'','down'):'');
+    };
+    render();
+    if(item.kind==='note'&&areas.scanNotes){
+      const scan=areas.scanNotes({s,item,record,current,back,pages});
+      const next=()=>scan().then(render).catch(()=>render('课题关联读取失败，重试'));
+      anchor.onclick=e=>{
+        const b=e.target.closest('[data-pc=check-back]');
+        if(b){b.disabled=true;void next()}
+      };
+      void next();
+    }
     return;
   }
-  if(!stateByView.has(v))stateByView.set(v,{group:'',focus:'',limit:40});
-  const view=stateByView.get(v),model=contextModel(s,item);
-  let previewId=0;
-  const show=id=>{
+  if(!stateByView.has(v))stateByView.set(v,{group:'',focus:'',limit:40,take:pages,folded:false,extras:false});
+  const view=stateByView.get(v);
+  // Keep the specifically requested domain rows while browsing this snapshot.
+  // A new workspace version always receives a fresh, privacy-filtered model.
+  const model=context??contextModel(s,item);
+  let generation=0,previewId=0;
+  const show=async id=>{
     const x=model.entries.get(id)||model.list(view.group).find(i=>i.id===id);
-    const target=anchor.querySelector('.pc-show');
-    if(!target||!x?.groups.has(view.group))return;
-    previewId++;
+    if(!x||!x.groups.has(view.group))return;
+    const target=anchor.querySelector('.pc-show'),token=++previewId;
+    if(!target)return;
     view.focus=id;
     for(const b of anchor.querySelectorAll('[data-pc=show]'))b.setAttribute('aria-pressed',String(b.dataset.pcId===id));
-    target.innerHTML=details(s,model,x);
+    const render=r=>{if(current()&&previewId===token&&target.isConnected)target.innerHTML=details(s,model,x,r)};
+    if(!areas.record||x.fact||x.activity||x.kind==='feedback'||x.kind==='life'){render(null);return}
+    target.innerHTML='<p role="status">正在读取资料…</p>';
+    try{
+      const r=await record(id);
+      if(!current()||token!==previewId||!target.isConnected)return;
+      x.db=r.db;
+      render(r);
+    }catch(e){
+      if(current()&&target.isConnected&&previewId===token)target.innerHTML=`<p role="alert">${h(e.message)}</p>${button('retry','重新载入')}`;
+    }
   };
-  const expand=()=>{
-    anchor.innerHTML=headerBar(model,view.group)+(view.group?mountGroup(s,model,view):'');
-    if(view.group&&view.focus)show(view.focus);
+  const expand=async()=>{
+    const {group,take}=view,seq=++generation;
+    const draw=html=>{
+      anchor.innerHTML=headerBar(model,view)+
+        `<div id="pc-content"${view.folded?' hidden':''}>${view.folded?'':filters(model,view)+html}</div>`;
+    };
+    if(view.folded){draw('');return}
+    if(!group){draw(overview(model,view));return}
+    draw('<div id="pc-detail" class="pc-empty" role="status">正在整理关联资料…</div>');
+    const live=()=>current()&&seq===generation;
+    try{
+      const next=areas.extend?await areas.extend({item,model,group,take,record,live}):'';
+      if(!live())return;
+      draw(mountGroup(s,model,view,next));
+      if(view.focus)await show(view.focus);
+    }catch(e){
+      if(!live())return;
+      draw(`<div id="pc-detail" class="pc-empty" role="alert">${h(e.message)} ${button('retry','重新载入')}</div>`);
+    }
   };
   const read=async(id,past)=>{
     const x=model.entries.get(id)||model.proofs.find(x=>x.id===id);
@@ -265,23 +383,32 @@ function bindProjectContext(app,root,anchor=root.querySelector('#project-context
   anchor.onclick=e=>{
     const b=e.target.closest('[data-pc]');if(!b||!current())return;
     const {pc:type,pcId:id}=b.dataset;
-    if(type==='group'){
-      Object.assign(view,{group:view.group===id?'':id,focus:'',limit:40});
-      void expand();
+    if(type==='fold'){
+      view.folded=!view.folded;
+      void expand().then(()=>anchor.querySelector('[data-pc=fold]')?.focus({preventScroll:true}));
+    }else if(type==='extras'){
+      view.extras=!view.extras;
+      anchor.querySelector('.pc-tabs').outerHTML=filters(model,view);
+      anchor.querySelector('[data-pc=extras]')?.focus({preventScroll:true});
+    }else if(type==='group'||type==='summary'){
+      const group=type==='summary'?b.dataset.group:view.group===id?'':id;
+      Object.assign(view,{group,focus:type==='summary'?id:'',limit:40,take:pages,extras:false});
+      void expand().then(()=>{
+        if(current()&&view.group===group)anchor.querySelector('[data-pc=group][aria-pressed=true]')?.focus({preventScroll:true});
+      });
     }else if(type==='show'){
       void show(id);
       const region=anchor.querySelector('.pc-show');
       if(region&&region.offsetLeft===anchor.querySelector('.pc-choices').offsetLeft)region.scrollIntoView({block:'nearest'});
-    }else if(type==='more'){
-      const scroll=anchor.querySelector('.pc-choices').scrollTop;
-      view.limit+=40;
-      expand();
-      anchor.querySelector('.pc-choices').scrollTop=scroll;
-    }
+    }else if(type==='more'||type==='extend'){
+      const scroll=anchor.querySelector('.pc-choices,.pc-summary')?.scrollTop;
+      if(type==='more')view.limit+=40;else view.take+=pages;
+      void expand().then(()=>{const el=anchor.querySelector('.pc-choices,.pc-summary');if(current()&&el)el.scrollTop=scroll||0});
+    }else if(type==='retry')void app.refresh().catch(err=>app.toast(err.message));
     else if(type==='text'||type==='past')void read(id,type==='past');
     else if(type==='close-text'){previewId++;anchor.querySelector('[data-pc-preview]').replaceChildren()}
   };
   void expand();
 }
 
-export {bindProjectContext,contextModel,backLinks,proofChanged};
+export {bindProjectContext,contextModel,backLinks,bindRows,proofChanged};

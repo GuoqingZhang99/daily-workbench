@@ -1,7 +1,8 @@
 import {art} from './desk-icons.js';
-import {h} from './ui.js';
+import {h,sectionNames} from './ui.js';
 import {layouts,layoutById} from './layout-catalog.js';
 import {mountRailEditor} from './rail-editor.js';
+import {workspaceProfile as profile} from './workspace-profile.js';
 
 export function railSwitches(){
   const button=cls=>`<button type="button" class="${cls}" data-do="nav" aria-controls="rail">${art('peek',17)}<span></span></button>`;
@@ -52,7 +53,7 @@ export function bindLayoutNavigation(desk,s,mode,v){
       else link.removeAttribute('aria-current');
     }
     const title=v.name==='home'?(layoutById.get(v.id)?.name||'工作台'):current?.querySelector('span').textContent||defaultTitle;
-    document.title=title+' · '+(s.demo?'示例工作台':'个人工作台');
+    document.title=title+' · '+(s.demo||s.example?'示例工作台':'个人工作台');
   };
   const extra=destinations.map(([route,name,icon])=>{
     const link=document.createElement('a');
@@ -67,25 +68,28 @@ export function bindLayoutNavigation(desk,s,mode,v){
 // already handle validation, temporary selections, drafts and redraws.
 export function openLayoutMenu(app,mode,enterLayout,workspacePane){
   const layout=layoutById.get(mode),dlg=document.querySelector('#modal');
+  const trial=workspacePane&&!workspacePane.personal;
+  const live=workspacePane?.dataBacked;
   const inLayout=()=>document.querySelector('main [data-home-mode="'+mode+'"]');
   const action=(label,icon,attrs)=>`<button type="button" class="nav-row" ${attrs}>${art(icon,16)}${h(label)}</button>`;
   const link=(label,icon,path)=>`<a class="nav-row" href="${path}">${art(icon,16)}${h(label)}</a>`;
   const quick=(name,icon,id)=>action(name,icon,`data-do="quick-panel" data-id="${id}"`);
   const commands=layout.commands.map(([name,target,icon],index)=>{
-    const missing=!target.startsWith('#')&&(workspacePane?!workspacePane.hasCommand(index):inLayout()&&!inLayout().querySelector(target));
+    const missing=!target.startsWith('#')&&(trial?!workspacePane.hasCommand(index):inLayout()&&!inLayout().querySelector(target));
     return action(name,icon,`data-layout-command="${index}"`+(missing?' disabled title="当前视图中没有可用的内容"':''));
   }).join('');
   app.drawer.close(false);
   app.editor.show(layout.name+'菜单',`<div class="layout-menu" data-menu-mode="${mode}">
-    <a class="lm-home" href="#home/${mode}">${art('today',18)}${workspacePane?'返回试用排版':'日常工作台'} · ${layout.name}</a>
+    <a class="lm-home" href="#home/${mode}">${art('today',18)}${live?'返回工作台':trial?'返回试用排版':'日常工作台'} · ${layout.name}</a>
     <button type="button" class="btn primary" data-do="create" data-id="task">${art('plus',14)}快速记录</button>
-    <h3>${layout.name}${workspacePane?'试用':''}操作</h3>${commands}
+    <h3>${layout.name}${trial&&!live?'试用':''}操作</h3>${commands}
     <h3>工作</h3>
     ${quick('任务','jobs','tasks')}${quick('计划与日历','calendar','calendar')}${quick('项目','folder','projects')}
     ${link('目标与规划','goal','#goals')}${quick('阅读与记录','records','records')}${link('复盘','review','#review')}
     <h3>工作区</h3>
-    ${link('全景工作区','layout','#folio')}${link('设置与数据','settings','#settings')}${action('工作台助手','sparkles','data-do="chat"')}
-    ${link('全部资料','database','#database')}${link('回收站','repeat','#trash')}${action('外观','theme','data-do="appearance"')}
+    ${link(sectionNames.panorama,'layout','#panorama')}${link(profile.title,'folder','#'+profile.route)}${link(sectionNames.fitness,'today','#fitness')}
+    ${link(sectionNames.settings,'settings','#settings')}${action('工作台助手','sparkles','data-do="chat"')}
+    ${link(sectionNames.database,'database','#database')}${link('回收站','repeat','#trash')}${action('外观','theme','data-do="appearance"')}
     ${link('反馈','feedback','#feedback')}${action('搜索','search','data-do="search"')}${action('编辑导航','pencil','data-edit-menu-rail')}
   </div>`);
   dlg.classList.add('menu-panel');
@@ -105,7 +109,7 @@ export function openLayoutMenu(app,mode,enterLayout,workspacePane){
     const index=Number(entry.dataset.layoutCommand);
     const [,target]=layout.commands[index];
     if(target.startsWith('#'))return app.navigate(target.slice(1));
-    if(workspacePane)return workspacePane.layoutCommand(index);
+    if(trial)return workspacePane.layoutCommand(index);
     if(!inLayout())await enterLayout(mode);
     const pane=inLayout();
     if(!pane||app.v.id!==mode)return;

@@ -1,5 +1,6 @@
 import {art} from './desk-icons.js';
 import {taskWindow,windowControls,bindTaskWindow} from './atlas-task-window.js';
+import {digestWindow,bindDigestWindow} from './digest-window.js';
 import {active,fmt,h,labels,monday,names,option,projectInfo,shift,week} from './ui.js';
 import {opening,pref,writePref} from './workspace.js';
 import {measureDay,plannerContext} from './planner.js';
@@ -264,7 +265,7 @@ function taskRow(m,t){
       aria-label="${t.state==='done'?'重新打开':'完成'} ${h(t.title)}" aria-pressed="${t.state==='done'}">
       <i>${t.state==='done'?art('check',11):''}</i></button>`:
     finished?`<span class="ah-checked" title="已完成">${art('check',13)}</span>`:
-    running?action('taskdialog',t.id,'<i></i>','ah-check ah-doing','结束专注或完成任务') :
+    running?action('taskdialog',t.id,art('timer',16),'ah-check ah-timing','专注计时中 · 打开任务详情') :
     action('toggle',t.id,'<i></i>','ah-check'+(t.state==='doing'?' ah-doing':''),'完成 '+t.title);
   const when=tab==='late'?smallDate(t.due):start||estimate||'未排';
   const deadline=t.due&&!finished&&t.due<=s.today;
@@ -330,6 +331,9 @@ function dailySort(m){
 }
 function tasksContent(m,rows,more){
   const {s,v,filters,lists,day,chosen,done}=m;
+  const atlas=m.mode==='atlas';
+  const scope=m.tab==='pending'?'已列入日计划、已排期或当日到期':
+    m.tab==='done'?'当天完成的任务':day.d===s.today?'已逾期且今天未安排':'回到今天查看逾期任务';
   const headerSorted=m.mode==='atlas'&&['project','status'].includes(m.order.split('-')[0]);
   const tags=[filters.project==='independent'?'独立任务':filters.project?lists.projects.find(p=>p.id===filters.project)?.title||'已选项目':'',
     filters.mark&&filters.mark!=='all'?priorityFilters[filters.mark]:'',
@@ -339,10 +343,12 @@ function tasksContent(m,rows,more){
     <button type="button" class="ah-grabber" data-atlas="layout" ${grab('tasks')} aria-label="调整任务分区"><i></i></button>
     <div class="ah-tabs" role="group" aria-label="任务筛选">
     ${m.groups.map(([key,label,items])=>`<button type="button" data-atlas="tab:${key}" aria-pressed="${key===m.tab}">${label}${count(items.length)}</button>`).join('')}</div>
+    ${atlas?`<div class="ah-day-scope"><small>${scope}</small>${jump('tasks','全部任务','top')}</div>`:''}
     <div class="ah-tools">${m.digest?dailySort(m):''}${m.daily?dailySort(m):
-      control('filter','settings','任务筛选与排序',tags.length||headerSorted?'ah-filtered':'')+'<a class="ah-icon" href="#tasks" aria-label="全部任务" title="全部任务">'+art('expand',14)+'</a>'}</div></div>
+      control('filter','settings','任务筛选与排序',tags.length||headerSorted?'ah-filtered':'')+
+      (atlas?'':'<a class="ah-icon" href="#tasks" aria-label="全部任务" title="全部任务">'+art('expand',14)+'</a>')}</div></div>
     ${tags.length?`<button type="button" data-atlas="clear" class="ah-reset" title="清除筛选与排序">${art('repeat',13)}${narrow(tags.join('　'))}</button>`:''}
-    ${rows.length?m.digest?digestRows(m,rows):m.daily?`<div class="ah-taskrows">${rows.map(t=>taskRow(m,t)).join('')}</div>`:
+    ${rows.length?m.digest?digestWindow(digestRows(m,rows),rows.length,m.cfg.rows.tasks,v.atlasMore?.tasks):m.daily?`<div class="ah-taskrows">${rows.map(t=>taskRow(m,t)).join('')}</div>`:
       `<div class="ah-task ah-labels" role="row"><span></span><span role="columnheader">任务</span>${columnSorter('project',m.order)}${columnSorter('status',m.order)}
       <span role="columnheader" class="ah-short ah-combined">时刻 / 预计</span><span role="columnheader" class="ah-wide">时刻</span><span role="columnheader" class="ah-wide">预计</span><span role="columnheader" class="ah-wide">截止</span></div>
       ${taskWindow(rows.map(t=>taskRow(m,t)).join(''),rows.length,m.cfg.rows.tasks)}`:empty(tags.length?'没有符合筛选条件的任务':m.tab==='done'?'当日暂无完成记录':m.tab==='late'?'没有逾期任务':m.tab==='week'?'本周暂无已安排任务':'当日暂无待办',
@@ -422,7 +428,8 @@ function inboxContent(m,rows){
       <small class="ah-cut ah-from">${h(from)}</small>
       ${m.daily?action('decide',t.id,h(names[t.state]),'ah-decision','处理反馈'):
         `<small class="${t.state==='inbox'?'ah-pending':''}">${h(names[t.state])}</small>`}</div>`;
-  }).join('')||empty('没有待处理反馈',action('create','feedback','记录反馈','ah-jump'));
+  }).join('')||empty('暂无可展示的反馈',action('create','feedback','记录反馈','ah-jump')+
+    `<div class="ah-private-note">${art('lock',12)}私密反馈仅在${jump('feedback','收件箱')}查看</div>`);
 }
 function booksContent(m,rows){
   return rows.map(t=>{
@@ -494,9 +501,11 @@ function section(m,key){
   const list=['agenda','tasks','notes'].includes(key)?m.lists[key]:manualOrder(m.s,key,m.lists[key],m.v);
   const more=m.v.atlasMore?.[key],folded=m.v.atlasFold?.[key];
   const scrollable=m.mode==='atlas'&&key==='tasks';
-  const limit=m.cfg.rows[key],subset=scrollable||more?list:list.slice(0,limit);
-  const extra=!scrollable&&!folded&&list.length>limit?`<button type="button" class="ah-more" data-atlas="more:${key}" aria-expanded="${!!more}" aria-label="${more?'收起':'展开其余 '+(list.length-limit)+' 项'}${title[key]}">
-    ${more?'收起':'另有 '+(list.length-limit)+' 项'}${art(more?'up':'down',12)}</button>`:'';
+  const digestList=m.digest&&key==='tasks';
+  const limit=m.cfg.rows[key],subset=scrollable||digestList||more?list:list.slice(0,limit);
+  const expandLabel=more?'收起':digestList?'展开全部 '+list.length+' 项':'展开其余 '+(list.length-limit)+' 项';
+  const extra=!scrollable&&!folded&&list.length>limit?`<button type="button" class="ah-more" data-atlas="more:${key}" aria-expanded="${!!more}" aria-label="${expandLabel+title[key]}">
+    ${more||digestList?expandLabel:'另有 '+(list.length-limit)+' 项'}${art(more?'up':'down',12)}</button>`:'';
   const details=key==='projects'?control('facts','list',m.showFacts?'收起进展与依据':'展开进展与依据',m.showFacts?'ah-filtered':''):'';
   const add=key==='agenda'?icon('schedule','','plus','安排时段'):icon('create',addActions[key],'plus','新建'+(labels[addActions[key]]||''));
   const overlay=key==='agenda'&&m.daily&&!m.s.demo&&['live','hidden'].includes(m.v.google?.mode)?
@@ -601,7 +610,7 @@ function layoutDialog(app,desk){
   }
   const body=()=>`<label class="ah-size">左栏宽度<input type="range" min="51" max="66" value="${cfg.ratio}"><output>${cfg.ratio}%</output></label>
     ${['left','right'].map(side=>`<h3>${side==='left'?'左栏':'右栏'}</h3>${cfg[side].map((key,i)=>controls(key,side,i)).join('')}`).join('')}
-      ${mode==='atlas'?'<p class="ah-window-help">任务行数指定同时可见的行数。滚动列表即可查看其余任务。</p>':''}
+      ${mode!=='daily'?'<p class="ah-window-help">任务行数指定同时可见的行数。滚动列表即可查看其余任务。</p>':''}
       <button type="button" class="btn text" data-move="reset">${art('repeat',14)}恢复默认</button>`;
   app.editor.show('分区布局',`<div class="ah-config">${body()}</div>`,()=>{
     if([cfg.left,cfg.right].some(side=>!side.some(k=>!cfg.hidden.includes(k))))throw Error('请为左右两栏各保留一个分区。');
@@ -763,6 +772,10 @@ export function bindAtlasHome(app,desk){
   const root=desk.querySelector('.atlas-home');
   if(!root)return;
   bindTaskWindow(app,desk,root);
+  if(root.dataset.home==='digest'){
+    const {date,taskGroup,atlasFilters}=app.v;
+    bindDigestWindow(desk,[date,taskGroup,atlasFilters]);
+  }
   bindSplitter(app,root);
   bindSections(app,desk,root);
   root.querySelector('#quick')?.addEventListener('desk:captured',e=>revealCapture(app,desk,e.detail));

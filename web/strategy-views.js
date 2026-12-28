@@ -177,7 +177,7 @@ function tasks(m){
  const modes=m.timeline?'':`<div class="sv-switch">${control('mode','matrix',svg('grid',15),'','四象限',pressed(f.mode==='matrix'))}${control('mode','list',svg('list',15),'','清单',pressed(f.mode==='list'))}</div>`;
  const tags=[!m.timeline&&m.focused?.title,f.duration==='short'?'30 分钟以内':f.duration?'超过 30 分钟':'',({important:'重要',urgent:'紧急',both:'重要且紧急'})[f.mark]].filter(Boolean);
  return `<section class="sv-section sv-tasks" data-box="tasks" aria-label="任务">
-  <div class="sv-tabs">${f.zen?'':sectionHandle('tasks')}${buttons}<div class="sv-tools">${deskSortControl(m.s,m.v)}${modes}${control('focus','',svg('expand',13)+(f.zen?'总览':'专注'),'sv-link',f.zen?'退出专注视图':'专注视图',pressed(f.zen))}</div></div>
+  <div class="sv-tabs">${f.zen?'':sectionHandle('tasks')}${buttons}<div class="sv-tools">${deskSortControl(m.s,m.v)}${modes}${control('focus','',svg('expand',13)+(f.zen?'总览':'专注视图'),'sv-link',f.zen?'退出专注视图':'专注视图',pressed(f.zen))}</div></div>
   ${tags.length?`<div class="sv-filtered">${ell(tags.join(' · '))}${control('clear','','清除筛选','sv-link')}</div>`:''}
   ${taskList(m)}${quick(m)}
   <div class="sv-summary">${svg('today',14)}日计划 ${m.done}/${m.chosen.length} ${meter(m.done,m.chosen.length)}

@@ -1,8 +1,10 @@
 import {h,active} from './ui.js';
 import {pref,writePref} from './workspace.js';
 import {bindPointerDrag} from './drag-pointer.js';
-import {setDeskSort} from './desk-sort.js';
-import {inspectSlot,plannerContext,suggestSlot,slotCommand} from './planner.js';
+import {renderSchedulePicker} from './schedule-picker.js';
+import {setDeskSort,arrangeIds} from './desk-sort.js';
+export {arrangeIds};
+import {estimate,inspectSlot,plannerContext,suggestSlot,slotCommand} from './planner.js';
 
 // Order is a display preference. It must never change a task's owner, state,
 // due date, project progress, last-edit time, or an immutable review.
@@ -13,16 +15,6 @@ export function manualOrder(s,key,rows,v={}){
   if(!Array.isArray(saved)||!saved.length)return [...rows];
   const order=new Map(saved.map((id,index)=>[id,index]));
   return [...rows].sort((a,b)=>(order.get(itemId(a))??Infinity)-(order.get(itemId(b))??Infinity));
-}
-export function arrangeIds(order,shown,moved,near,after){
-  const base=Array.isArray(order)?order:[];
-  const scope=new Set(shown);
-  const sorted=[...new Set(shown)].filter(x=>x!==moved);
-  const idx=sorted.indexOf(near);
-  if(idx<0||!scope.has(moved))return base;
-  sorted.splice(idx+Number(after),0,moved);
-  const all=[...new Set(base.concat(shown))];let cursor=0;
-  return all.map(k=>scope.has(k)?sorted[cursor++]:k);
 }
 
 import {canArrange} from './task-state.js';
@@ -36,7 +28,7 @@ const zoneSelector='[data-desk-slot],[data-desk-locked],[data-desk-time]';
 const records=list=>[...list.querySelectorAll('[data-desk-row]')].filter(el=>el.closest('[data-desk-list]')===list&&el.getClientRects().length);
 const recordId=el=>el.dataset.deskTask||el.dataset.deskRow;
 const whenFor=(s,info)=>s.plannerCalendar?.visible??s.activeSlots;
-const duration=t=>Math.min(1440,Math.max(1,t?.details?.estimate||30));
+const duration=t=>estimate(t)||30;
 const outside=(ctx,day)=>!!ctx.plannerCalendar&&(day<ctx.plannerCalendar.start||day>=ctx.plannerCalendar.end);
 const byTime=(a,b)=>a.time.localeCompare(b.time)||a.minutes-b.minutes;
 const eligible=t=>canArrange(t)||t?.kind==='feedback'&&active(t)&&!t.details.private&&!t.details.trashedAt;
@@ -214,6 +206,10 @@ function openSheet(app,source,{day=app.v.date,time,minutes:amount}={},options={}
     const fields=form.elements;
     const plan={target:item.id,day:fields.day.value,time:fields.time.value,minutes:fields.minutes.valueAsNumber};
     const info=inspectSlot(ctx,plan,existing);
+    renderSchedulePicker(fields.time,target,{
+      minutes:plan.minutes,slots:daySlots(ctx,plan.day,existing?.id),
+      omit:existing?.day===plan.day&&existing.minutes===plan.minutes?existing.time:null
+    });
     overlap.hidden=!info.overlaps?.length;
     fields.overlap.checked=false;
     if(info.error){target.textContent=info.error;return}

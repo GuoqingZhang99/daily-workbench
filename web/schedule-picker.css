@@ -1,0 +1,160 @@
+/* The drop sheets share a time axis. Keep their native form fields and
+   contextual conflict messages, including the personal calendar's override. */
+:root .sp-picker {
+  --sp-ink: var(--wb-ink, #1b2940);
+  --sp-dim: var(--wb-dim, #52617a);
+  --sp-rule: var(--wb-stroke, #dbe1eb);
+  --sp-bg: var(--wb-panel, white);
+  --sp-tint: var(--wb-chosen, #ededff);
+  --sp-active: var(--wb-fg, #484aba);
+  --sp-mark: var(--sp-active);
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--sp-ink);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+:root .sp-picker[data-conflict] { --sp-mark: var(--wb-urgent, #bd432a) }
+:root .sp-picker [hidden] { display: none !important }
+:root .sp-picker :is(button,.sp-slider):focus-visible {
+  outline: 2px solid var(--sp-active);
+  outline-offset: 2px;
+}
+:root .sp-picker button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--sp-rule);
+  border-radius: 6px;
+  background: var(--sp-bg);
+  color: var(--sp-ink);
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  padding: 0 3px;
+  min-width: 0;
+  min-height: 28px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:root .sp-picker button:disabled { opacity: .48; cursor: default }
+:root .sp-picker button:is(:hover,:focus-visible,[aria-pressed=true]):not(:disabled) {
+  background: var(--sp-tint);
+  color: var(--sp-active);
+  border-color: color-mix(in srgb, var(--sp-active) 45%, var(--sp-rule));
+}
+:root .sp-picker button[aria-pressed=true] { font-weight: 650 }
+:root .sp-picker .sp-axis {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 43px minmax(0, 1fr) 43px;
+  gap: 12px;
+}
+:root .sp-picker .sp-slider {
+  display: grid;
+  align-content: center;
+  position: relative;
+  gap: 6px;
+  height: 40px;
+  border-radius: 5px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+:root .sp-picker .sp-track {
+  height: 9px;
+  position: relative;
+  border-radius: 3px;
+  background: repeating-linear-gradient(to right, var(--sp-rule) 0 1px, transparent 1px calc(100% / 24)),
+    color-mix(in srgb, var(--sp-dim) 9%, var(--sp-bg));
+}
+:root .sp-picker .sp-busy i,
+:root .sp-picker .sp-selection {
+  position: absolute;
+  inset-block: 0;
+  min-width: 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--sp-dim) 58%, var(--sp-bg));
+}
+:root .sp-picker .sp-selection { background: var(--sp-mark) }
+:root .sp-picker .sp-selection::before {
+  content: "";
+  position: absolute;
+  inset: -4px auto -3px -2px;
+  width: 4px;
+  border-radius: 4px;
+  background: inherit;
+  box-shadow: 0 0 0 1px var(--sp-bg);
+}
+:root .sp-picker .sp-ticks { display: flex; justify-content: space-between }
+:root .sp-picker .sp-ticks span {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 450;
+  color: var(--sp-dim);
+  line-height: 1.1;
+}
+:root .sp-picker .sp-gaps {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  align-items: center;
+  min-height: 28px;
+}
+:root .sp-picker .sp-gaps span { color: var(--sp-dim); font-size: 12px; margin-right: 2px }
+:root .sp-picker .sp-empty { grid-column: 2 / -1 }
+:root dialog input.sp-exact {
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+  color: var(--wb-fg, #484aba);
+}
+/* The strip replaces the browser popover on desktop. Keep direct segmented
+   typing, and keep the system picker available on touch-only devices. */
+@media (pointer:fine) {
+  :root dialog input.sp-exact::-webkit-calendar-picker-indicator { display: none }
+}
+:root dialog .sp-fields {
+  display: grid;
+  grid-template-columns: minmax(0,1.24fr) minmax(0,1fr);
+  gap: 9px;
+}
+:root dialog .sp-fields:has(> :nth-child(3)) {
+  grid-template-columns: minmax(0,1.36fr) minmax(0,1fr) minmax(0,.88fr);
+}
+:root dialog .sp-fields > label { min-width: 0 }
+/* Override the shared palette's primary action colour on inactive submit. */
+:root dialog form:has(.sp-picker) button:is([type=submit],.solid):disabled {
+  color: var(--wb-dim, #52617a) !important;
+  border-color: var(--wb-stroke, #dbe1eb);
+  background: var(--wb-soft, #f4f6fa) !important;
+  cursor: not-allowed;
+  opacity: 1;
+}
+:root[data-wb-surface=dark] dialog.mt-sheet form:has(.sp-picker) :is(label,p) { color: var(--wb-dim) }
+:root[data-wb-surface=dark] dialog.mt-sheet form:has(.sp-picker) button:is([data-cancel],[data-fit]) {
+  color: var(--wb-ink);
+  background: var(--wb-soft);
+  border: 1px solid var(--wb-stroke);
+}
+:root[data-wb-surface=dark] dialog.mt-sheet form:has(.sp-picker) button:is([data-cancel],[data-fit]):hover {
+  background: var(--wb-chosen);
+  color: var(--wb-fg);
+}
+:root[data-wb-surface=dark] .sp-picker + .mt-result { color: var(--wb-done); background: var(--wb-confirm) }
+:root[data-wb-surface=dark] .sp-picker + .mt-result.bad { color: var(--wb-urgent); background: var(--wb-caution) }
+:root[data-wb-surface=dark] dialog.mt-sheet:has(.sp-picker) header { border-color: var(--wb-stroke) }
+/* Atlas and the strategy sheets use margins instead of a grid gap. */
+:root :is(.mt-inputs, [data-form=drop] .pair) + .sp-picker { margin-top: 12px }
+@media (max-width: 460px) {
+  :root dialog .sp-fields:has(> :nth-child(3)) { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  :root dialog .sp-fields:has(> :nth-child(3)) > :first-child { grid-column: 1 / -1 }
+  :root dialog .sp-fields .field { margin-bottom: 0 }
+  :root form[data-type=plan] .sp-picker { margin-top: 12px }
+  :root .sp-picker .sp-axis { gap: 8px }
+  :root .sp-picker button { min-height: 34px }
+  :root .sp-picker .sp-gaps { gap: 4px }
+}

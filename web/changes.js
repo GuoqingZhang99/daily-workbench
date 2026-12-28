@@ -45,6 +45,15 @@ export function applyChanges(state,payload){
   }else if(affected.size||Object.keys(parts).length||payload.history)return null;
 
   const raw={version,workspace,zone,today,demo,pending,period,history};
+  for(const [name,ops] of [['taskUpdates',['state','task-result']],['projectUpdates',['state','progress','backfill','milestone']]]){
+    if(!Array.isArray(state[name]))return null;
+    if(version>after&&(seq===null||payload.history.some(e=>ops.includes(e.op)))){
+      const events=payload[name];
+      if(!Array.isArray(events)||events.some((e,i)=>!validInt(e?.seq)||e.seq<=(seq??0)||
+        (i>0&&e.seq>=events[i-1].seq)||e.seq>history[0].seq))return null;
+      raw[name]=seq===null?events:[...events,...state[name]];
+    }else raw[name]=state[name];
+  }
   for(const [key,fields] of Object.entries(owners)){
     if(!Array.isArray(state[key]))return null;
     const rows=Object.hasOwn(parts,key)

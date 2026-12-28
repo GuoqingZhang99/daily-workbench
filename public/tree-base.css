@@ -93,6 +93,19 @@ span,section,div,main,aside,form,label,article{min-width:0}
 .heading h2{display:flex;align-items:center;gap:6px}
 .heading .link{margin-right:-3px}
 .slots{display:grid;gap:4px}
+/* Include the 4px row gap and give the first/last clock label room. The
+   negative start margin keeps the original drag grips inside the viewport. */
+.schedule>.agenda-scroll{
+  --slot-step:36px;--clock-room:7px;
+  max-height:calc(var(--visible-slots) * var(--slot-step) - 4px + var(--clock-room));
+  padding-block:var(--clock-room);margin-inline-start:-11px;padding-inline-start:11px;
+  grid-auto-rows:max-content;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;
+  scrollbar-gutter:stable;overflow-anchor:none
+}
+.agenda-scroll:focus-visible{outline:1px solid var(--blue);outline-offset:-1px;border-radius:4px}
+.agenda-scroll+.booked{flex-wrap:wrap;row-gap:0}
+.agenda-hint{white-space:nowrap;margin-left:auto}
+@media(min-width:640px) and (max-width:1040px){.schedule>.agenda-scroll{--slot-step:33px}}
 .slot{display:flex;align-items:center;width:100%;gap:10px}
 .slot time{color:var(--muted);font-size:11.5px;flex:none;min-width:33px;text-align:left}
 .slot>.event{display:flex;align-items:center;gap:5px;justify-content:space-between;flex:1;min-height:29px;border-radius:6px;border-left:2.5px solid var(--tone);background:var(--bg);color:var(--strong);padding:4px 9px}
@@ -151,6 +164,8 @@ dialog .cap{position:sticky;top:0;z-index:2;background:white;padding:10px 13px 1
 .close svg{transform:rotate(45deg)}
 dialog article{padding:15px 18px 19px;display:grid;gap:13px}
 dialog p{font-size:13.5px;white-space:pre-line;line-height:1.75}
+dialog .project-report{display:grid;gap:5px;overflow-wrap:anywhere}
+dialog .project-report small{font-variant-numeric:tabular-nums}
 dialog .hint{background:var(--soft);padding:10px 12px;border-radius:7px;white-space:pre-line;line-height:1.7}
 dialog .hint strong{font-size:12.5px;display:block;color:var(--blue);margin-bottom:3px}
 dialog .actions,dialog footer{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
@@ -186,6 +201,7 @@ dialog .navs button{width:100%}
   .columns{margin-top:14px;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr)}
   .slot{gap:6px}.slot>.event{padding-inline:7px}
   .slot .event small{display:none}
+  .slot[data-overlap] .event small{display:block}
   .pills{gap:12px}.heading h2{font-size:14px}.right{gap:14px}
 }
 @media(min-width:1041px){

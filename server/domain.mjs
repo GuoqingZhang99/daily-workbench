@@ -50,8 +50,8 @@ export const states={goal:general,plan:general,project:general,task:['open','doi
 const detailKeys={
   goal:['criterion','estimate'],plan:['criterion','estimate'],
   project:['criterion','estimate','phase','nextText','nextId','progressId','checkOn','quadrant'],
-  task:['estimate','owner','quadrant'],feedback:['from','decision','checkOn','received','private','shareable'],
-  book:['author','pages','position','unit'],note:['source','on'],life:['on','category']
+  task:['estimate','owner','quadrant','resultRequired','followUp'],feedback:['from','decision','checkOn','received','private','shareable'],
+  book:['author','pages','position','unit'],note:['source','on'],life:['on','category','trainingMinutes']
 };
 const byParent={plan:'goal',project:'plan',task:'project'};
 export const permittedParent=k=>byParent[k];
@@ -63,7 +63,13 @@ export function validateDetails(kind,o,create=false,role='manual'){
   const out={};
   for(const [k,v] of Object.entries(o)){
     check(allowed.has(k)&&!['progressId','nextId','nextText'].includes(k),'请通过专用操作修改此字段');
-    if(['pages','position','estimate'].includes(k))out[k]=int(v,0,1e7);
+    if(k==='resultRequired'||k==='followUp'){
+      check(k!=='resultRequired'||role==='manual','是否需要成果须由本人设置',403);
+      check(typeof v==='boolean','任务成果与跟进标记应为开关');
+      out[k]=v;
+    }
+    else if(k==='trainingMinutes')out[k]=int(v,1,1440);
+    else if(['pages','position','estimate'].includes(k))out[k]=int(v,0,1e7);
     else if(['checkOn','received','on'].includes(k))out[k]=v?day(v):null;
     else if(k==='private'){check(role==='manual'&&typeof v==='boolean','只有本人能设置反馈可见性');out[k]=v}
     else if(k==='decision'){check(['','accepted','partial','defer','declined'].includes(v),'无效处置结果');out[k]=v}
@@ -79,6 +85,7 @@ export function validateItem(item) {
   check(states[kind].includes(state),'不支持此状态');
   if(item.start)day(item.start);if(item.due)day(item.due);
   check(!item.start||!item.due||item.start<=item.due,'开始日期不能晚于期限');
+  if(kind==='life'&&d.trainingMinutes!=null)day(d.on);
   check(kind!=='book'||!d.pages||!d.position||d.position<=d.pages,'阅读位置超过总量');
   if(kind==='feedback'&&state==='closed')check(d.decision,'请先填写反馈的处置结果');
 }

@@ -1,7 +1,7 @@
 // Browser owner only. A paired device must use restrictedState(), never this
 // projection: journal, reviews and pending proposals may contain private data.
 import {itemRow, range} from './domain.mjs';
-import {privacyProjection,maskHistory,maskProgress,maskReview,visiblePending} from './read.mjs';
+import {privacyProjection,maskHistory,maskProgress,maskReview,visiblePending,taskUpdates,projectUpdates} from './read.mjs';
 
 const maxBatches=128, maxAffected=120, maxHistory=250;
 const reset=reason=>({mode:'reset',reason});
@@ -31,7 +31,7 @@ const specs={
 // next-step and feedback transitions cannot be omitted.
 const scopes={
   create:[],update:[],state:[],next:[],repeat:[],milestone:[],folio:[],
-  'feedback-check':[],decide:[],
+  'feedback-check':[],decide:[],'task-result':[],
   link:['edges'],unlink:['edges'],progress:['progress'],backfill:['progress'],
   attempt:['activities'],reading:['activities'],follow:['activities'],
   start:['activities'],stop:['activities'],body:['bodies'],
@@ -135,6 +135,12 @@ function readChanges(store,options){
   }
   const policy=privacyProjection(store);
   reply.history=maskHistory(store,reply.history,policy);
+  if(!hasSeq||reply.history.some(r=>r.op==='state'||r.op==='task-result')){
+    reply.taskUpdates=taskUpdates(store,seq??0);
+  }
+  if(!hasSeq||reply.history.some(r=>['state','progress','backfill','milestone'].includes(r.op))){
+    reply.projectUpdates=projectUpdates(store,seq??0);
+  }
   for(const [name,count] of sections){
     const patch=subset(store,name,reply.affected,count);
     if(name==='progress'||name==='reviews'){

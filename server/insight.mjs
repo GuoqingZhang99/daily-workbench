@@ -24,7 +24,8 @@ const projectSnapshot=(i,tasks)=>{
   return {
     ...plain(i),start:i.start,expected:p,built:n,completed:c,
     progress:percentage(c,p),efficiency:n?Math.round(c/n*1000)/10:null,
-    // Completion follows local task state. Leave undefined ratios empty.
+    // Imported semantics use both checkboxes and a separate status. Local state is the
+    // only completion value. No guessed value is supplied for an empty denominator.
     allCreatedDone:n>0&&c===n,reachedExpected:p>0&&c===p,
     milestones:milestones.length,accepted:countWhere(milestones,x=>!!x.completed),
     forecastDates:n&&i.start?tasks.filter(t=>t.due).map(t=>t.due).sort():[]

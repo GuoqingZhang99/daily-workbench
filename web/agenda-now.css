@@ -1,0 +1,37 @@
+section[data-agenda-clock]{position:relative}
+/* The compact strategy panels have no gap after their heading. Keep enough
+   space for the clock before the first appointment without moving each row. */
+section[data-agenda-clock]>[data-mt-agenda]{padding-block-start:5px}
+.agenda-now[data-agenda-now]{
+  --agenda-color:#ef5348;
+  --agenda-ink:#bd392e;
+  position:absolute;
+  height:0;
+  right:1px;
+  z-index:1;
+  display:block;
+  color:var(--agenda-color);
+  pointer-events:none;
+  user-select:none;
+}
+:root[data-wb-surface="dark"] .agenda-now[data-agenda-now]{
+  --agenda-color:#ff766b;
+  --agenda-ink:#ff8b80;
+}
+.agenda-now[data-agenda-now]::after,.agenda-now[data-agenda-now]::before{
+  content:"";position:absolute;top:0;left:var(--agenda-indent);
+  background:var(--agenda-color);
+}
+.agenda-now[data-agenda-now]::after{right:0;height:1.5px;transform:translateY(-50%)}
+.agenda-now[data-agenda-now]::before{width:6px;height:6px;border-radius:50%;transform:translate(-50%,-50%)}
+.agenda-now[data-agenda-now] time{
+  position:absolute;
+  right:calc(100% - var(--agenda-indent) + 7px);
+  top:0;
+  transform:translateY(-50%);
+  color:var(--agenda-ink);
+  font:650 10.5px/12px "Segoe UI",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+  letter-spacing:0;
+}

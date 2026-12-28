@@ -1,0 +1,138 @@
+/* Project actions share a compact shell; the layout-specific task panes
+   and the rest of the general editor keep their own measurements. */
+#modal:has(> #editor[data-pj],.pf-editor){
+  --pj-edge:var(--wb-stroke,#dbe1eb);
+  --pj-ink:var(--wb-ink,#1b2940);
+  --pj-dim:var(--wb-dim,#56667e);
+  --pj-accent:var(--wb-fg,#4549b6);
+  --pj-pad:16px;
+  --pj-width:432px;
+  width:min(var(--pj-width),calc(100vw - 24px));
+  max-width:calc(100vw - 24px);
+  max-height:min(92dvh,calc(100dvh - 24px));
+  margin:auto;
+  border:1px solid var(--pj-edge);
+  border-radius:12px;
+  background:var(--wb-panel,#fff);
+  color:var(--pj-ink);
+  box-shadow:0 3px 10px #1020340c,0 18px 52px #10203424;
+  overflow:hidden;
+  text-align:left;
+}
+#modal:has(> #editor[data-pj],.pf-editor)::backdrop{background:#10223a48;backdrop-filter:none}
+:root[data-wb-surface=dark] #modal:has(> #editor[data-pj],.pf-editor)::backdrop{background:#06091188}
+#modal:has(> #editor:is([data-pj=project],[data-pj=task])){--pj-width:478px}
+#modal:has(> #editor:is([data-pj=progress],[data-pj=followup],[data-pj=result])){--pj-width:456px}
+#modal:has(> #editor:is([data-pj=confirm],[data-pj=link])){--pj-width:390px}
+#modal:has(> #editor[data-pj=insight]){--pj-width:630px}
+#modal:has(> #editor[data-pj],.pf-editor) #editor{
+  max-height:min(calc(92dvh - 2px),calc(100dvh - 26px));
+  line-height:1.5;
+  font-size:13px;
+}
+#modal:has(> #editor[data-pj],.pf-editor) :is(.modal-head,.modal-foot){
+  gap:7px;
+  padding:9px var(--pj-pad);
+  border-color:var(--pj-edge);
+}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-head{padding-right:10px}
+#modal:has(> #editor[data-pj],.pf-editor) h2{
+  display:flex;align-items:center;gap:8px;
+  margin:0;min-width:0;font-size:15px;font-weight:650;letter-spacing:0;
+}
+#modal #editor[data-pj] h2 svg{color:var(--pj-accent)}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-head .icon{
+  width:28px;height:28px;min-height:28px;border-radius:6px;color:var(--pj-dim);
+}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-head .icon:hover{background:var(--wb-soft);color:var(--pj-accent)}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-head .icon svg{width:16px;height:16px}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-foot .btn{
+  min-height:31px;padding:5px 13px;font-size:13px;border-radius:6px;box-shadow:none;
+}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-foot .quiet{color:var(--pj-dim)}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-foot .primary{background:var(--wb-solid);color:#fff}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-foot .primary:enabled:hover{background:color-mix(in srgb,var(--wb-solid) 88%,#000)}
+#modal:has(> #editor[data-pj],.pf-editor) .modal-body{
+  min-height:0;max-width:100%;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+}
+#modal:has(> #editor[data-pj],.pf-editor) .form-error{
+  font-size:12px;line-height:1.5;max-height:20dvh;overflow:auto;
+  padding:7px 10px;margin:0 var(--pj-pad) 10px;border-radius:6px;
+}
+#modal #editor[data-pj] .modal-body{gap:11px;padding:13px var(--pj-pad) 15px}
+#modal #editor[data-pj] .modal-body>*{min-width:0}
+#modal #editor[data-pj] :is(.field,.checklabel,.pj-manual)[hidden]{display:none}
+#modal #editor[data-pj] .field{font-size:13px;gap:4px;line-height:1.5}
+#modal #editor[data-pj] .field>span{font-size:12px;font-weight:550;color:var(--pj-dim)}
+#modal #editor[data-pj] .field:has(:required)>span::after{
+  content:'*';font-size:12px;margin-left:3px;color:var(--pj-accent);
+}
+#modal #editor[data-pj] .field :is(input:not([type=checkbox],[type=radio]),textarea,select){
+  box-sizing:border-box;min-width:0;width:100%;max-width:100%;margin:0;
+  min-height:33px;padding:6px 9px;
+  line-height:1.45;font-size:13px;font-weight:400;
+  border-radius:6px;border-color:var(--pj-edge);color:var(--pj-ink);
+  background:color-mix(in srgb,var(--wb-panel) 60%,var(--wb-soft));
+}
+#modal #editor[data-pj] .field :is(input:not([type=checkbox],[type=radio]),textarea,select):focus{
+  border-color:var(--pj-accent);box-shadow:0 0 0 2px var(--wb-chosen);
+}
+#modal #editor[data-pj] .field textarea{line-height:1.55;max-height:33dvh}
+#modal #editor[data-pj] .field select{padding-right:4px;text-overflow:ellipsis}
+#modal #editor[data-pj] .columns{gap:10px;align-items:start}
+#modal #editor[data-pj] .checklabel{min-height:24px;font-size:12px;gap:7px;color:var(--pj-ink)}
+#modal #editor[data-pj] .checklabel input{margin:0;width:15px;height:15px;accent-color:var(--wb-solid)}
+#modal #editor[data-pj] :is(.pj-context,.modal-body>.prose){
+  margin:0;padding:0;font-size:13px;font-weight:560;line-height:1.45;
+  max-height:4.35em;overflow:auto;overflow-wrap:anywhere;
+}
+#modal #editor[data-pj] .pj-context{display:flex;gap:6px;align-items:baseline;color:var(--pj-dim)}
+#modal #editor[data-pj] .pj-context svg{align-self:flex-start;margin-top:2px}
+#modal #editor[data-pj] .pj-context span{min-width:0}
+#modal #editor[data-pj] .modal-body>.muted{color:var(--pj-dim);line-height:1.5}
+
+/* Keep source order and keyboard order identical. A row holds at most
+   three short numerical or enum fields. Titles and notes get long lines. */
+#modal #editor:is([data-pj=task],[data-pj=project]) .modal-body{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+#modal #editor:is([data-pj=task],[data-pj=project]) .modal-body>*{grid-column:1/-1}
+#modal #editor:is([data-pj=task],[data-pj=project]) .field:has(>[name=kind]){grid-column:span 2}
+#modal #editor:is([data-pj=task],[data-pj=project]) .field:has(>[name=kind])+.field{grid-column:span 4}
+#modal #editor[data-pj=project] .field:has(>[name=parent],>[name=phase]){grid-column:span 3}
+#modal #editor:is([data-pj=task],[data-pj=project]) .columns:has([name=priority]){grid-column:span 4}
+#modal #editor[data-pj=project] .field:has(>[name=quadrant]),#modal #editor[data-pj=task] .field:has(>[name=owner]){grid-column:span 2}
+#modal #editor[data-pj=task] :is(.checklabel:has([name=resultRequired]),.field:has([name=quadrant])){grid-column:span 3;align-self:center}
+#modal #editor[data-pj=task] textarea[name=summary]{height:54px}
+#modal #editor[data-pj=task] #suggestion:empty{display:none}
+#modal #editor[data-pj=task] #suggestion:not(:empty){display:flex;gap:2px 8px;align-items:center;flex-wrap:wrap}
+#modal #editor[data-pj=task] #suggestion .btn{min-height:24px;padding:1px 3px;font-size:12px;color:var(--pj-accent)}
+#modal #editor[data-pj=task] .row.wrap{gap:4px 14px}
+#modal #editor[data-pj=next] .pj-manual{justify-self:start;padding:2px 0;min-height:24px;font-size:12px;color:var(--pj-accent)}
+#modal #editor[data-pj=next] #next-availability{margin-top:-5px}
+#modal #editor[data-pj=milestone] .pj-step{grid-template-columns:minmax(0,1fr) 145px}
+#modal #editor[data-pj=schedule] [data-schedule-preview]:empty{display:none}
+#modal #editor[data-pj=schedule] [data-do=unslot]{justify-self:start;min-height:22px;padding:0}
+#modal #editor[data-pj=insight] .modal-head h2{max-height:3em;overflow:auto}
+#modal #editor[data-pj=insight] .numbers{margin:0;gap:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#modal #editor[data-pj=insight] .numbers div{min-width:0}
+#modal #editor[data-pj=insight] .numbers span{font-size:12px;color:var(--pj-dim)}
+#modal #editor[data-pj=insight] .numbers b{font-size:17px;line-height:1.4;font-weight:620;font-variant-numeric:tabular-nums}
+#modal #editor[data-pj=insight] .compare :is(th,td){padding:6px 7px;font-size:12px}
+#modal #editor[data-pj=insight] .compare td:first-child{min-width:100px;max-width:175px}
+#modal:has(.pj-metrics){--pj-width:432px}
+#modal #editor[data-pj=insight] .pj-metrics{min-width:0;font-variant-numeric:tabular-nums}
+#modal #editor[data-pj=insight] .pj-metrics :is(th,td):not(:first-child){text-align:right}
+#modal #editor[data-pj=insight] .pj-metrics th{background:var(--wb-soft);color:var(--pj-dim);font-weight:550}
+#modal #editor[data-pj=insight] .pj-metrics tr:first-child td:last-child{color:var(--pj-accent);font-weight:600}
+#modal #editor[data-pj=insight] details{padding-top:9px;border-top:1px solid var(--pj-edge)}
+#modal #editor[data-pj=insight] details summary{cursor:pointer;color:var(--pj-accent)}
+#modal #editor[data-pj=insight] .journey .prose{font-size:13px;margin:2px 0;padding:0;line-height:1.5}
+@media(max-width:460px){
+  #modal:has(> #editor[data-pj],.pf-editor){--pj-pad:12px;width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
+  #modal #editor:is([data-pj=task],[data-pj=project]) .columns:has([name=priority]),
+  #modal #editor[data-pj=project] .field:has(>[name=quadrant]),#modal #editor[data-pj=task] .field:has(>[name=owner]){grid-column:1/-1}
+  #modal #editor[data-pj=milestone] .pj-step{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:359px){
+  #modal #editor[data-pj] .columns:has(input[type=date]){grid-template-columns:minmax(0,1fr)}
+  #modal #editor[data-pj] .modal-body{gap:8px}
+}

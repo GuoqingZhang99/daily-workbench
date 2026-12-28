@@ -1,18 +1,18 @@
 /* The two optional services work independently, even in a narrow pane. */
 #connections{
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(335px,100%),1fr));
-  gap:24px;align-items:start;color:var(--wb-ink);font-size:13px;line-height:1.65
+  gap:18px;align-items:start;color:var(--wb-ink);font-size:13px;line-height:1.55
 }
 #connections [hidden]{display:none!important}
 #connections section{min-width:0;scroll-margin-top:80px}
 #connections h3{display:flex;align-items:center;gap:7px;min-width:0;margin-right:auto}
 #connections h3 svg{color:var(--wb-fg)}
-#connections fieldset,#connections [data-config],#connections label{
+#connections fieldset,#connections [data-config],#connections label:not(.sp-calendar-options label){
   margin:0;min-width:0;padding:0;border:0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)
 }
 #connections fieldset{margin-top:10px}
 #connections label{font-weight:550;gap:5px}
-#connections :is(input,select){
+#connections :is(input:not([type=checkbox]),select){
   width:100%;min-width:0;max-width:100%;color:var(--wb-ink);border-color:var(--wb-stroke);font-weight:400
 }
 #connections input[type=file]{padding:5px 7px}
@@ -21,7 +21,8 @@
   color:var(--wb-ink);cursor:pointer;font:inherit;margin-right:8px;padding:3px 8px
 }
 #connections :is(details,p){min-width:0;overflow-wrap:anywhere;color:var(--wb-dim)}
-#connections details>p,#connections details>label,#connections .connection-note:not(:empty){margin-top:8px}
+#connections details>p,#connections details>label,#connections .connection-note:not(:empty),#connections [data-granted]>p{margin-top:8px}
+#connections .sp-visibility{margin-top:0}
 #connections summary{cursor:pointer;width:fit-content}
 #connections :is(summary,a:not(.btn)){color:var(--wb-fg);text-decoration:underline;text-underline-offset:3px}
 #connections .connection-state{
@@ -38,13 +39,14 @@
 #connections .btn.primary:is(:hover,:focus-visible){background:color-mix(in srgb,var(--wb-solid) 88%,black)}
 #connections :is(input,select,summary,button,a,h3):focus-visible{outline:2px solid var(--wb-fg);outline-offset:2px}
 .gc-band .gc-caption{color:var(--wb-dim)}
-.gc-band button:is(.gc-reload,.gc-more),.gc-explain a.gc-source{color:var(--wb-fg)}
+.gc-band button.gc-reload{color:var(--wb-fg)}
 .gc-band button[data-do=g-connect]{background:var(--wb-chosen);font-weight:550}
 :root[data-wb-surface=light] .calendar .cal-day .gc-day{color:#335cab}
 .gc-band[data-google-mode=failed] [data-do=g-connect]{margin-left:auto}
-@media(max-width:600px){
-  #connections{gap:18px}
+@container settings-group (max-width:687px) {
   #connections section+section{border-top:1px solid var(--wb-stroke);padding-top:16px}
+}
+@media(max-width:600px){
   .gc-band[data-google-mode=failed],.gc-band[data-google-mode=failed] button{gap:4px}
   .gc-band[data-google-mode=failed] button{padding-inline:5px}
 }

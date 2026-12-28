@@ -185,14 +185,32 @@ export function strategyModel(s,v){
  }
  slots.sort((a,b)=>a.time.localeCompare(b.time)||b.minutes-a.minutes);
  for(const rows of scheduled.values())rows.sort((a,b)=>a.time.localeCompare(b.time));
- for(const t of work.done)register(t,day);
+ // The chart shows the whole week even when only one day is selected. Keep
+ // actual deliveries separate from plan dates used for scheduling and moving.
+ const deliveries=new Map();
+ if(timeline){
+  const report=v.weekly;
+  if(report?.first===first&&report.cutoff===s.version){
+   for(const entry of report.delivered){
+    const t=s.map.get(entry.id),items=taskByDay.get(entry.day);
+    if(!items||!isTask(t)||t.state==='cancelled')continue;
+    items.set(t.id,t);
+    deliveries.set(t.id,entry);
+   }
+  }
+ }else for(const t of work.done)register(t,day);
  const days=dates.map(date=>{
   const items=[...taskByDay.get(date).values()];
   for(const t of items){
-   if(!index.has(t.parent))index.set(t.parent,new Map());
-   const byDay=index.get(t.parent);
+   const event=deliveries.get(t.id);
+   const completedHere=event?.day===date;
+   // Moving a task later must not move its historical delivery to the new project.
+   const project=completedHere?event.project:t.parent;
+   if(!index.has(project))index.set(project,new Map());
+   const byDay=index.get(project);
    const size=byDay.get(date)||{total:0,done:0};
-   size.total++;if(t.state==='done')size.done++;
+   size.total++;
+   if(timeline?completedHere:t.state==='done')size.done++;
    byDay.set(date,size);
   }
   return {date,label:week(date),count:items.length,minutes:items.reduce((n,t)=>n+estimate(t),0)};

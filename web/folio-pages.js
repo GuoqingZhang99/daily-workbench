@@ -1,4 +1,4 @@
-import {taskBin} from './task-trash.js';
+import {archivedTasks,taskBin} from './task-trash.js';
 import {styledValue} from './folio-styles.js';
 import {art} from './desk-icons.js';
 import {boardHeader,visibleDecks,iconFor} from './folio-layout.js';
@@ -6,6 +6,7 @@ import {h,I} from './ui.js';
 import {domainPanel,moduleNames,decksFor,monitorPage,sheets as listAll} from './domains.js';
 import {viewHTML} from './folio-views.js';
 import {action,localDate} from './folio-editor.js';
+import {domainWorkspace} from './area-workspace.js';
 
 export const anchor=(target,label,icon='',style='')=>`<a class="btn ${style}" href="#${h(target)}">${icon?I(icon,16):''}${h(label)}</a>`;
 export const sheetLink=(m,id)=>anchor('database/'+id,m.schema[id].name,'stack','fx-soft');
@@ -53,13 +54,30 @@ function workbench(m,v){
     `<div class="fx-boards sd-layout-${tab}">${decks.map(([i,views,,wide])=>deck(m,tab+'-'+i,views,{compact:true,wide})).join('')}</div>`;
 }
 function history(m){
-  return `<section class="panel fx-history"><div class="phead"><h2>最近操作</h2>${anchor('trash','回收站 · '+m.trash.length,'back')}</div>
+  const {count}=recycleSummary(m);
+  return `<section class="panel fx-history"><div class="phead"><h2>最近操作</h2>${anchor('trash','回收站 · '+count,'back')}</div>
     ${m.history.slice(0,7).map(evt=>`<div class="fx-event"><time>${h(localDate(evt.at,m.zone))}</time><strong>${h(evt.source)}</strong><span>${(evt.affected.ids||[]).slice(0,4).map(x=>m.byId.has(x)?rowLink(m.byId.get(x)):'').join('')}${evt.affected.ids.length>4?' 等 '+evt.affected.ids.length+' 条':''}</span></div>`).join('')||empty('尚未通过资料库更改记录')}</section>`;
+}
+function recycleSummary(m){
+  // A linked task keeps its identity across the two views. Restore it through the task workflow.
+  const tasks=new Set(archivedTasks(m.deskState).map(t=>t.id));
+  const other=m.trash.filter(r=>!tasks.has(r.id));
+  return {count:tasks.size+other.length,other};
+}
+function recyclePage(m){
+  const {other}=recycleSummary(m);
+  return helper('回收站','保留原有资料关联。恢复时会检查时段冲突和单选上级。')+taskBin(m.deskState)+
+    `<section class="panel"><div class="phead"><h2>其他资料 <span class="number">${other.length}</span></h2></div>
+    ${other.map(r=>`<div class="fx-event"><time>${h(m.schema[r.db].name)}</time><b>${h(r.title)}</b>${action('restore','恢复',r.id,'back','fx-soft')}</div>`).join('')||empty('没有已移除的记录')}</section>`;
+}
+function directoryCreate(b){
+  const label=h('新建'+b.name);
+  return `<button type="button" class="btn icon" data-fx="create" data-arg="${h(b.id)}" aria-label="${label}" title="${label}">${I('plus',16)}</button>`;
 }
 function directory(m){
   const grouped=Map.groupBy(listAll(m),b=>b.group||'未分组');
   return helper('全部资料库',Object.keys(m.schema).length+' 个资料库。选择资料库查看记录、属性和关联。',anchor('database/items','工作台记录','stack','fx-soft')+action('find','搜索记录和属性','','search','primary'))+
-    `<div class="fx-directory">${[...grouped.entries()].map(([name,items])=>`<section class="panel"><h2>${h(name)}</h2>${items.map(b=>`<div class="fx-dir"><a href="#database/${b.id}"><small>${b.id}</small><b>${h(b.name)}</b><span>${m.rows[b.id].length}</span></a>${b.native?'<small>只读</small>':action('create','新建',b.id,'plus','text')}</div>`).join('')}</section>`).join('')}</div>`+history(m);
+    `<div class="fx-directory">${[...grouped.entries()].map(([name,items])=>`<section class="panel"><h2>${h(name)}</h2>${items.map(b=>`<div class="fx-dir"><a href="#database/${b.id}"><small>${b.id}</small><b>${h(b.name)}</b><span>${m.rows[b.id].length}</span></a>${b.native?'<small>只读</small>':directoryCreate(b)}</div>`).join('')}</section>`).join('')}</div>`+history(m);
 }
 function dataTable(m,id){
   const b=m.schema[id];
@@ -129,6 +147,7 @@ function recordDetails(m,r){
   </div>`;
 }
 export function folioPage(m,v){
+  if(m.areas)return domainWorkspace(m,v);
   let body='';
   switch(v.name){
     case 'folio':body=workbench(m,v);break;
@@ -136,7 +155,7 @@ export function folioPage(m,v){
     case 'database':body=Object.hasOwn(m.schema,v.id)?dataTable(m,v.id):directory(m);break;
     case 'record':body=m.record?recordDetails(m,m.record):empty('未找到这条记录');break;
     case 'monitor':body=monitorPage(m);break;
-    case 'trash':body=helper('回收站','保留原有资料关联。恢复时会检查时段冲突和单选上级。')+taskBin(m.deskState)+`<div class="panel"><h2>其他资料</h2>${m.trash.map(r=>`<div class="fx-event"><time>${h(m.schema[r.db].name)}</time><b>${h(r.title)}</b>${action('restore','恢复',r.id,'back','fx-soft')}</div>`).join('')||empty('没有已移除的记录')}</div>`;break;
+    case 'trash':body=recyclePage(m);break;
   }
   return `<div id="folio">${body}</div>`;
 }

@@ -1,33 +1,57 @@
 #project-context{
-  --pc-green:#155b50;--pc-line:#e1e8e4;--pc-muted:#64736f;
+  --pc-green:var(--wb-fg,#155b50);--pc-line:var(--wb-rule,#e1e8e4);--pc-muted:var(--wb-dim,#536562);
   container:project-info / inline-size;min-width:0;color:var(--ink);
 }
 #project-context:not(:empty){margin:-7px 0 19px}
-#project-context:has(.pc-bar){background:#fff;border:1px solid var(--pc-line);border-radius:12px;overflow:hidden}
-#project-context .pc-bar,#project-context .pc-bar strong,#project-context .pc-tabs,#project-context [data-pc],#project-context .pc-back,#project-context .pc-back>span,#project-context .pc-back a,#project-context .pc-private,#project-context .pc-bar-label,#project-context .pc-action,#project-context .pc-action a{display:flex;align-items:center;gap:6px;min-width:0}
-#project-context .pc-bar{gap:15px;padding:9px 15px;flex-wrap:wrap}
-#project-context .pc-bar>strong{font-size:13px;font-weight:620;color:var(--pc-green);padding-right:14px;border-right:1px solid var(--pc-line);gap:7px}
-#project-context .pc-tabs{flex-wrap:wrap;gap:5px}
-#project-context [data-pc],#project-context .pc-action a{padding:6px 9px;border-radius:7px;font-size:13px;line-height:1.55;color:#435650;text-align:left;overflow-wrap:anywhere}
-#project-context .pc-tabs svg{color:#74847e}
-#project-context [data-pc]:hover,#project-context .pc-action a:hover{background:#f1f5f3;color:var(--pc-green)}
-#project-context [aria-expanded=true],#project-context [aria-pressed=true]{background:#e5f2eb;color:var(--pc-green);font-weight:600}
-#project-context .pc-bar small{font-size:11.5px;font-variant-numeric:tabular-nums}
+body .project-detail #project-context:has(.pc-bar){margin:0;background:transparent;border:0;overflow:visible}
+#project-context .pc-bar,#project-context .pc-tools,#project-context .pc-tabs,#project-context [data-pc],#project-context .pc-back,#project-context .pc-back>span,#project-context .pc-back a,#project-context .pc-private,#project-context .pc-bar-label,#project-context .pc-action,#project-context .pc-action a{display:flex;align-items:center;gap:6px;min-width:0}
+#project-context .pc-bar{gap:6px;min-height:32px;padding:0 0 3px;flex-wrap:wrap;border-bottom:1px solid var(--pc-line)}
+#project-context .pc-bar h2{font-size:15px;font-weight:650;line-height:1.4;margin:0 auto 0 0}
+#project-context .pc-tools{gap:2px}
+#project-context .pc-tools .btn{font-size:12px;min-height:28px;min-width:0;gap:3px;padding:2px 6px;line-height:1.4}
+#project-context .pc-tools .btn svg{width:14px;height:14px}
+#project-context .pc-tabs{flex-wrap:wrap;gap:2px;padding-block:4px}
+#project-context [data-pc],#project-context .pc-action a{padding:4px 6px;border-radius:5px;font-size:12px;line-height:1.45;color:var(--pc-muted);text-align:left;overflow-wrap:anywhere}
+#project-context .pc-tabs button{gap:4px;min-height:26px}
+#project-context .pc-tabs svg{width:13px;height:13px}
+#project-context [data-pc]:hover,#project-context .pc-action a:hover{background:var(--wb-soft,#f1f5f3);color:var(--pc-green)}
+#project-context [aria-pressed=true]{background:var(--wb-chosen,#e5f2eb);color:var(--pc-green);font-weight:600}
+#project-context :is(.pc-bar,.pc-tabs) small{font-size:11.5px;font-variant-numeric:tabular-nums}
+#desk #project-context [data-pc=fold]{padding:2px 0;line-height:inherit;min-height:28px;font:inherit;color:var(--wb-ink,var(--ink));background:transparent}
+#desk #project-context [data-pc=fold]:hover{color:var(--pc-green)}
+#project-context [data-pc=fold] small{border-radius:4px;padding:0 5px;color:var(--pc-muted);background:var(--wb-soft,#f1f5f3);font-weight:500}
+#project-context [data-pc=fold] svg{color:var(--pc-muted)}
+#project-context [data-pc=fold][aria-expanded=false] svg{transform:rotate(-90deg)}
+#project-context .pc-summary{max-height:176px;overflow:auto;scrollbar-width:thin}
+#project-context .pc-row,#project-context .pc-item,#project-context .pc-choice{display:flex;align-items:center;min-width:0;gap:4px}
+#project-context .pc-row{border-bottom:1px solid var(--pc-line);min-height:34px}
+#project-context .pc-row .pc-item{flex:1;gap:7px;font-size:13px;color:var(--wb-ink,var(--ink));padding:5px 3px}
+#project-context .pc-item :is(span,svg){min-width:0}
+#project-context .pc-item svg{flex:none;color:var(--pc-muted)}
+#project-context .pc-item span,#project-context .pc-row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#project-context .pc-row small{font-size:11.5px;color:var(--pc-muted);max-width:33%}
+#project-context .pc-row small.pc-review{color:var(--wb-warm,#91550b)}
+#project-context .pc-row:hover{background:var(--wb-soft,#f1f5f3)}
+#project-context .pc-row .pc-item:hover{color:var(--pc-green);text-decoration:underline}
+#project-context :is(.pc-unlink,.pc-peek){min-width:24px;width:24px;min-height:26px;height:26px;padding:2px;color:var(--pc-muted)}
+#project-context :is(.pc-unlink,.pc-peek) svg{width:14px;height:14px}
+#project-context :is(a,button,.pc-summary):focus-visible{outline:2px solid var(--pc-green);outline-offset:-2px}
+#project-context .pc-private a{text-decoration:underline;text-underline-offset:3px}
 #project-context em{display:inline-flex;align-items:center;border-radius:4px;padding:0 5px;font-style:normal;font-weight:500;font-size:11px;line-height:1.75;background:#fff0da;color:#955720}
 #pc-detail{border-top:1px solid var(--pc-line)}
-#project-context .pc-columns{display:grid;grid-template-columns:minmax(240px,36%) minmax(0,1fr);min-height:166px}
-#project-context .pc-choices{background:#fbfcfb;padding:10px 12px;max-height:390px;overflow:auto;scrollbar-width:thin}
-#project-context .pc-show{border-left:1px solid var(--pc-line);padding:20px 25px;min-width:0;max-height:390px;overflow:auto;scrollbar-width:thin}
-#project-context .pc-line{width:100%;min-width:0;padding:10px 11px;gap:10px;margin:1px 0}
+#project-context .pc-columns{display:grid;grid-template-columns:minmax(185px,38%) minmax(0,1fr)}
+#project-context .pc-choices{min-width:0;padding:4px;max-height:286px;overflow:auto;scrollbar-width:thin}
+#project-context .pc-show{border-left:1px solid var(--pc-line);padding:9px 12px;min-width:0;max-height:286px;overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere}
+#project-context .pc-line{flex:1;min-width:0;padding:5px;gap:6px;margin:1px 0}
 #project-context .pc-line span{display:block;flex:1;min-width:0}
 #project-context .pc-line small,#project-context .pc-line strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 #project-context .pc-line small{margin-top:2px;font-size:11.8px;font-weight:400;color:var(--pc-muted)}
 #project-context .pc-line svg{color:#76958b;flex:none}
 #project-context .pc-line svg:last-child{opacity:.55}
 #project-context .pc-origin{font-size:12px;color:var(--pc-green);display:flex;gap:8px}
-#project-context h3{font-size:17px;line-height:1.55;font-weight:630;margin:5px 0 7px}
+#project-context h3{font-size:14px;line-height:1.5;font-weight:630;margin:3px 0 5px}
 #project-context .pc-paths{display:flex;flex-wrap:wrap;gap:3px 12px;color:#566f7b;font-size:12px}
-#project-context p{font-size:13.5px;line-height:1.7;color:#354b45;margin:8px 0;white-space:pre-line;overflow-wrap:anywhere}
+#project-context p{font-size:13px;line-height:1.6;color:var(--wb-ink,#354b45);margin:5px 0;white-space:pre-line;overflow-wrap:anywhere}
 #project-context dl{display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px 20px;margin:11px 0 12px;color:#3c514a;font-size:12.5px}
 #project-context dl>div{display:flex;align-items:baseline;min-width:0;gap:7px}
 #project-context dt{color:var(--pc-muted);flex-shrink:0}
@@ -39,29 +63,27 @@
 #project-context .pc-bar-label{font-size:12px;color:var(--pc-muted);margin-top:8px}
 #project-context pre{max-height:210px;overflow:auto;padding:9px 13px;margin:5px 0;background:#f4f7f5;border-radius:7px;font-family:inherit;font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
 #project-context .pc-extend{margin:6px 12px}
-#project-context .pc-empty,#project-context .pc-private{padding:16px 19px;color:var(--pc-muted);font-size:13px}
+#project-context .pc-empty,#project-context .pc-private{padding:6px 4px;color:var(--pc-muted);font-size:12px;margin:0}
 #project-context .pc-private{padding-block:10px;background:#fbf6ee;color:#805627}
 #project-context .pc-back{gap:7px 14px;flex-wrap:wrap;font-size:12px;color:var(--pc-muted)}
 #project-context .pc-back a{color:var(--pc-green);gap:7px;flex-wrap:wrap}
 #project-context .pc-back a:hover strong{text-decoration:underline}
 #project-context .pc-back small{font-size:11.5px;overflow-wrap:anywhere}
-@container project-info (max-width:860px){
-  #project-context .pc-bar{display:block;padding:8px 9px}
-  #project-context .pc-bar>strong{display:none}
-  #project-context .pc-tabs{gap:2px}
-  #project-context [data-pc=group]{padding:6px;font-size:12px}
+@container project-info (max-width:640px){
+  #project-context .pc-tabs svg{display:none}
 }
-@container project-info (max-width:620px){
+@container project-info (max-width:469px){
   #project-context .pc-columns{display:block}
-  #project-context .pc-choices{max-height:192px;padding:6px}
-  #project-context .pc-show{border-left:none;border-top:1px solid var(--pc-line);padding:15px;max-height:none}
-  #project-context .pc-line{padding:8px 10px}
-  #project-context .pc-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  #project-context [data-pc=group]{justify-content:center;font-size:12px;min-height:35px;gap:4px;padding:4px}
-  #project-context .pc-tabs small{display:none}
-  #project-context .pc-tabs em{padding:0 3px;font-size:10px}
+  #project-context .pc-choices{max-height:134px;padding:3px 0}
+  #project-context .pc-show{border-left:none;border-top:1px solid var(--pc-line);padding:9px 3px;max-height:none}
+  #project-context .pc-tabs button{padding:4px;gap:3px;min-height:29px}
+  #project-context .pc-tools .btn{padding-inline:4px}
   #project-context dl{gap:5px 13px}
 }
-@container project-info (max-width:390px){
-  #project-context .pc-tabs svg{display:none}
+@container project-info (max-width:355px){
+  #project-context .pc-tabs small{display:none}
+}
+@container project-info (max-width:280px){
+  #project-context .pc-tools .btn svg{display:none}
+  #project-context .pc-row small{font-size:11px}
 }

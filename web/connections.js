@@ -1,5 +1,5 @@
-import {I,option,panel,shift} from './ui.js';
-import {calendarProblem,calendarSessionChanged,calendarSetting} from './google-calendar.js';
+import {I,option,shift} from './ui.js';
+import {calendarProblem,calendarSessionChanged} from './google-calendar.js';
 
 const defaultHost='http://127.0.0.1:11434';
 const bound=new WeakMap();
@@ -15,11 +15,11 @@ function service(id,icon,name,body){
   </section>`;
 }
 
-export function connectionsPanel(s,v){
-  if(s.demo)return '';
-  return panel('服务连接',`<div id="connections">
+export function connectionsPanel(s,v,calendarOptions){
+  if(s.demo||s.example)return '';
+  return `<div id="connections">
     ${service('google','calendar','Google 日历',`
-      <p>只读主日历。默认显示忙闲时段，在日历的「详情」里可选择显示标题。</p>
+      <p>只读主日历。默认仅显示忙闲时段，连接后可在这里开启标题。</p>
       <div data-config hidden>
         <label>桌面应用 JSON
           <input type="file" accept=".json,application/json" autocomplete="off" id="google-file">
@@ -36,7 +36,10 @@ export function connectionsPanel(s,v){
       <p data-env hidden>已找到本机的桌面应用配置，可以直接连接。</p>
       <p data-privacy hidden>在新标签页完成授权。工作台只在本机服务内存中保留本次授权。</p>
       <p data-authorizing hidden>请在 Google 页面完成授权，5 分钟内有效。关闭授权页后可取消并重新连接。</p>
-      <p data-granted hidden>断开将清除本机授权。也可以在 <a href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">Google 账号</a> 中撤销访问权限。</p>
+      <div data-granted hidden>
+        ${calendarOptions}
+        <p>断开将清除本机授权。也可以在 <a href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">Google 账号</a> 中撤销访问权限。</p>
+      </div>
       <div class="row wrap">
         <button class="btn primary" type="button" data-google="connect" hidden>连接 Google 日历 ${I('arrowup',15)}</button>
         <button class="btn primary" type="button" data-google="open" hidden>打开 Google 授权页 ${I('arrowup',15)}</button>
@@ -59,7 +62,7 @@ export function connectionsPanel(s,v){
         <button class="btn outline" type="button" data-ollama="disconnect" hidden>断开 Ollama</button>
         <button class="btn outline" type="button" data-ollama="status" hidden>重新检查</button>
       </div>`)}
-  </div>`);
+  </div>`;
 }
 
 function notice(section,text='',error=false){
@@ -114,17 +117,18 @@ function bindGoogle(app,section){
     find('[data-privacy]').hidden=action('connect').hidden=!start;
     find('[data-authorizing]').hidden=action('cancel').hidden=!pending;
     action('open').hidden=!pending||!authUrl;
-    find('[data-granted]').hidden=find('a[href="#calendar"]').hidden=!connected;
+    const granted=find('[data-granted]');
+    if(granted.hidden===!!connected){
+      granted.hidden=!connected;
+      section.closest('#settings-page')?.dispatchEvent(new Event('calendar-session-changed'));
+    }
+    find('a[href="#calendar"]').hidden=!connected;
     action('test').hidden=action('disconnect').hidden=!connected;
     action('status').hidden=enabled&&!error;
-    if(!enabled)notice(section,'只能在个人库中连接 Google 日历。');
+    if(!enabled)notice(section,'当前工作区未启用 Google 日历连接。');
     else if(error)notice(section,calendarProblem(error)||'连接未完成，请重试。',true);
     else if(pending&&blocked)notice(section,'浏览器未打开新标签页，请点击「打开 Google 授权页」。');
-    else if(connected){
-      let hidden=false;
-      try{hidden=localStorage.getItem(calendarSetting(app.s))==='off'}catch{}
-      notice(section,hidden?'日历图层已隐藏。请前往日历，打开 Google 日历开关。':'');
-    }else notice(section);
+    else notice(section);
     waiting=pending;
     if(pending)timer=setTimeout(()=>run('status'),1500);
   }
@@ -276,6 +280,7 @@ function bindOllama(app,section){
 }
 
 export function bindConnections(app,desk){
+  if(app.s.demo||app.s.example)return;
   const root=desk.querySelector('#connections');
   if(!root)return;
   // Keep an in-progress form and its polling loop across unrelated redraws.

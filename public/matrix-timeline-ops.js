@@ -1,6 +1,7 @@
 // Sorting is a view preference. The native matrix and timeline continue to
 // own tasks, project links, appointments, undo, and their own popup menus.
 import {bindPointerDrag} from './drag-pointer.js';
+import {renderSchedulePicker,timeLanes} from './schedule-picker.js';
 import {previewStages,applyStage,stageAttributes,stageLabel} from './preview-stage.js';
 import {isOpenTask,countsForProgress} from './dense.js';
 const compareName=new Intl.Collator('zh-CN-u-co-pinyin',{numeric:true,sensitivity:'base'});
@@ -9,6 +10,79 @@ const rank=t=>stages.indexOf(t.done?'已完成':t.state==='等待'?'待澄清':t
 const minutes=time=>Number(time.slice(0,2))*60+Number(time.slice(3));
 const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 const itemSelector='[data-mt-kind][draggable="true"]';
+
+// Every appointment keeps its own row. Occupancy only counts busy time once.
+export const busyMinutes=slots=>timeLanes(slots).busy;
+
+// A personal task can appear on several plan, appointment and deadline days.
+// Keep the same object in every view. Selecting a date must never move it.
+export const taskDays=t=>t.dates?.length?t.dates:t.date?[t.date]:[];
+export const onDay=(t,date)=>!!date&&taskDays(t).includes(date);
+export const dateFor=(t,date)=>t.planDate??(onDay(t,date)?date:t.date||taskDays(t)[0]||'');
+export function setPlanDate(t,from,to){
+  if(from===to)return;
+  // A second change can arrive before the first transaction is read back.
+  // Preserve the original source day and every unrelated plan/deadline.
+  if(Array.isArray(t.dates)){
+    t.planFrom??=from;
+    t.planDate=to;
+    t.dates=[...new Set([...t.dates.filter(day=>day!==from||day===t.due),to])].sort();
+  }
+  t.date=to;
+}
+export const byRecent=(a,b)=>(b.date||'').localeCompare(a.date||'');
+export const readPercent=b=>b.pages>0?Math.min(100,100*b.page/b.pages):0;
+
+// A save can add a revision, normalized labels or other derived fields.
+// Reverse only this gesture's changes; never replace a fresh projection.
+export function liveUndo(d,before,render,notify){
+  const edits=[];
+  for(const [kind,rows] of Object.entries(before)){
+    const prior=new Map(rows.map(x=>[x.id,x]));
+    for(const item of d[kind]){
+      const old=prior.get(item.id);
+      if(!old){edits.push({kind,id:item.id,created:true,title:item.title});continue}
+      prior.delete(item.id);
+      const fields=Object.keys(old).filter(key=>JSON.stringify(item[key])!==JSON.stringify(old[key]));
+      if(fields.length)edits.push({kind,id:item.id,old,fields,from:item.planFrom,to:item.planDate});
+    }
+    for(const old of prior.values())edits.push({kind,id:old.id,old,removed:true});
+  }
+  return ()=>{
+    const actions=[];
+    for(const {kind,id,old,created,removed,fields,from,to,title} of edits){
+      const rows=d[kind],current=rows.find(x=>x.id===id);
+      if(removed?current:!current)return notify('内容已更新，无法撤销旧操作。');
+      if(created){
+        if(!['tasks','slots'].includes(kind))return notify('请到侧栏详情中归档这条记录。');
+        if(current.title!==title)return notify('记录已修改，未撤销。');
+        actions.push(()=>rows.splice(rows.indexOf(current),1));
+      }else if(removed)actions.push(()=>rows.push(old));
+      else actions.push(()=>{
+        for(const key of fields)current[key]=old[key];
+        if(kind==='tasks'&&to&&from!==to){
+          current.planFrom=old.dayPlans?.includes(to)?'':to;
+          current.planDate=old.dayPlans?.includes(from)?from:'';
+        }
+      });
+    }
+    for(const apply of actions)apply();
+    d.sync();render();
+  };
+}
+
+// Group unassigned projects in the same list without inventing parent IDs.
+export function projectGroups(d){
+  const planIds=new Set(d.plans.map(p=>p.id));
+  const goalIds=new Set(d.goals.map(g=>g.id));
+  const plans=d.plans.map(plan=>({...plan,projects:d.projects.filter(p=>p.planId===plan.id)}));
+  const loose=d.projects.filter(p=>!planIds.has(p.planId));
+  if(loose.length)plans.push({title:'未关联规划',projects:loose});
+  const groups=d.goals.map(goal=>({...goal,plans:plans.filter(p=>p.goalId===goal.id)}));
+  const unattached=plans.filter(p=>!goalIds.has(p.goalId));
+  if(unattached.length)groups.push({title:'未关联目标',plans:unattached});
+  return groups;
+}
 
 export function createOps({d,day,root,render,mutate,toast,slotIssue,esc,transfer,markers,updateMarker,endFocus,singleTaskSlot=false,sorted}){
   const orders=new Map();
@@ -44,21 +118,21 @@ export function createOps({d,day,root,render,mutate,toast,slotIssue,esc,transfer
     let content='';
     if(view==='tasks'){
       const all=order('tasks',d.tasks.filter(visible));
-      const current=t=>isOpenTask(t)&&t.date===date;
+      const current=t=>isOpenTask(t)&&onDay(t,date);
       content=group(date+' 待办',all.filter(current),taskRow)+
         group('其他待办',all.filter(t=>isOpenTask(t)&&!current(t)),taskRow)+
         group('已结束',all.filter(t=>!isOpenTask(t)),taskRow);
     }else if(view==='projects'){
       content=order('projects',d.projects.filter(visible)).map(p=>
-        row('project',p,`${p.done}/${p.total} · 下一步　${p.next}`,progress(p))).join('');
+        row('project',p,`${p.total?p.done+'/'+p.total:'未拆分'} · 下一步　${p.next?.trim()||'尚未指定'}`,progress(p))).join('');
     }else if(view==='calendar'){
       const slots=d.slots.filter(s=>visible(s)&&s.date===date&&(!s.taskId||countsForProgress(get('tasks',s.taskId))))
         .sort((a,b)=>a.start.localeCompare(b.start));
-      const pending=d.tasks.filter(t=>isOpenTask(t)&&t.date===date&&!slots.some(s=>s.taskId===t.id));
-      content=group(date+' 日程',slots,s=>row('slot',s,`${s.start} 至 ${s.end}${s.google?' · 模拟日历，只读':''}`))+
+      const pending=d.tasks.filter(t=>isOpenTask(t)&&onDay(t,date)&&!slots.some(s=>s.taskId===t.id));
+      content=group(date+' 日程',slots,s=>row('slot',s,`${s.start} 至 ${s.end}${s.google?(d.live?' · 日历，只读':' · 模拟日历，只读'):''}`))+
         group('未排时段',order('tasks',pending),taskRow);
     }else{
-      const notes=d.notes.filter(visible).sort((a,b)=>b.date.localeCompare(a.date));
+      const notes=d.notes.filter(visible).sort(byRecent);
       content=order('notes',notes).map(n=>row('note',n,[n.date,project(n)].filter(Boolean).join(' · '))).join('');
     }
     return `<div class="mt-shortcuts"><div class="mt-actions">${actions}</div>${content||'<p class="empty">暂无记录</p>'}</div>`;
@@ -111,7 +185,7 @@ export function createOps({d,day,root,render,mutate,toast,slotIssue,esc,transfer
     if(taskId&&!isOpenTask(task))return null;
     // Some previews keep one date/time pair on the task. Others keep the
     // original plan and allow one or more independent blocks per day.
-    const date=day(),allDates=kind==='feedback'||(task&&singleTaskSlot);
+    const date=day(),allDates=!d.live&&(kind==='feedback'||(task&&singleTaskSlot));
     const matches=kind==='slots'?[item]:d.slots.filter(s=>(allDates||s.date===date)&&(
       task?s.taskId===task.id:s.sourceKind===kind&&s.sourceId===id));
     const booked=matches.filter(editable);
@@ -171,7 +245,7 @@ export function createOps({d,day,root,render,mutate,toast,slotIssue,esc,transfer
   function propose(data,at){
     const {item,kind,slot,length,date}=data;
     const track=kind==='feedback'&&!data.task;
-    const syncPlan=singleTaskSlot&&data.task&&!d.slots.some(s=>s.taskId===data.task.id&&s!==slot);
+    const syncPlan=!d.live&&singleTaskSlot&&data.task&&!d.slots.some(s=>s.taskId===data.task.id&&s!==slot);
     const movePlan=syncPlan&&data.task.date!==date;
     sheet.innerHTML=`<form>
       <header><h2 id="mt-heading">${slot?'调整日程':track?'安排跟进':'加入日程'}</h2><button type="button" data-cancel aria-label="关闭">×</button></header>
@@ -179,7 +253,7 @@ export function createOps({d,day,root,render,mutate,toast,slotIssue,esc,transfer
       <p>${slot?'原时段 '+esc(slot.date)+' '+esc(slot.start)+' – '+esc(slot.end):track?'将创建并关联跟进任务':'新建 '+length+' 分钟时段'}。截止日期保留。</p>
       ${movePlan?`<p>任务计划日也将从 ${esc(data.task.date||'未安排')} 改为 ${esc(date)}。</p>`:''}
       ${track?`<label>跟进任务<input name="title" required maxlength="180" value="${esc('跟进 · '+item.title)}"></label>`:''}
-      <div class="mt-inputs"><label>日期<input name="date" type="date" readonly value="${date}"></label>
+      <div class="mt-inputs sp-fields"><label>日期<input name="date" type="date" readonly value="${date}"></label>
         <label>开始<input name="time" type="time" value="${clock(at)}" required></label></div>
       <div class="mt-result" aria-live="polite"></div>
       <footer><button type="button" data-cancel>取消</button><button type="submit">${slot?'保存调整':'确认安排'}</button></footer>
@@ -190,6 +264,7 @@ export function createOps({d,day,root,render,mutate,toast,slotIssue,esc,transfer
       const error=!start?'请填写开始时间':slot?.date===date&&start===slot.start?'请更改开始时间。':slotIssue(date,start,length,slot?.id);
       const fit=error?available(data,minutes(start||'09:00')):undefined;
       const box=form.querySelector('.mt-result');
+      renderSchedulePicker(time,box,{minutes:length,slots:otherSlots(data),omit:slot?.date===date?slot.start:null});
       box.innerHTML=`<b>${start?start+' – '+clock(end):'时间待定'}</b>
         <span>${esc(error||'可用时段')}</span>
         ${fit===undefined?'':`<button type="button" data-fit="${clock(fit)}">改到 ${clock(fit)} 的空档</button>`}`;
@@ -219,7 +294,7 @@ export function createOps({d,day,root,render,mutate,toast,slotIssue,esc,transfer
           t=d.addTask(follow,item.projectId||'',date);t.minutes=length;
         }
         if(kind==='feedback'){item.taskId=t.id;item.status='跟进中'}
-        const event=slot||{id:'mt'+(++sequence),taskId:t?.id||'',done:false,google:false,
+        const event=slot||{id:d.live?crypto.randomUUID():'mt'+(++sequence),taskId:t?.id||'',done:false,google:false,
           sourceKind:kind,sourceId:item.id,title:t?.title||item.title,
           projectId:kind==='projects'?item.id:t?.projectId??item.projectId??''};
         const primary=t&&slot&&t.date===slot.date&&t.time===slot.start;

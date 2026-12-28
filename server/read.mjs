@@ -96,12 +96,75 @@ export function report(s,unit,at){
     followups:activities.filter(e=>e.kind==='follow').length,progress,records};
 }
 
+// These are immutable task events, not a second set of project conclusions.
+// The sequence, rather than wall time, orders same-millisecond bulk edits.
+// Use the full journal on initial load; ordinary deltas add only the suffix.
+export function taskUpdates(s,after=0){
+  const rows=s.all(`SELECT j.seq,j.target AS task,j.parent AS project,j.at,j.day,j.actor,
+      j.op,j.state,r.completion,r.result,r.evidence,r.source,r.source_rev,r.source_hash
+    FROM journal j JOIN item t ON t.id=j.target AND t.kind='task'
+    LEFT JOIN task_result r ON r.seq=j.seq AND r.task=j.target
+    WHERE j.seq>? AND (
+      (j.op='state' AND (j.state IN ('done','cancelled') OR j.was IN ('done','cancelled'))) OR
+      (j.op='task-result' AND r.seq IS NOT NULL)
+    ) ORDER BY j.seq DESC`,after);
+  return rows.map(r=>{
+    const {seq,task,project,at,day,actor}=r;
+    const event={seq,id:r.op+':'+seq,task,project,at,day,actor};
+    if(r.op==='task-result')return {...event,id:'result:'+seq,kind:'result',
+      completion:'state:'+r.completion,result:r.result,evidence:r.evidence,
+      source:r.source,sourceRev:r.source_rev,sourceHash:r.source_hash};
+    const kind=r.state==='done'?'done':r.state==='cancelled'?'cancelled':'reopened';
+    return {...event,kind,completion:kind==='done'?event.id:null};
+  });
+}
+
+// Only decisions belong in the project timeline. Do not copy the complete
+// journal or quote a progress description: its evidence may now be private.
+export function projectUpdates(s,after=0){
+  const rows=s.all(`SELECT j.seq,j.target AS project,j.at,j.day,j.actor,j.op,j.state,
+      CASE WHEN j.op IN ('state','milestone') THEN j.description END AS description
+    FROM journal j JOIN item p ON p.id=j.target AND p.kind='project'
+    WHERE j.seq>? AND (
+      j.op IN ('progress','backfill') OR
+      (j.op='state' AND (j.state='done' OR (j.was='done' AND j.state IN ('planned','active','paused')))) OR
+      (j.op='milestone' AND (j.description GLOB '验收里程碑 · *' OR j.description GLOB '重开里程碑 · *'))
+    ) ORDER BY j.seq DESC`,after);
+  const manual=new Map();
+  const events=rows.map(({seq,project,at,day,actor,op,state,description})=>{
+    const kind=op==='state'?(state==='done'?'accepted':'project-reopened'):
+      op==='milestone'?(description.startsWith('验收')?'milestone-accepted':'milestone-reopened'):'manual';
+    const event={id:kind+':'+seq,kind,seq,project,at,day,actor};
+    if(kind!=='manual')return {...event,description};
+    event.backfill=op==='backfill';
+    if(!manual.has(project))manual.set(project,[]);
+    manual.get(project).push(event);
+    return event;
+  });
+  // Each append-only progress insert has precisely one progress/backfill
+  // journal entry in the same transaction. Both orders survive tied clocks.
+  // A delta needs only the most recent matching rows for affected projects.
+  if(manual.size){
+    const ids=[...manual.keys()];
+    const sql='SELECT project,id FROM progress'+
+      (after?' WHERE project IN (SELECT value FROM json_each(?))':'')+' ORDER BY rowid DESC';
+    const positions=new Map();
+    for(const {project,id} of s.all(sql,...(after?[JSON.stringify(ids)]:[]))){
+      const i=positions.get(project)||0,entry=manual.get(project)?.[i];
+      if(entry){entry.recordId=id;positions.set(project,i+1)}
+    }
+  }
+  return events;
+}
+
 export function summary(s,at){
   const {first,last}=range('month',at),wk=range('week',at);
   const policy=privacyProjection(s);
   const result={version:s.epoch(),workspace:s.workspace,zone:s.zone,today:s.today(),demo:s.demo,
     items:s.all('SELECT * FROM item ORDER BY updated DESC,rowid DESC').map(itemRow),
     edges:s.all('SELECT * FROM edge ORDER BY rowid'),
+    taskUpdates:taskUpdates(s),
+    projectUpdates:projectUpdates(s),
     progress:s.all('SELECT * FROM progress ORDER BY confirmed DESC,rowid DESC').map(p=>maskProgress(p,policy)),
     activities:s.all('SELECT * FROM activity ORDER BY at DESC,rowid DESC'),
     bodies:s.all('SELECT * FROM body ORDER BY rowid'),

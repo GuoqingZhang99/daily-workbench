@@ -20,7 +20,7 @@
 :root[data-wb-surface=dark] :is(.calendar .cal-day,.week-strip .daypick):focus-visible{
   outline:2px solid var(--wb-ink);outline-offset:-3px
 }
-:root[data-wb-surface=dark] .calendar .cal-day.real>span{color:var(--wb-fg)}
+:root[data-wb-surface=dark] .calendar .cal-day.real>.cal-date{color:var(--wb-fg)}
 :root[data-wb-surface=dark] .calendar .cal-day.real strong{
   text-decoration:underline;text-underline-offset:3px
 }
@@ -28,7 +28,18 @@
   background:var(--wb-base);color:var(--wb-ink)
 }
 :root[data-wb-surface=dark] .calendar .cal-day small{color:var(--wb-warm)}
+:root[data-wb-surface=dark] .calendar .cal-day .cal-local-count{color:var(--wb-ink)}
+:root[data-wb-surface=dark] :is(.cal-slot time span,.cal-slot small){color:var(--wb-dim)}
 :root[data-wb-surface=dark] .calendar .cal-day .gc-day{color:var(--cal-google);overflow-wrap:anywhere}
+:root[data-wb-surface=dark] .cal-periods{
+  --cp-ink:var(--wb-fg);--cp-secondary:var(--wb-dim);--cp-tint:var(--wb-chosen);
+  --cp-rule:var(--wb-stroke);--cp-hair:var(--wb-rule);
+  background:var(--wb-panel);color:var(--wb-ink)
+}
+:root[data-wb-surface=dark] .calendar .cal-day .cal-period-mark{
+  background:var(--wb-base);color:var(--wb-fg)
+}
+:root[data-wb-surface=dark] .calendar .cal-day .cal-period-mark small{color:inherit}
 @media(max-width:760px){
   :root[data-wb-surface=dark] .calendar .cal-day .gc-day{padding-inline:0}
 }
@@ -128,3 +139,21 @@
 :root[data-wb-surface=dark] .pl-conflict-strip .pl-link{color:var(--wb-warm)}
 :root[data-wb-surface=dark] .pl-flag:hover{color:var(--wb-ink)}
 :root[data-wb-surface=dark] .pl-clear{color:var(--wb-done)}
+
+:root[data-wb-surface=dark] #desk .calendar:is(.week,.wg-single).wg-grid{
+  --wg-rule:var(--wb-rule);--wg-soft:color-mix(in srgb,var(--wb-rule) 60%,var(--wb-base));
+  --wg-dim:var(--wb-dim);--wg-accent:var(--wb-fg);
+  --wg-sel:color-mix(in srgb,var(--wb-fg) 7%,var(--wb-base));
+  --wg-pine:#90debd;--wg-blue:#a9cefa;--wg-lilac:#c2bcff;--wg-apricot:#efbf91;--wg-google:#a5caff;
+  background:var(--wb-base);color:var(--wb-ink)
+}
+:root[data-wb-surface=dark] .wg-grid .wg-head{background:var(--wb-panel);--wg-pick:color-mix(in srgb,var(--wb-fg) 13%,var(--wb-panel))}
+:root[data-wb-surface=dark] .wg-grid .wg-due-list{
+  background:var(--wb-panel);color:var(--wb-ink);border-color:var(--wb-stroke);box-shadow:0 6px 26px #0005
+}
+:root[data-wb-surface=dark] .wg-grid:is(.week,.wg-single) .wg-head .cal-day{background:transparent;color:var(--wb-ink)}
+:root[data-wb-surface=dark] .wg-grid .cal-day .cal-date strong{color:var(--wb-ink)}
+:root[data-wb-surface=dark] .wg-grid .cal-day.real .cal-date strong{color:white;text-decoration:none}
+:root[data-wb-surface=dark] .wg-grid .wg-meta .cal-local-count{color:var(--wb-dim)}
+:root[data-wb-surface=dark] .wg-grid .wg-ink{background:color-mix(in srgb,var(--wg-tone) 18%,var(--wb-base))}
+:root[data-wb-surface=dark] .wg-grid .wg-free .wg-ink{background:var(--wb-base)}

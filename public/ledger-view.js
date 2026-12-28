@@ -1,4 +1,4 @@
-import {d,s,panel,task,proj,rows,h,art,tag,ic,due,relative,tick,heading,filters,link,empty,meter,tone,setup,redraw,formEnd,update,fields,onError,modal,finish,tell,shift,clock,mins,assign,conflict,choices,md,pct,focusButton,canWork} from './tree-base.js';
+import {d,s,panel,task,proj,rows,h,art,tag,ic,due,relative,tick,heading,filters,link,empty,meter,tone,setup,redraw,formEnd,update,fields,onError,modal,finish,tell,shift,clock,mins,assign,conflict,choices,md,pct,projectRatio,focusButton,canWork,locate,timing,appointment} from './tree-base.js';
 
 import {chooseOrder,sorting} from './tree-arrange.js';
 import {stageAttributes,stageLabel} from './preview-stage.js';
@@ -24,7 +24,7 @@ function taskTitle(t){
 }
 function cell(key,t){
   const project=proj(t.projectId)?.title||'独立任务';
-  const priority=['','低','中','高'][t.priority];
+  const priority=['未设置','低','中','高'][t.priority];
   const urgent=due(t)?'late':t.due===d.today&&!t.done?'peru':'';
   const content={
     title:key==='title'?taskTitle(t):'',
@@ -48,10 +48,12 @@ function inlineForm(t){
 }
 function line(t,keys){
   const selected=picks.has(t.id);
+  const display=d.live?{...t,...timing(t)}:t;
+  const cells=keys.map(k=>cell(k,display)).join('');
   const cls='grid-line'+(t.done?' completed':'')+(batch&&selected||editing===t.id?' selected':'');
-  if(batch&&!canWork(t))return `<div class="${cls}" data-task="${t.id}" style="${tone(t.projectId)}"><span class="good" title="已结束任务不参与排期">${t.done?art('check',13):'—'}</span>${keys.map(k=>cell(k,t)).join('')}</div>`;
-  if(batch)return tag(`<span class="box">${selected?art('check',12):''}</span>${keys.map(k=>cell(k,t)).join('')}`,'select:'+t.id,cls,`role="checkbox" aria-checked="${selected}" aria-label="选择 ${h(t.title)}" data-task="${t.id}" style="${tone(t.projectId)}"`);
-  return `<div class="${cls}" data-task="${t.id}" style="${tone(t.projectId)}">${tick(t)}${keys.map(k=>cell(k,t)).join('')}${focusButton(t)}</div>${editing===t.id?inlineForm(t):''}`;
+  if(batch&&!canWork(t))return `<div class="${cls}" data-task="${t.id}" style="${tone(t.projectId)}"><span class="good" title="已结束任务不参与排期">${t.done?art('check',13):'—'}</span>${cells}</div>`;
+  if(batch)return tag(`<span class="box">${selected?art('check',12):''}</span>${cells}`,'select:'+t.id,cls,`role="checkbox" aria-checked="${selected}" aria-label="选择 ${h(t.title)}" data-task="${t.id}" style="${tone(t.projectId)}"`);
+  return `<div class="${cls}" data-task="${t.id}" style="${tone(t.projectId)}">${tick(t)}${cells}${focusButton(t)}</div>${editing===t.id?inlineForm(display):''}`;
 }
 function columnHeader(key){
   const active=sorting.order===key,desc=active&&sorting.desc;
@@ -75,14 +77,22 @@ function projects(){
   return `<section class="related-projects">
     ${heading('进行中的项目',data.length,`<div class="inline">${tag(showAll?'收起':'展开','more')+link('查看全部','projects')}</div>`)}
     <div class="proj-head proj-grid"><span>项目</span><span>下一步</span><span>截止</span><span>进度</span></div>
-    ${data.slice(0,showAll?data.length:6).map((p,i)=>`<div class="proj-grid" style="${tone(p.id)}">
+    ${data.slice(0,showAll?data.length:6).map((p,i)=>{
+      const linked=task(p.nextId),next=p.next?.trim()||linked?.title||'尚未指定';
+      const ratio=projectRatio(p),progress=p.total?`<span>${pct(p)}%</span>${meter(p)}`:`<span>${ratio}</span>`;
+      return `<div class="proj-grid" style="${tone(p.id)}">
       ${tag(`<i>${art(['bolt','folder','book','jobs','chart','image','records','goal','notes'][i%9],13)}</i><span class="cut">${h(p.title)}</span>`,'project:'+p.id,'p-title',`title="${h(p.title)}"`)}
-      ${tag(`<span class="cut">${h(p.next)}</span>`,p.nextId?'task:'+p.nextId:'project:'+p.id,'next-action',`title="${h(p.next)}"`)}
-      <small>${md(p.due)}</small>${tag(`<span>${pct(p)}%</span>${meter(p)}`,'source:'+p.id,'p-bar','aria-label="进展依据 '+h(p.title)+'"')}
-    </div>`).join('')}
+      ${tag(`<span class="cut">${h(next)}</span>`,linked?'task:'+linked.id:'project:'+p.id,'next-action',`title="${h(next)}"`)}
+      <small>${md(p.due)}</small>${tag(progress,'source:'+p.id,'p-bar',`aria-label="进展依据 ${h(p.title)}，${ratio}"`)}
+    </div>`}).join('')}
   </section>`;
 }
 function main(){
+  if(d.live){
+    const visible=new Set(current().filter(canWork).map(t=>t.id));
+    for(const id of picks)if(!visible.has(id))picks.delete(id);
+    if(editing&&!task(editing)){drafts.delete(editing);editing=''}
+  }
   const tools=batch?'':(rows().some(canWork)?tag(art('calendar',13)+'批量排期','multi'):'')+ic('settings','调整显示列','cols');
   const actions=`<div class="row selection">
     <span>已选 ${picks.size} 项</span><div class="inline">
@@ -113,9 +123,10 @@ function preview(){
     <small>按当前行序安排，原时段将被替换，截止日期保持不变。</small>
     <div id="changes" aria-live="polite"></div>${formEnd('确认排期')}</form>`,(v,form)=>{
     const plan=calculate(form);if(!plan)return;
-    undo={day:s.day,view:s.view,selected:s.selected,
-      history:plan.map(({t})=>({t,date:t.date,time:t.time,minutes:t.minutes}))};
-    for(const row of plan)assign(row.t,v.date,row.time,row.t.minutes);
+    undo={day:s.day,view:s.view,selected:s.selected,history:plan.map(({t,time,prior,slot})=>{
+      const moved=assign(t,v.date,time,prior.minutes,slot);
+      return {t,date:prior.date,time:prior.time,minutes:prior.minutes,moved,expected:{date:v.date,start:time}};
+    })};
     d.sync();reset();s.day=v.date;s.view='open';s.selected=list[0].id;
     finish(`已安排 ${list.length} 项任务`);
   });
@@ -123,13 +134,14 @@ function preview(){
     const v=Object.fromEntries(new FormData(form)),dest=form.querySelector('#changes');
     let start=mins(v.time);
     const rows=list.map(t=>{
-      const time=clock(start),end=clock(start+t.minutes);
-      start+=t.minutes+Number(v.buffer);
-      return {t,time,end,error:conflict(v.date,time,t.minutes,[...picks])};
+      const slot=appointment(t),prior={...timing(t,slot)};
+      const time=clock(start),end=clock(start+prior.minutes);
+      start+=prior.minutes+Number(v.buffer);
+      return {t,time,end,prior,slot,error:conflict(v.date,time,prior.minutes,[...picks])};
     });
     const error=rows.find(r=>r.error)?.error;
-    dest.innerHTML=rows.map(({t,time,end,error})=>`<div class="batch-line"><span class="cut">${h(t.title)}</span>
-      <small>${md(t.date)} ${t.time}</small>${art('arrow',12)}
+    dest.innerHTML=rows.map(({t,time,end,error,prior})=>`<div class="batch-line"><span class="cut">${h(t.title)}</span>
+      <small>${md(prior.date)} ${prior.time}</small>${art('arrow',12)}
       <span class="${error?'late':''}">${time} 至 ${end}</span></div>`).join('');
     form.querySelector('.error').textContent=error||'';
     form.querySelector('[type=submit]').disabled=!!error||!v.time||!v.date;
@@ -150,7 +162,7 @@ function ready(){
     const v=Object.fromEntries(new FormData(form));
     if(!update(t,v,form))return;
     drafts.delete(t.id);editing='';undo=null;
-    if(!rows().includes(t)){s.day=t.done?t.completedOn||t.date:t.date;s.view=t.done?'done':canWork(t)?'open':'all'}
+    if(!rows().includes(t))locate(t,v.date);
     finish('已更新任务');
     document.querySelector(`[data-task="${t.id}"]`)?.scrollIntoView({block:'nearest'});
   };
@@ -194,13 +206,16 @@ setup({name:'任务表格',main,ready,reset,locked:()=>batch||!!editing,sorted:(
     if(cmd==='undo'&&undo){
       if(editing||batch)return tell('请先结束行内编辑或批量操作。');
       const {history,day,view,selected}=undo;
-      const moving=history.map(row=>row.t.id);
+      const moving=history.map(row=>row.moved);
       // Validate the complete original timetable before restoring any row.
       for(const row of history){
-        const hit=conflict(row.date,row.time,row.minutes,moving);
+        if(d.live&&(!d.slots.includes(row.moved)||!d.tasks.includes(row.t)||row.moved.date!==row.expected.date||
+          row.moved.start!==row.expected.start||row.moved.end!==clock(mins(row.expected.start)+row.minutes)))
+          return tell('时段已变更，未撤销批量排期。');
+        const hit=conflict(row.date,row.time,row.minutes,[],moving);
         if(hit)return tell('原时段已被占用，未撤销批量排期。'+hit);
       }
-      for(const row of history)assign(row.t,row.date,row.time,row.minutes);
+      for(const row of history)assign(row.t,row.date,row.time,row.minutes,row.moved);
       undo=null;d.sync();Object.assign(s,{day,view,selected});return finish('已恢复原时段');
     }
     redraw(control.dataset.cmd);

@@ -1,0 +1,191 @@
+/* Use the width of the task pane, not the width of the browser. */
+.project-flow,.pf-editor{
+  --pf-line:var(--wb-rule,var(--line));
+  --pf-fg:var(--wb-fg,var(--accent));
+  --pf-soft:var(--wb-soft,#f4f6fa);
+  --pf-ink:var(--wb-ink,var(--ink));
+  --pf-sub:var(--wb-dim,var(--sub));
+  --pf-wait:var(--wb-warm,#995218);
+  --pf-ok:var(--wb-done,#207157);
+  --pf-shade:var(--wb-chosen,#e7efed);
+  font-variant-numeric:tabular-nums;
+}
+.project-flow{min-width:0;container:project-flow/inline-size}
+.project-flow .phead{flex-wrap:wrap}
+.project-flow .phead .pf-waiting{font-size:12px;color:var(--pf-wait);margin-right:4px}
+.project-flow .empty{padding:16px 4px}
+.project-flow .pf-views{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:4px 8px;padding:5px 0 7px;min-width:0;font-size:12px
+}
+.project-flow .pf-modes{
+  display:inline-flex;gap:2px;align-items:center;border-radius:7px;
+  background:var(--pf-soft);padding:2px;min-width:0
+}
+.project-flow .pf-views :is(button,select){
+  font:inherit;line-height:1.4;min-height:26px;min-width:0;width:auto;
+  border:0;border-radius:5px;box-shadow:none;display:inline-flex;
+  align-items:center;justify-content:center;gap:4px;padding:3px 9px;
+  background:transparent;white-space:nowrap;color:var(--pf-sub);cursor:pointer
+}
+.project-flow .pf-views select{padding-inline:6px;background-color:var(--pf-soft);max-width:100%}
+.project-flow .pf-views option{background-color:var(--pf-soft);color:var(--pf-ink)}
+.project-flow .pf-views :is(button,select):focus-visible{outline:2px solid var(--pf-fg);outline-offset:1px}
+.project-flow .pf-views button:hover{background:var(--pf-shade);color:var(--pf-fg)}
+.project-flow .pf-views button:is([aria-pressed=true],[aria-expanded=true]){
+  color:var(--pf-fg);font-weight:600;background:var(--pf-shade)
+}
+.project-flow .pf-views .pf-graph-toggle{color:var(--pf-fg);padding-inline:6px}
+.project-flow .pf-graph-toggle[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+@container project-flow (width<345px){
+  .project-flow .pf-views{column-gap:4px}
+  .project-flow .pf-views button{padding-inline:5px}
+  .project-flow .pf-views select{padding-inline:3px;font-size:11.5px}
+  .project-flow .pf-views .pf-graph-toggle{gap:2px;padding-inline:2px}
+}
+.pf-list{
+  --columns:20px minmax(0,1fr) 77px 49px 100px 44px 25px 25px;
+  max-height:min(490px,55dvh);min-height:0;overflow:auto;
+  scrollbar-width:thin;border-bottom:1px solid var(--pf-line);
+}
+.pf-list:focus-visible,.pf-list :is(button,a):focus-visible{outline:2px solid var(--pf-fg);outline-offset:-2px}
+.pf-list .pf-cols,body[data-screen=item] .project-flow .pf-task.task-row[data-item]{
+  display:grid;grid-template-columns:var(--columns);column-gap:4px;align-items:center;
+  padding:2px 1px;margin:0;min-width:0;line-height:1.4;
+}
+.pf-list .pf-cols{
+  font-size:12px;color:var(--pf-sub);position:sticky;inset-block-start:0;z-index:1;
+  background:var(--pf-soft);min-height:25px;
+}
+.pf-cols span:first-child{grid-column:2}
+.pf-cols span:nth-child(2){padding-left:4px}
+.pf-cols span:nth-child(n+3){text-align:center}
+.pf-list .pf-task{font-size:13px;min-height:33px;border-color:var(--pf-line)}
+.pf-list .pf-task:hover{background:color-mix(in srgb,var(--pf-soft) 75%,transparent)}
+.pf-band{display:flex;align-items:center;gap:6px;padding:4px 4px;font-size:12px;color:var(--pf-sub);min-height:26px}
+.pf-band b{font-size:11px;line-height:1.6;font-weight:600;color:var(--pf-fg)}
+.pf-band span{font-weight:600}
+.pf-band small{font-size:11px}
+.pf-band::after{content:'';height:1px;flex:auto;background:var(--pf-line);margin-left:4px}
+.pf-list .task-title,.pf-relation span{
+  display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;
+}
+.pf-list .task-title{font-size:13px;color:var(--pf-ink);padding:3px 0;font-weight:500}
+.pf-list .completed .task-title{font-weight:400;color:var(--pf-sub)}
+.pf-list .pf-name{display:flex;align-items:center;gap:4px;min-width:0;grid-column:2}
+.pf-list .pf-name .task-title{min-width:0;flex:0 1 auto}
+.pf-list .pf-name .tr-action{font-size:11.5px;padding-inline:4px;letter-spacing:0}
+.pf-list .task-title:hover{text-decoration:underline;color:var(--pf-fg)}
+.pf-list .pf-stage,.pf-list .due,.pf-list .pf-relation{font-size:12px;color:var(--pf-sub)}
+body[data-screen=item] .project-flow .task-row.pf-task>.due{
+  grid-area:auto;margin:0;text-align:center;max-width:none;white-space:nowrap;
+}
+.pf-list .due.late{color:var(--wb-urgent,#b43624)}
+.pf-list .pf-relation{display:flex;gap:4px;align-items:center;min-width:0;text-align:left}
+.pf-list .pf-relation svg{flex:none}
+.pf-list .pf-wait .pf-relation{color:var(--pf-wait)}
+.pf-list .pf-stage,.pf-list .pf-relation{height:26px;padding:2px 4px;border-radius:4px}
+.pf-list .pf-stage{text-align:center;white-space:nowrap}
+.pf-list .pf-task:is([data-state=doing],[data-state=done]) .pf-stage{color:var(--pf-ok)}
+.pf-list .pf-task[data-state=waiting] .pf-stage{color:var(--pf-wait)}
+.pf-list :is(button.pf-stage,button.pf-relation):hover{background:var(--pf-shade);color:var(--pf-fg)}
+body[data-screen=item] .project-flow .pf-task.task-row>.icon{
+  margin:0;padding:0;min-width:0;min-height:25px;width:25px;height:25px;color:var(--pf-sub);border-radius:4px;
+}
+body[data-screen=item] .project-flow .pf-task.task-row>.round{
+  margin:0 auto;min-width:16px;width:16px;min-height:16px;height:16px;border-radius:50%;
+}
+body[data-screen=item] .project-flow .task-row.pf-wait>.round{color:var(--pf-wait);border:0;background:none}
+.pf-list .round:disabled{cursor:default}
+.pf-list .pf-time{
+  min-width:0;display:flex;align-items:center;justify-content:center;gap:3px;
+  font-size:12px;line-height:1.4;color:var(--pf-fg);border-radius:4px;white-space:nowrap;
+  height:26px;padding:0;overflow:hidden;
+}
+.pf-list .pf-time small{font-size:10px}
+.pf-list :is(.pf-unset,.pf-past){color:var(--pf-sub)}
+.pf-list :is(button,a).pf-time:hover{color:var(--pf-fg);background:var(--pf-shade);text-decoration:underline}
+@container project-flow (width < 500px){
+  .pf-list{--columns:19px minmax(0,1fr) 50px 49px 24px 24px}
+  .pf-list .pf-cols{display:none}
+  body[data-screen=item] .project-flow .pf-task.task-row[data-item]{
+    row-gap:0;padding-block:3px;
+  }
+  .pf-list .pf-task .pf-relation{grid-area:2/2;padding-inline:0;height:22px}
+  .pf-list .pf-task .pf-stage{grid-area:1/4}
+  .pf-list .pf-task .pf-time{grid-area:2/3/3/5;height:22px}
+  body[data-screen=item] .project-flow .task-row.pf-task>.due{grid-area:2/5/3/7}
+  .pf-list .pf-task .peek-btn{grid-area:1/5}
+  .pf-list .pf-task .pf-more{grid-area:1/6}
+  .pf-list .pf-task .pf-name{grid-area:1/2/2/4}
+  .pf-list .task-title{
+    grid-area:1/2/2/4;white-space:normal;overflow-wrap:anywhere;line-height:1.4;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding:0;
+  }
+}
+@container project-flow (width < 315px){
+  .project-flow .phead .pf-waiting{display:none}
+  .pf-list{--columns:19px minmax(0,1fr) 47px 46px 23px 23px}
+  .pf-list .pf-time{font-size:11px}
+  .pf-list .pf-relation svg{display:none}
+}
+#modal:has(.pf-editor){width:min(438px,95vw);border-radius:12px}
+#modal:has(.pf-editor) :is(.modal-head,.modal-foot){padding:9px 14px}
+#modal:has(.pf-editor) .modal-head h2{font-size:16px}
+#modal:has(.pf-editor) .modal-body{padding:0 16px 8px}
+#modal:has(.pf-editor) .modal-foot button{font-size:13px;min-height:31px;padding:5px 12px}
+.pf-editor{font-size:13px;min-width:0;line-height:1.5;overflow-wrap:anywhere;color:var(--pf-ink)}
+.pf-editor p{font-size:12px;margin:4px 0;color:var(--pf-sub)}
+.pf-editor [hidden]{display:none!important}
+.pf-editor .pf-modal-title{display:flex;align-items:center;gap:7px;padding:12px 0}
+.pf-modal-title strong{min-width:0;flex:auto;font-size:14px;max-height:4.5em;overflow:auto}
+.pf-modal-title svg{flex:none;color:var(--pf-fg)}
+.pf-editor small{font-size:12px;color:var(--pf-sub)}
+.pf-modal-title small{white-space:nowrap}
+.pf-group{border-top:1px solid var(--pf-line);padding:7px 0 8px}
+.pf-choice-title{display:flex;align-items:center;gap:4px}
+.pf-choice-title:has(+[data-pf-selected]:not([hidden])){margin-bottom:4px}
+.pf-choice-title strong{font-size:13px;font-weight:600}
+.pf-choice-title [data-pf-count]{font-size:12px;color:var(--pf-sub);margin-right:auto}
+.pf-choice-title button,.pf-new button{
+  color:var(--pf-fg);display:inline-flex;align-items:center;gap:4px;min-height:26px;
+  padding:2px 5px;white-space:nowrap;font-size:12px;border-radius:4px;
+}
+.pf-editor button:disabled{cursor:default}
+.pf-editor button:not(:disabled):hover,.pf-editor button:is([aria-pressed=true],[aria-expanded=true]){background:var(--pf-shade)}
+.pf-editor :is(button,a):focus-visible{outline:2px solid var(--pf-fg);outline-offset:-2px}
+.pf-editor [data-pf-selected]{display:flex;flex-wrap:wrap;align-items:center;gap:5px;max-height:min(15dvh,108px);overflow:auto;scrollbar-width:thin}
+.pf-tag{
+  display:inline-flex;align-items:center;background:var(--pf-soft);border-radius:4px;
+  min-width:0;max-width:100%;font-size:12px;line-height:1.4;color:var(--pf-ink);
+}
+.pf-tag a{min-width:0;max-width:100%;padding:4px 6px;color:inherit;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.pf-tag a:hover{text-decoration:underline}
+.pf-tag small{display:flex;align-items:center;gap:3px;padding:2px 6px;flex:none;font-size:11px;white-space:nowrap}
+.pf-tag small svg{flex:none}
+.pf-tag button{display:grid;place-items:center;flex:none;width:24px;height:24px;color:var(--pf-sub);border-radius:4px}
+.pf-tag button:hover{color:var(--pf-fg)}
+.pf-tag a svg{vertical-align:-2px;margin-right:3px;color:var(--pf-ok)}
+.pf-tag.pf-hold{color:var(--pf-wait);background:color-mix(in srgb,var(--pf-wait) 8%,transparent)}
+.pf-editor input:is(.pf-search,#pf-add-title){width:100%;font-size:13px;min-height:31px;margin:4px 0;padding:5px 8px;border-radius:5px}
+.pf-choices{max-height:min(28dvh,198px);overflow:auto;scrollbar-width:thin}
+.pf-option{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;
+  align-items:center;min-height:32px;padding:6px;border-bottom:1px solid var(--pf-line);cursor:pointer;
+}
+.pf-option input{margin:0}
+.pf-option:hover{background:var(--pf-soft)}
+.pf-option:has(:checked){background:var(--pf-shade)}
+.pf-new{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px 6px;padding:7px 0 2px;border-top:1px solid var(--pf-line)}
+.pf-new label{font-weight:600}
+.pf-new :is(input,p,.pf-matches){grid-column:1/-1}
+.pf-matches{max-height:95px;overflow:auto}
+.pf-matches button{width:100%;min-height:30px;justify-content:space-between;gap:8px}
+.pf-matches button span{min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.pf-matches button small{flex:none;font-size:11px}
+@media(max-width:425px){
+  #modal:has(.pf-editor) .modal-body{padding-inline:12px}
+  .pf-choice-title button{min-height:30px}
+  .pf-tag button{width:28px;height:28px}
+  .pf-option{min-height:36px}
+}
