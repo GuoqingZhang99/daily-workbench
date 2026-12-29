@@ -471,6 +471,8 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
       }finally{original.disabled=false;f.openingProject=false}
     }
     const live={
+      workspace,
+      calendarChecked:day=>Boolean(google?.enabled&&google.mode==='live'&&day>=google.start&&day<google.end),
       now:minuteInZone,
       changed:()=>schedule(f),
       timer(kind,taskId){

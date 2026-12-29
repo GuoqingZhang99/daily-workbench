@@ -84,7 +84,7 @@ function unfinished(doc,replacePane=false){
   // one iframe does not fire it, so ask the same model about ALL its drafts.
   if(replacePane&&doc.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-drafts',{cancelable:true})))return true;
   if(doc.querySelector('dialog[open] form,.inline-form,[contenteditable=true]:focus'))return true;
-  if([...doc.querySelectorAll('.pl-window-form input[data-applied]')].some(el=>el.value!==el.dataset.applied))return true;
+  if([...doc.querySelectorAll('.pl-window-form [data-applied]')].some(el=>el.value!==el.dataset.applied))return true;
   return [...doc.querySelectorAll('textarea:not([data-lib-text]),input[name=title],input[name=quick],input[name=t]')]
     .some(el=>!el.readOnly&&!el.closest('dialog:not([open])')&&el.value!==el.defaultValue);
 }
@@ -97,22 +97,30 @@ function calendarRoute(key){
 export function readViewPosition(fragment){
   const [key,coords,extra]=fragment.split('~');
   if(extra!==undefined||!coords||coords.length>90)return;
-  const [layout,rail,day,minute,mode,density,full,home,from,until,other]=coords.split(',');
+  const [layout,rail,day,minute,mode,density,full,home,from,until,step,other]=coords.split(',');
   if(other!==undefined||!layoutById.has(layout)||(!workspaceBookmark(key)&&key!==layout)||
      !['','1','0'].includes(rail)||day&&!calendarDay(day)||
      minute&&(!/^\d{1,4}$/.test(minute)||Number(minute)>1440)||
-     !['','day','week','agenda'].includes(mode)||!['','relaxed','compact'].includes(density)||
+     !(['','day','week','agenda','agenda-day'].includes(mode)||
+       key==='calendar/month'&&['month-agenda','month-due','month-projects'].includes(mode))||
+     !['','relaxed','compact'].includes(density)||
+     step!==undefined&&!['','5','15'].includes(step)||
      !['1','0'].includes(full)||home&&!calendarDay(home))return;
   if((from||until)&&(!/^\d{1,4}$/.test(from)||!/^\d{1,4}$/.test(until)||
      Number(from)>=Number(until)||Number(until)>1440))return;
   const calendar=calendarRoute(entrySection(key))&&day?{date:day}:null;
   if(calendar){
+    if(key==='calendar/month'&&mode.startsWith('month-'))calendar.monthSection=mode.slice(6);
     if(density)calendar.calendarDensity=density;
     if(minute)calendar.initialMinute=Number(minute);
+    if(from)calendar.planWindow={start:Number(from),end:Number(until),...(step?{step:Number(step)}:{})};
+    if(mode==='agenda'||mode==='agenda-day'){
+      calendar.calendarList=true;calendar.planSpan=mode==='agenda-day'?'day':'week';
+      calendar.locateAgenda=true;
+    }
     if(key==='calendar/planner'){
-      calendar.planMode=mode||'week';
+      calendar.planMode=calendar.calendarList?'agenda':mode||'week';
       calendar.planAllDay=full==='1';
-      if(from)calendar.planWindow={start:Number(from),end:Number(until)};
     }
   }
   return {key,layout,rail,calendar,home:home||''};
@@ -172,9 +180,12 @@ function mountViewSwitch({rail,activeLayout,currentPane,currentDay}){
       const pad=grid?.closest('.wg-grid.week')?grid.offsetTop:0;
       const minute=grid?.clientHeight?Math.round(start+Math.max(0,grid.parentElement.scrollTop-pad)*(end-start)/grid.clientHeight):'';
       const planner=page?.querySelector('[data-plan-root]');
+      const range=planner??page?.querySelector('.cal-toolbar');
+      const monthTab=page?.querySelector('[data-cm-tab][aria-pressed=true]')?.dataset.cmTab;
+      const mode=monthTab?'month-'+monthTab:planner?.dataset.plView==='agenda'&&planner.dataset.planSpan==='day'?'agenda-day':planner?.dataset.plView;
       const density=planner?.dataset.planDensity??page?.querySelector('[data-wg-action=density]')?.value;
-      const coords=[layout,overlay.matches?'':Number(!rail.hidden),date,minute,planner?.dataset.plView,
-        density,Number(planner?.dataset.planAllDay==='true'),currentDay(),planner?.dataset.windowStart,planner?.dataset.windowEnd].join(',');
+      const coords=[layout,overlay.matches?'':Number(!rail.hidden),date,minute,mode,
+        density,Number(planner?.dataset.planAllDay==='true'),currentDay(),range?.dataset.windowStart,range?.dataset.windowEnd,range?.dataset.windowStep].join(',');
       const destination=new URL('/',location.origin);
       destination.port=String(target);
       destination.hash=key+'~'+coords;
@@ -288,6 +299,10 @@ export function mountWorkspace({rail,activeLayout,month}){
   }
   function request(){
     pending=route;initial='';
+    if(calendarRoute(route)&&calendarStart){
+      pane.calendarStart=calendarStart;
+      calendarStart=null;
+    }
     loading();
     pane.contentWindow.postMessage({type:'desk:open',route,mode:activeLayout()},location.origin);
   }
@@ -302,6 +317,9 @@ export function mountWorkspace({rail,activeLayout,month}){
     const section=entrySection(key);
     if(!section)return;
     if(!route)focus=document.querySelector('body > iframe.show')?.returnFocus;
+    if(!route&&key==='calendar/planner'&&activeLayout()==='week'&&calendarDay(homeDay?.date)){
+      calendarStart??={date:homeDay.date,planMode:'week',planSpan:'week'};
+    }
     route=section;
     if(!calendarRoute(route)&&homeDay)month?.update(homeDay);
     address(workspaceBookmark(key)||section);

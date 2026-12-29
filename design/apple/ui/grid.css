@@ -5,22 +5,39 @@
   color:var(--ap-ink);
   font-variant-numeric:tabular-nums;
 }
-.pl-shell [data-pl-tone=blue]    { --stripe:#2585ff; --shade:#e1efff; --paint:#0759b3 }
-.pl-shell [data-pl-tone=pine]    { --stripe:#00ae82; --shade:#d9f5ed; --paint:#006652 }
-.pl-shell [data-pl-tone=lilac]   { --stripe:#9764ff; --shade:#eee7ff; --paint:#6338b9 }
-.pl-shell [data-pl-tone=apricot] { --stripe:#ff8a00; --shade:#ffefdb; --paint:#954708 }
-.pl-shell [data-pl-tone=neutral] { --stripe:#80899e; --shade:#ebedf3; --paint:#47516b }
-.pl-shell [data-pl-tone=google]  { --stripe:#3875cc; --shade:#e6effc; --paint:#28538e }
+:is(.pl-shell [data-pl-tone=blue],.wg-grid .wg-event[data-wg-tone=blue])    { --stripe:#2585ff; --shade:#e1efff; --paint:#0759b3 }
+:is(.pl-shell [data-pl-tone=pine],.wg-grid .wg-event[data-wg-tone=pine])    { --stripe:#00ae82; --shade:#d9f5ed; --paint:#006652 }
+:is(.pl-shell [data-pl-tone=lilac],.wg-grid .wg-event[data-wg-tone=lilac])   { --stripe:#9764ff; --shade:#eee7ff; --paint:#6338b9 }
+:is(.pl-shell [data-pl-tone=apricot],.wg-grid .wg-event[data-wg-tone=apricot]) { --stripe:#ff8a00; --shade:#ffefdb; --paint:#954708 }
+:is(.pl-shell [data-pl-tone=neutral],.wg-grid .wg-event[data-wg-tone=neutral]) { --stripe:#80899e; --shade:#ebedf3; --paint:#47516b }
+:is(.pl-shell [data-pl-tone=google],.wg-grid .wg-event[data-wg-tone=google])  { --stripe:#3875cc; --shade:#e6effc; --paint:#28538e }
 :root[data-wb-surface=dark] .pl-shell .pl-week :is(.pl-gridbox,.pl-agenda) {
   --ap-warning:#ffc08d;
   --ap-overlap:#ff975a;
 }
-:root[data-wb-surface=dark] .pl-shell [data-pl-tone=blue]    { --stripe:#429bff; --shade:#193859; --paint:#c1dfff }
-:root[data-wb-surface=dark] .pl-shell [data-pl-tone=pine]    { --stripe:#29caa5; --shade:#153e38; --paint:#a7f2dd }
-:root[data-wb-surface=dark] .pl-shell [data-pl-tone=lilac]   { --stripe:#a881ff; --shade:#3c2d58; --paint:#e1ceff }
-:root[data-wb-surface=dark] .pl-shell [data-pl-tone=apricot] { --stripe:#ffa548; --shade:#50351f; --paint:#ffdbad }
-:root[data-wb-surface=dark] .pl-shell [data-pl-tone=neutral] { --stripe:#9ba6bc; --shade:#313745; --paint:#d7ddec }
-:root[data-wb-surface=dark] .pl-shell [data-pl-tone=google]  { --stripe:#8ab8ff; --shade:#223754; --paint:#c2d9ff }
+:root[data-wb-surface=dark] :is(.pl-shell [data-pl-tone=blue],.wg-grid .wg-event[data-wg-tone=blue])    { --stripe:#429bff; --shade:#193859; --paint:#c1dfff }
+:root[data-wb-surface=dark] :is(.pl-shell [data-pl-tone=pine],.wg-grid .wg-event[data-wg-tone=pine])    { --stripe:#29caa5; --shade:#153e38; --paint:#a7f2dd }
+:root[data-wb-surface=dark] :is(.pl-shell [data-pl-tone=lilac],.wg-grid .wg-event[data-wg-tone=lilac])   { --stripe:#a881ff; --shade:#3c2d58; --paint:#e1ceff }
+:root[data-wb-surface=dark] :is(.pl-shell [data-pl-tone=apricot],.wg-grid .wg-event[data-wg-tone=apricot]) { --stripe:#ffa548; --shade:#50351f; --paint:#ffdbad }
+:root[data-wb-surface=dark] :is(.pl-shell [data-pl-tone=neutral],.wg-grid .wg-event[data-wg-tone=neutral]) { --stripe:#9ba6bc; --shade:#313745; --paint:#d7ddec }
+:root[data-wb-surface=dark] :is(.pl-shell [data-pl-tone=google],.wg-grid .wg-event[data-wg-tone=google])  { --stripe:#8ab8ff; --shade:#223754; --paint:#c2d9ff }
+
+/* The ordinary week and day timelines share project colors, but retain
+   their own geometry, compact labels, conflict line and true-time marker. */
+#desk .wg-grid .wg-event[data-wg-tone]:not(.wg-free,.wg-done) .wg-ink {
+  background:var(--shade,var(--ap-soft));
+  color:var(--paint,var(--ap-ink));
+}
+#desk .wg-grid .wg-event[data-wg-tone]:not(.wg-padded,.wg-free,.wg-done) .wg-ink {
+  border-inline-start-color:var(--stripe,var(--wg-tone));
+}
+#desk .wg-grid .wg-event.wg-padded[data-wg-tone]:not(.wg-done)::before {
+  background:var(--stripe,var(--wg-tone));
+}
+@container slot (min-width:112px) and (min-height:48px) {
+  .wg-grid .wg-event .wg-text strong {font-size:13px; line-height:1.35; font-weight:600}
+  .wg-grid .wg-event .wg-text time {font-size:11.5px; line-height:1.4}
+}
 
 /* Seven date buttons remain available in both the week and day views. */
 .pl-shell .pl-week .pl-gridbox {
@@ -358,12 +375,6 @@ body:has(.pl-shell) #desk .pl-week .pl-block[draggable=true]:active { cursor:gra
   .pl-shell .pl-week .pl-grid .pl-block { --ap-gap:2px }
 }
 @container planner-week (max-width:560px) {
-  .pl-shell .pl-week .pl-gridhead { grid-template-columns:repeat(7,minmax(0,1fr)) }
-  .pl-shell .pl-week .pl-gridhead > span,
-  .pl-shell .pl-week .pl-day-column:not(.pl-focus),
-  .pl-shell .pl-week .pl-all-days > div:not(.pl-focus),
-  .pl-shell .pl-week .pl-all-days:not(:has(>.pl-focus .pl-google)) { display:none }
-  .pl-shell .pl-week :is(.pl-grid,.pl-all-days) { grid-template-columns:var(--pl-gutter) minmax(0,1fr) }
   .pl-shell .pl-week .pl-gridhead .pl-day {
     flex-flow:column nowrap;
     padding:5px 0 6px;

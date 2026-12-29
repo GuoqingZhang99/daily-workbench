@@ -5,7 +5,7 @@ import {goalChild,goalModel} from './goal-model.js';
 import {goalChoiceLabel,supportTargets} from './goal-actions.js';
 import {nextPicker} from './project-next.js';
 import {calendarSetting,readCalendar} from './google-calendar.js';
-import {estimate,plannerContext,inspectSlot,slotCommand} from './planner.js';
+import {estimate,plannerContext,inspectSlot,slotCommand,openCalendarSlot} from './planner.js';
 import {I,h,btn,iconBtn,mono,labels,kinds,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,membership,projectInfo,option,stateChoices,relationTitles} from './ui.js';
 export const field=(label,name,value='',type='text',props='')=>`<label class="field"><span>${label}</span><input type="${type}" name="${name}" value="${h(value)}" ${props}></label>`;
 export const area=(label,name,value='',size=3,req='')=>`<label class="field"><span>${label}</span><textarea name="${name}" rows="${size}" ${req}>${h(value)}</textarea></label>`;
@@ -375,6 +375,9 @@ export function editors(app){
    if(type==='schedule'||type==='slotedit'){
      const slot=type==='slotedit'?s.slots.find(r=>r.id===id):null;
      if(type==='slotedit'&&!slot)throw Error('时段已变化，请重新选择。');
+     // A due-date preview can belong to a different day than the selected
+     // column. Its direct and overflow actions share the same source date.
+     if(v.name==='calendar')return openCalendarSlot(app,slot?{prev:slot}:{date,preselect:id});
      return scheduleForm(app,show,slot,id,date);
    }
    if(type==='unslot'){

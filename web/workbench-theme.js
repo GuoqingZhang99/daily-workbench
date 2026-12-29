@@ -37,14 +37,16 @@ function createPicker(){
   picker.setAttribute('aria-labelledby','wb-heading');
   // Only fixed UI labels enter the markup. Stored preferences are validated
   // against the catalog and only set button state.
-  picker.innerHTML='<div class="wb-head"><strong id="wb-heading"></strong><button type="button" data-wb-close aria-label="关闭配色面板">'+icon('close')+'</button></div>'+
+  picker.innerHTML='<div class="wb-head"><strong id="wb-heading"></strong><span class="wb-current"></span><button type="button" data-wb-close aria-label="关闭配色面板">'+icon('close')+'</button></div>'+
     '<div class="wb-modes" role="group" aria-label="显示模式">'+modes.map(([key,name])=>
       '<button type="button" data-wb-choose-mode="'+key+'">'+icon(key)+name+'</button>').join('')+'</div>'+
-    '<button type="button" data-wb-follow>'+icon('check')+'跟随全局<span></span></button>'+
+    '<button type="button" data-wb-follow>'+icon('check')+'<span></span><span class="wb-global-color"></span></button>'+
     '<div class="wb-swatches" role="group" aria-label="工作台色系">'+palettes.map(([key,name])=>
       '<button type="button" data-wb-choose-palette="'+key+'"><span class="wb-swatch">'+icon('check')+'</span>'+name+'</button>').join('')+'</div>'+
     '<div class="wb-options"></div>'+
-    '<div class="wb-foot"><span role="status" aria-live="polite"></span><button type="button" data-wb-reset>恢复默认</button></div>'+
+    '<div class="wb-foot"><span role="status" aria-live="polite"></span>'+
+      '<button type="button" data-wb-inherit hidden>跟随全局</button>'+
+      '<button type="button" data-wb-reset title="重置全局配色和明暗，保留各模板的独立配色">重置全局</button></div>'+
     '<button type="button" data-wb-switch></button>';
   picker.addEventListener('keydown',e=>e.stopPropagation());
   document.body.append(picker);
@@ -87,27 +89,34 @@ function themeController(key){
     if(!picker?.open)return;
     const view=current();
     if(local&&view?.id!==local.id){picker.close();return}
+    const override=view&&choice(view).palette;
     const value=local?choice(view):prefs;
     const inherited=local&&!value.palette;
     picker.dataset.wbScope=local?'layout':'global';
     picker.dataset.wbPalette=value.palette||prefs.palette;
     picker.querySelector('#wb-heading').textContent=local?view.name+' · 本模板外观':'全局外观';
+    const color=label(palettes,picker.dataset.wbPalette);
+    picker.querySelector('.wb-current').textContent=color;
     picker.querySelector('.wb-modes').hidden=!!local;
     const follow=picker.querySelector('[data-wb-follow]');
     follow.hidden=!local;
     follow.setAttribute('aria-pressed',String(!!inherited));
-    follow.querySelector('span').textContent=label(palettes,prefs.palette);
+    follow.querySelector('span').textContent=inherited?'跟随全局':'改为跟随全局';
+    follow.querySelector('.wb-global-color').textContent=label(palettes,prefs.palette);
     for(const el of picker.querySelectorAll('[data-wb-choose-mode],[data-wb-choose-palette]')){
-      const selected=el.dataset.wbChooseMode===prefs.mode||el.dataset.wbChoosePalette===value.palette;
+      const selected=el.dataset.wbChooseMode===prefs.mode||el.dataset.wbChoosePalette===picker.dataset.wbPalette;
       el.setAttribute('aria-pressed',String(selected));
     }
     for(const el of picker.querySelectorAll('[data-wb-row]')){
       el.setAttribute('aria-pressed',String(+el.dataset.wbRow===(value.row??view.rows[1])));
     }
     const effective=dark()?'夜间':'日间';
-    const message=local?'明暗跟随全局 · '+effective:
-      prefs.mode==='system'?'跟随系统 · '+effective:'适用于跟随全局的模板';
+    const surface=prefs.mode==='system'?'跟随系统 · '+effective:effective;
+    let message=view?view.name+'跟随全局':'全局配色';
+    if(local)message=inherited?'跟随全局':'仅用于'+view.name;
+    message=!local&&override?view.name+'单独使用'+label(palettes,override):message+' · '+color+' · '+surface;
     picker.querySelector('[role=status]').textContent=persisted?message:'浏览器未允许保存，仅本次生效';
+    picker.querySelector('[data-wb-inherit]').hidden=!!local||!override;
     picker.querySelector('[data-wb-reset]').hidden=!!local;
     const link=picker.querySelector('[data-wb-switch]');
     link.hidden=!view;
@@ -123,6 +132,7 @@ function themeController(key){
     for(const view of config.views()){
       const {root,rows}=view;
       const value=choice(view);
+      root.dataset.wbLayout=view.id;
       paint(root,value.palette||global.palette,global.mode,dark());
       if(rows&&value.row)root.style.setProperty('--row',value.row+'px');
       else if(rows)root.style.removeProperty('--row');
@@ -157,19 +167,27 @@ function themeController(key){
       for(const el of target.parentElement.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===target));
       reflect();position();return;
     }
-    const value=local?choice(local):prefs;
+    // Clearing an override from the global dialog only affects the visible
+    // template. Keep its row spacing and every other template intact.
+    const inherit='wbInherit' in data;
+    const targetView=inherit?current():local;
+    if(inherit&&!targetView)return;
+    const value=targetView?choice(targetView):prefs;
+    // Clicking the already active swatch must not silently pin a template.
+    if(local&&!value.palette&&data.wbChoosePalette===prefs.palette)return;
     if(data.wbChoosePalette)value.palette=data.wbChoosePalette;
-    else if(local&&'wbFollow' in data)value.palette=null;
+    else if(inherit||local&&'wbFollow' in data)value.palette=null;
     else if(local&&data.wbRow)value.row=+data.wbRow;
     else if(!local&&data.wbChooseMode)value.mode=data.wbChooseMode;
     else if(!local&&'wbReset' in data)prefs=parse(null);
     else return;
     try {
-      if(local)localStorage.setItem(key+'.'+local.id,JSON.stringify(value));
+      if(targetView)localStorage.setItem(key+'.'+targetView.id,JSON.stringify(value));
       else localStorage.setItem(key,JSON.stringify(prefs));
       persisted=true;
     } catch {persisted=false}
     apply();position();
+    if(inherit)picker.querySelector('[data-wb-choose-palette][aria-pressed=true]')?.focus({preventScroll:true});
   }
   function open(trigger,template=false){
     if(!picker){

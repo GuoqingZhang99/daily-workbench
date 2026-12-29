@@ -2,7 +2,8 @@ import {makeDesk,countsForProgress} from './dense.js';
 import {previewStages,stageAttributes,stageLabel,applyStage} from './preview-stage.js';
 import {openPreviewTheme,roomyRows,rememberRows} from './preview-theme.js';
 import {art} from './icons.js';
-import {renderSchedulePicker,timeLanes} from './schedule-picker.js';
+import {renderSchedulePicker,timeLanes,scheduleWindow,saveScheduleWindow,watchScheduleWindow,
+  scheduleRange,scheduleGaps,suggestStart,reserveCoverage} from './schedule-picker.js';
 import {createAgendaWindow} from './agenda-window.js';
 import {ordered,sortControl,bindArrange,resetLayout,focusButton} from './tree-arrange.js';
 import {restoreFocus} from './tree-focus.js';
@@ -13,6 +14,11 @@ const agendaWindow=createAgendaWindow(),visibleSlots=9;
 const embedded=window!==window.top;
 let date=d.today,filter='open',pick='',toastTimer,search='',wide=false,readable=roomyRows(),mobile='tasks',projectFilter='';
 let undo=null;
+let hours=scheduleWindow(d);
+const now=()=>d.live?.now()??0;
+let displayMinute=now();
+const windowText=()=>time(hours.start)+'–'+time(hours.end);
+const inWindow=(day,rows)=>({slots:rows,...scheduleRange(hours,day,d.today,now())});
 const mobileWidth=matchMedia('(max-width:599px)');
 const b=(cmd,content,cls='',title='',attrs='')=>`<button type="button" data-action="${safe(cmd)}" class="${cls}" ${title?`aria-label="${safe(title)}" title="${safe(title)}"`:''} ${attrs}>${content}</button>`;
 const ico=(cmd,name,title,cls='')=>b(cmd,art(name,16),'icon '+cls,title);
@@ -51,21 +57,26 @@ function indexBookings(){
   for(const rows of bookings.values())rows.sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start));
 }
 const onDay=(t,day)=>bookings.get(t.id)?.find(s=>s.date===day);
+const plannedOn=(t,day)=>d.live?!!t.dayPlans?.includes(day):t.date===day;
+const estimate=t=>d.live?t.estimate||0:t.minutes;
+// An appointment on another day never covers today's daily plan.
+function coverage(t,day){
+  const rows=(bookings.get(t.id)||[]).filter(s=>s.date===day);
+  return reserveCoverage(rows,{estimate:estimate(t),today:d.today,minute:displayMinute});
+}
+// A missing estimate may use a short preview, but contributes no invented
+// minutes to the weekly load. Booking time never changes a task estimate.
+const suggestedLength=(t,day)=>coverage(t,day).remaining||30;
 function inDay(t,day){
   if(!d.live)return t.date===day;
   if(t.done)return t.completedDays?.length?t.completedDays.includes(day):t.completedOn===day;
   return t.dates?.includes(day)||t.dayPlans?.includes(day)||t.date===day||t.due===day||!!onDay(t,day);
 }
-function loadOn(t,day){
-  if(!d.live||t.done)return inDay(t,day);
-  // A deadline remains visible in the list but does not add a second workload.
-  if(t.dayPlans?.length||bookings.has(t.id))return t.dayPlans?.includes(day)||!!onDay(t,day);
-  return inDay(t,day);
-}
 const taskTime=(t,day)=>d.live?onDay(t,day)?.start||'':t.time;
-const estimate=t=>d.live?(t.estimate||t.minutes||30):t.minutes;
 const todayTasks=day=>d.tasks.filter(t=>inDay(t,day)&&countsForProgress(t)&&(!projectFilter||projectFilter===t.projectId));
-const waiting=()=>d.tasks.filter(t=>canWork(t)&&!taskTime(t,date)&&(!t.date||t.date<=date||inDay(t,date))&&(!projectFilter||projectFilter===t.projectId));
+const waiting=()=>d.tasks.filter(t=>canWork(t)&&(!taskTime(t,date)||d.live&&coverage(t,date).remaining>0)&&
+  (!t.date||t.date<=date||inDay(t,date))&&(!projectFilter||projectFilter===t.projectId))
+  .sort((a,b)=>Number(plannedOn(b,date))-Number(plannedOn(a,date)));
 const tabs=()=>[
   ['open','待办',todayTasks(date).filter(canWork)],
   ['done','已完成',todayTasks(date).filter(t=>t.done)],
@@ -76,16 +87,8 @@ const library=()=>[[d.tasks,'task','任务'],[d.projects,'project','项目'],[d.
 const header=(title,n,cmd,text)=>`<div class="section-head"><h2>${title} ${count(n)}</h2>${b(cmd,text+art('chevron',13),'link')}</div>`;
 
 function intervals(day,skip){
-  const rows=daySlots(d,day).filter(s=>s.id!==skip).sort((a,b)=>a.start.localeCompare(b.start)),free=[];
-  let at=480;
-  for(const row of rows){
-    if(row.busy===false)continue;
-    const a=minutes(row.start),z=minutes(row.end);
-    if(a>at&&at<1260)free.push({start:at,end:Math.min(a,1260)});
-    at=Math.max(at,z);
-  }
-  if(at<1260)free.push({start:at,end:1260});
-  return {busy:timeLanes(rows).busy,free,rows};
+  const rows=daySlots(d,day).filter(s=>s.id!==skip).sort((a,b)=>a.start.localeCompare(b.start));
+  return {busy:timeLanes(rows).busy,free:scheduleGaps(inWindow(day,rows)),rows};
 }
 function check(day,start,len,skip){
   return conflictAt(d,day,start,len,s=>s.id===skip);
@@ -111,7 +114,7 @@ function menuLinks(){
 }
 function navigation(menu=false){
   const commands=menu?`<small>排期操作</small>${b('settings',art('settings',17)+'排期显示设置','rail-link')+
-    b('project-filter',art('folder',17)+'按项目筛选','rail-link')+b('calendar',art('calendar',17)+'打开周排期','rail-link')}`:'';
+    b('project-filter',art('folder',17)+'按项目筛选','rail-link')+b(d.live?'planner':'calendar',art('calendar',17)+'打开周排期','rail-link')}`:'';
   return `${b('add',art('plus',17)+'快速记录','quick')}
     ${commands}
     <small>工作</small>${menuLinks()}
@@ -153,12 +156,22 @@ function chrome(){
 }
 function strip(){
   return `<div class="strip" aria-label="每周任务量与预计总时长">${week().map(day=>{
-    const tasks=d.tasks.filter(t=>loadOn(t,day)&&countsForProgress(t));
-    const scheduled=intervals(day).busy,unplanned=tasks.filter(t=>canWork(t)&&!(d.live?bookings.has(t.id):t.time)).reduce((n,t)=>n+estimate(t),0);
-    const total=scheduled+unplanned,pct=n=>100*n/Math.max(480,total);
+    const tasks=d.tasks.filter(t=>countsForProgress(t)&&inDay(t,day));
+    const scheduled=intervals(day).busy;
+    let unplanned=0,unknown=0;
+    for(const t of tasks){
+      // An isolated deadline is a reminder, not a second planned workload.
+      if(!canWork(t)||!plannedOn(t,day))continue;
+      const c=coverage(t,day);
+      if(c.needsEstimate)unknown++;
+      else unplanned+=c.remaining;
+    }
+    const total=scheduled+unplanned,pct=n=>100*n/Math.max(hours.end-hours.start,total);
+    const detail=`${tasks.length} 项任务，已排 ${duration(scheduled)}，日计划${day<d.today?'未排':'还需安排'} ${duration(unplanned)}${unknown?'，另有 '+unknown+' 项待估':''}`;
+    const load=unknown?(total?'≥'+shortDuration(total):'待估'):shortDuration(total);
     return b('date:'+day,`<span>${dayName(day)} <b>${Number(day.slice(-2))}</b></span>
       <span class="load" aria-hidden="true"><i style="width:${pct(scheduled)}%"></i><i style="width:${pct(unplanned)}%"></i></span>
-      <small>${tasks.length}项<span>${shortDuration(total)}</span></small>`,'day',`${pretty(day)} ${dayName(day)}，${tasks.length} 项任务，已排 ${duration(scheduled)}，未排时间的任务共 ${duration(unplanned)}`,chosen(day===date)+` data-dropday="${day}"`);
+      <small>${tasks.length}项<span>${load}</span></small>`,'day',`${pretty(day)} ${dayName(day)}，${detail}`,chosen(day===date)+` data-dropday="${day}"`);
   }).join('')}</div>`;
 }
 
@@ -169,27 +182,35 @@ function taskRow(t,context=''){
   const markers=(t.important??t.priority===3?`<i role="img" aria-label="重要">${art('flag',13)}</i>`:'')+
     (t.urgent?`<i role="img" aria-label="紧急" class="urgent">${art('bolt',13)}</i>`:'');
   const due=t.due&&t.due<=d.today&&!t.done;
+  const dueOnly=d.live&&interactive&&t.due===date&&!plannedOn(t,date)&&!booking;
+  const c=interactive&&booking&&d.live?coverage(t,date):null;
+  const label=estimate(t)?estimate(t)+'分':'待估';
+  const extra=c?.remaining>0?(c.remaining>999?'续排':'续'+c.remaining+'分'):c?.review?'再排':'';
+  const lengthLabel=extra?'已排 '+c.booked+' 分，'+(c.remaining?'还需安排 '+c.remaining+' 分':'时段已过，可再排一段'):'';
+  const place=canWork(t)?b((interactive&&!start?'pick:':'plan:')+t.id,
+    `${art(start?'clock':'plus',13)}${start||label}`,'place'+(start?' timed':''),(start?'调整':'安排')+'「'+t.title+'」',
+    booking?`data-booking="${safe(booking.id)}"`:pick===t.id?'aria-pressed="true"':''):`<small class="done-time">${start||label}</small>`;
   return `<div class="task ${t.done?'done':''} ${pick===t.id?'picking':''}" ${tone(t.projectId)} data-content="${t.id}"
     ${interactive?`draggable="true" data-drag="${t.id}"`:''}>
     ${b('toggle:'+t.id,`<i>${t.done?art('check',13):t.state==='已取消'?'×':''}</i>`,'check',(t.state==='已取消'?'重新打开 · ':'')+t.title,`role="checkbox" aria-checked="${t.done}"`)}
-    ${b('task:'+t.id,`<span>${safe(t.title)}</span>${markers}`,'task-title',t.title+(due?'，'+pretty(t.due)+'到期':''))}
+    ${b('task:'+t.id,`<span>${safe(t.title)}</span>${markers}${dueOnly?'<small class="due-only">仅到期</small>':''}`,'task-title',t.title+(dueOnly?'，仅到期，未加入日计划':due?'，'+pretty(t.due)+'到期':''))}
     ${context==='project'?`<span class="due">${pretty(t.date)}</span>`:b('project:'+t.projectId,`<i class="dot"></i>${safe(shortName(t.projectId))}`,'owner',projectLabel(t.projectId),t.projectId?'':'disabled')}
     <button type="button" class="task-state" ${stageAttributes(t)}>${stageLabel(t)}</button>
-    ${!canWork(t)?`<small class="done-time">${start||estimate(t)+'分'}</small>`:
-      b((interactive&&!start?'pick:':'plan:')+t.id,`${art(start?'clock':'plus',13)}${start||estimate(t)+'分'}`,'place'+(start?' timed':''),(start?'调整':'安排')+'「'+t.title+'」',booking?`data-booking="${safe(booking.id)}"`:pick===t.id?'aria-pressed="true"':'')}
+    ${extra?`<div class="week-booked">${place}${b('pick:'+t.id,extra,'continue','续排「'+t.title+'」 · '+lengthLabel,chosen(pick===t.id))}</div>`:place}
     ${context?'':focusButton(t)}
   </div>`;
 }
 function tasksPanel(){
   const groups=tabs(),rows=ordered(d,groups.find(([k])=>filter===k)[2]);
-  const list=todayTasks(date),done=list.filter(t=>t.done).length;
+  const list=d.tasks.filter(t=>plannedOn(t,date)&&countsForProgress(t)&&(!projectFilter||projectFilter===t.projectId));
+  const done=list.filter(t=>t.done).length;
   return `<section class="task-list" aria-label="任务">
     <div class="tabs">${groups.map(([key,title,arr])=>b('filter:'+key,title+count(arr.length),'','',chosen(filter===key))).join('')}
       ${sortControl()}${b('project-filter',art('settings',14)+(projectFilter?'已筛选':'筛选'),'link','筛选项目',chosen(!!projectFilter))}
     </div>
     ${projectFilter?b('project-filter:all',safe(projectLabel(projectFilter))+art('plus',15),'clear-filter','取消项目筛选'):''}
     ${rows.map(t=>taskRow(t)).join('')||empty('该组没有任务。')}
-    <div class="day-summary">${art('today',15)}日计划 ${done}/${list.length}
+    <div class="day-summary" title="只统计明确加入当天计划的任务，预约与截止提醒单独显示">${art('today',15)}日计划 ${done}/${list.length}
       ${bar(list.length?100*done/list.length:0)}${b('tasks','全部任务'+art('chevron',13),'link')}</div>
   </section>`;
 }
@@ -222,9 +243,13 @@ function timeBox(s){
 }
 function gapRow(g){
   const length=g.end-g.start,t=task(pick);
-  if(length<(t?1:30))return '';
-  const fits=!t||estimate(t)<=length;
-  return b('gap:'+g.start,`<time>${time(g.start)}</time><span>${art('plus',13)} ${fits&&t?'可排 ':''}空档 ${duration(length)}</span>`,'gap'+(t&&fits?' available':''),`${time(g.start)} 至 ${time(g.end)}，空档 ${duration(length)}`,`data-gap="${g.start}" data-end="${g.end}" ${!fits?'disabled':''}`);
+  if(!t&&length<hours.step)return '';
+  const fits=!t||suggestedLength(t,date)<=length;
+  const split=d.live&&t&&!fits;
+  const label=split?'可先排一段':fits&&t?'可排空档':'空档';
+  const title=`${time(g.start)} 至 ${time(g.end)}，${label} ${duration(length)}`;
+  return b('gap:'+g.start,`<time>${time(g.start)}</time><span>${art('plus',13)} ${label} ${duration(length)}</span>`,
+    'gap'+(t&&fits?' available':''),title,`data-gap="${g.start}" data-end="${g.end}" ${!fits&&!split?'disabled':''}`);
 }
 function agendaPanel(){
   const {busy,rows,free}=intervals(date);
@@ -232,14 +257,23 @@ function agendaPanel(){
   const entries=items.sort((a,b)=>a.at-b.at).map(v=>v.html).join('');
   const scroll=rows.length>visibleSlots;
   const active=task(pick);
+  const length=active&&suggestedLength(active,date);
+  const manual=active&&!free.some(g=>g.end-g.start>=length);
+  const remaining=free.reduce((n,g)=>n+g.end-g.start,0);
+  const availability=date<d.today?'已过日期':remaining?'可排 '+shortDuration(remaining):'无剩余空档';
+  const scheduleLink=d.live?b('planner','周排期'+art('top',13),'link week-link','打开周排期 · '+pretty(date)):'';
   return `<section class="agenda${scroll?' zone':''}">
     <div class="section-head"><h2>日程 ${count(rows.length)}</h2>
-      <small>已排 ${duration(busy)}</small>${ico('calendar','top','查看周日历')}</div>
-    ${active?`<div class="pick-tip">${safe(active.title)}　${estimate(active)} 分${b('cancel','取消','link')}</div>`:''}
-    ${active&&!free.some(g=>g.end-g.start>=estimate(active))?b('plan:'+active.id,'无合适空档，手动选时','link'):''}
+      <small>已排 ${duration(busy)}</small>${ico('calendar','calendar','查看周日历')}${scheduleLink}</div>
+    ${d.live?`<div class="week-availability">
+      ${b('hours',art('clock',13)+windowText(),'link','可用时间 · '+windowText()+' · '+hours.step+' 分钟精度')}
+      <span>${availability}</span>${b('manual',art('plus',12)+(date<d.today?'补记时段':'手动安排'),'link')}
+    </div>`:''}
+    ${active?`<div class="pick-tip"><span>${safe(active.title)} · ${estimate(active)?duration(length):'待估，暂按 30 分钟预览'}</span>${b('cancel','取消','link')}</div>`:''}
+    ${manual?b('extra:'+active.id,(remaining?'可拆分或':'无合适空档，')+'手动选时','link'):''}
     ${scroll?`<section class="agenda-scroll" data-desk-agenda="${date}" tabindex="0"
       aria-label="日程 · 共 ${rows.length} 个时段，可上下滚动" style="--visible-slots:${visibleSlots}">${entries}</section>`:entries}
-    ${rows.length?'':empty('点击空档，选择任务或新建日程。')}
+    ${rows.length?'':empty(entries?'点击空档，选择任务或新建日程。':'当天还没有安排。')}
   </section>`;
 }
 function feedbackRow(f){
@@ -261,8 +295,9 @@ function booksPanel(){
 function render(){
   d.live?.changed();
   agendaWindow.capture();
+  displayMinute=now();
   indexBookings();
-  if(pick&&(!canWork(task(pick))||onDay(task(pick),date)))pick='';
+  if(pick&&!canWork(task(pick)))pick='';
   if(projectFilter&&!project(projectFilter))projectFilter='';
   const key=document.activeElement?.dataset.action;
   const focusedSlot=document.activeElement?.closest('.agenda [data-desk-slot]')?.dataset.deskSlot;
@@ -286,6 +321,20 @@ const stack=[];
 function close(){
   modal.close();stack.length=0;modal.replaceChildren();
 }
+// The full calendar and this layout subscribe to the same workspace preference.
+// Keep the drag source and its drop target mounted through commit or cancel.
+// The preview can use the latest preference without replacing a draft.
+const afterDrag=new MutationObserver(()=>{
+  if(work.querySelector('.trial-source'))return;
+  afterDrag.disconnect();
+  render();preview();
+});
+watchScheduleWindow(d,next=>{
+  hours=next;
+  const source=work.querySelector('.trial-source');
+  if(source)afterDrag.observe(source,{attributes:true,attributeFilter:['class']});
+  else {render();preview()}
+});
 function show(){
   const state=stack.at(-1);
   modal.className=state.cls;
@@ -351,22 +400,34 @@ previewStages(d,{
   save(t,key,label){if(changeStage(t,label)&&modal.open)show()},
   arrange(t){plan(t.id,null,null,d.live?date:t.date||date)}
 });
-function plan(id,at=null,end=null,day=date,slot=null){
+const nextFree=(day,len,omit)=>suggestStart({
+  ...inWindow(day,daySlots(d,day)),minutes:len,ignoreId:omit
+});
+function plan(id,at=null,end=null,day=date,slot=null,extra=false){
   const selected=task(id),pending=selected?[selected]:waiting();
   if(id&&!selected)return notice('任务已更新，请重新选择。');
   if(selected&&!canWork(selected))return notice('已结束的任务不能排期。');
-  if(!pending.length)return add(projectFilter,null,time(at),Math.min(30,end-at));
-  const initial=selected||pending.find(t=>estimate(t)<=end-at)||pending[0];
-  const original=selected&&(slot||(d.live?onDay(selected,day):d.slots.find(s=>s.taskId===id)));
-  const len=original?bookingLength(original):estimate(initial);
+  const space=end==null?1440:end-at;
+  if(!pending.length)return add(projectFilter,null,at==null?'':time(at),Math.min(30,space));
+  const initial=selected||pending.find(t=>suggestedLength(t,day)<=space)||pending[0];
+  const original=selected&&!extra&&(slot||(d.live?onDay(selected,day):d.slots.find(s=>s.taskId===id)));
+  const len=original?bookingLength(original):Math.min(suggestedLength(initial,day),space);
   if(at==null&&original&&day===original.date)at=minutes(original.start);
-  const start=at??intervals(day,original?.id).free.find(g=>g.end-g.start>=len)?.start;
-  pop(original?'调整日程':'安排时间',()=>`<form data-type="plan" data-original="${original?.id||''}">
+  const start=at??nextFree(day,len,original?.id);
+  const continuation=d.live&&selected&&!original&&onDay(initial,day);
+  const choice=t=>{
+    const c=coverage(t,day);
+    const label=c.needsEstimate?'待估':c.status==='partial'?'还需安排 '+c.remaining+' 分钟':duration(c.estimate);
+    return `<option value="${t.id}" ${t.id===initial.id?'selected':''}>${safe(t.title)}（${label}）</option>`;
+  };
+  pop(original?'调整日程':continuation?'续排时段':'安排时间',()=>`<form data-type="plan" data-original="${original?.id||''}" data-space="${space}">
     ${original?`<p>原时段　${pretty(original.date)}　${original.start} 至 ${original.end}</p>`:''}
     ${end!=null?`<p class="hint">${pretty(day)}　${time(at)} 至 ${time(end)} 可用</p>`:''}
-    ${field('任务',`<select name="task">${pending.map(t=>`<option value="${t.id}" ${t.id===initial.id?'selected':''}>${safe(t.title)}（${estimate(t)} 分钟）</option>`).join('')}</select>`)}
+    ${field('任务',`<select name="task">${pending.map(choice).join('')}</select>`)}
     <div class="pair sp-fields">${dayInput(day)}${startInput(start!=null?time(start):'',true)}${lengthInput(len)}</div>
+    <div class="week-fit"><small>${windowText()} · ${hours.step} 分钟精度</small>${b('find-gap','找空档','link')}</div>
     <output class="proposal"></output>
+    <div class="week-preview" role="status"></div>
     ${submit('确认排期',original?b('unset:'+initial.id,'取消时段','link'):end!=null?b('new-gap:'+at,'新建任务','link','',`data-size="${Math.min(30,end-at)}"`):'')}
     </form>`);
 }
@@ -376,15 +437,28 @@ function preview(){
   const v=Object.fromEntries(new FormData(form)),t=task(v.task);
   let error=check(v.day,v.start,+v.len,form.dataset.original);
   if(!t)error='任务已更新，请重新选择。';
-  const fit=error&&v.day&&+v.len>0?intervals(v.day,form.dataset.original).free.find(g=>g.end-g.start>=+v.len):null;
-  if(!v.start&&v.day&&+v.len>0&&!fit)error='无合适空档，请调整日期、时间或时长。';
+  const fit=error&&t&&v.day&&+v.len>0?nextFree(v.day,+v.len,form.dataset.original):null;
+  if(!v.start&&v.day&&+v.len>0&&fit==null)error='无合适空档，请调整日期、时间或时长。';
   form.querySelector('[role="alert"]').textContent=error;
   const output=form.querySelector('output');
   renderSchedulePicker(form.elements.start,output,{
-    minutes:+v.len,slots:daySlots(d,v.day).filter(s=>s.id!==form.dataset.original&&s.busy!==false),from:480,until:1260
+    ...inWindow(v.day,daySlots(d,v.day).filter(s=>s.id!==form.dataset.original)),minutes:+v.len
   });
+  form.querySelector('.week-fit small').textContent=windowText()+' · '+hours.step+' 分钟精度';
   output.textContent=error?'':`${pretty(v.day)}　${v.start} 至 ${time(minutes(v.start)+Number(v.len))}${t.due?'，截止日仍为 '+pretty(t.due):''}`;
-  if(fit)output.innerHTML=b('fit:'+fit.start,'改用 '+time(fit.start)+' 的空档','link');
+  if(fit!=null)output.innerHTML=b('fit:'+fit,'改用 '+time(fit)+' 的空档','link');
+  const hints=[];
+  if(t&&v.day&&d.live){
+    const c=coverage(t,v.day);
+    if(c.needsEstimate)hints.push('任务未估时，仅设置这次时长');
+    if(!form.dataset.original&&c.booked)hints.push('当天已排 '+duration(c.booked)+'，新增一段并保留原时段');
+    if(!form.dataset.original&&c.remaining>+v.len&&+v.len>0)hints.push('本次排入后还需安排 '+duration(c.remaining-v.len));
+    if(v.start&&(v.day<d.today||v.day===d.today&&minutes(v.start)<now()))hints.push('开始时间已过，保存为补记');
+    else if(v.start&&(minutes(v.start)<hours.start||minutes(v.start)+Number(v.len)>hours.end))hints.push('时段在可用时间范围外');
+    if(!d.live.calendarChecked?.(v.day))hints.push('Google 日历未核对，仅检查本机时段');
+    hints.push('只调整日程，日计划与周计划不变');
+  }
+  form.querySelector('.week-preview').textContent=hints.join('。');
   form.querySelector('[type="submit"]').disabled=!!error;
 }
 function showProject(p){
@@ -405,15 +479,27 @@ function showTask(t,slotId){
   const booking=d.live&&(bookings.get(t.id)?.find(s=>s.id===slotId)||onDay(t,date)||(!inDay(t,date)&&bookings.get(t.id)?.[0]));
   const start=d.live?booking?.start:t.time;
   const planned=booking?.date||(d.live&&inDay(t,date)?date:t.date);
+  const c=coverage(t,planned);
+  const planLabels=[];
+  if(d.live){
+    if(plannedOn(t,planned))planLabels.push('已加入当天计划');
+    if(t.weekPlans?.includes(week()[0]))planLabels.push('已加入本周计划');
+    if(!planLabels.length)planLabels.push('未加入所选日、周计划');
+  }
   pop('任务详情',()=>`<div class="task-info">
     <h3>${safe(t.title)}</h3>${project(t.projectId)?b('project:'+t.projectId,art('folder',16)+safe(projectLabel(t.projectId)),'link'):''}
     ${source?b('feedback:'+source.id,art('feedback',15)+'反馈来源 · '+safe(source.title),'text-row'):''}
     ${t.note?`<p>${safe(t.note)}</p>`:''}
-    <p>计划　${pretty(planned)}　${start||'待排'}　${duration(booking?bookingLength(booking):estimate(t))}</p>
+    ${d.live?`<p>计划　${planLabels.join(' · ')}</p>
+      <p>本次　${start?pretty(planned)+' '+start+' 至 '+booking.end:'尚无时段'}</p>
+      <p>预计　${c.needsEstimate?'待估':duration(c.estimate)}${c.booked?' · 当天已排 '+duration(c.booked):''}${c.remaining>0&&canWork(t)?' · 还需安排 '+duration(c.remaining):''}</p>
+      ${canWork(t)&&c.review?'<p class="hint">当天时段已结束，任务仍未完成。</p>':''}`:
+      `<p>计划　${pretty(planned)}　${start||'待排'}　${duration(booking?bookingLength(booking):estimate(t))}</p>`}
     <p>截止　${t.due?pretty(t.due):'未设置'}</p>
     <div class="actions">
       ${project(t.projectId)&&canWork(t)&&project(t.projectId).nextId!==t.id?b('next:'+t.id,'设为下一步','link'):''}
       ${canWork(t)?b('plan:'+t.id,start?'调整日程':'安排时间','soft','',booking?`data-booking="${safe(booking.id)}"`:''):''}
+      ${canWork(t)&&booking?b('extra:'+t.id,'再排一段','link','',`data-day="${booking.date}"`):''}
       ${b('finish:'+t.id,canWork(t)?'完成任务':'重新打开','primary')}
     </div></div>`);
 }
@@ -438,12 +524,28 @@ function action(cmd,id,node){
     search='';return pop('搜索',()=>`<input type="search" aria-label="搜索任务、项目或笔记" name="search" placeholder="搜索任务、项目或笔记" value="${safe(search)}" autofocus><div class="results">${searchResult()}</div>`);
   }
   if(cmd==='theme'){close();return openPreviewTheme(node)}
+  if(cmd==='planner'&&d.live){
+    if(modal.open)close();
+    return d.live.openPage('calendar/planner');
+  }
+  if(cmd==='hours')return pop('可用时间',()=>`<form data-type="hours">
+    <div class="pair">
+      ${field('每日从',`<input name="from" type="time" required value="${time(hours.start)}">`)}
+      ${field('至',`<input name="until" type="time" required value="${time(hours.end%1440)}">`)}
+    </div>
+    ${field('找空档优先对齐',`<select name="step">${[15,5].map(n=>`<option value="${n}" ${hours.step===n?'selected':''}>${n} 分钟</option>`).join('')}</select>`)}
+    <p>与「计划与日历」共用设置。只影响空档推荐和可用时间统计，不会移动日程。结束 00:00 表示当日结束。</p>
+    ${submit('应用',b('reset-hours','恢复默认','link'))}
+  </form>`);
+  if(cmd==='reset-hours')return applyHours(null);
   if(cmd==='settings')return pop('显示设置',()=>`<div class="settings">
     ${b('theme',art('theme',16)+'本模板外观','text-row')}
     ${b('density','舒展行距'+(readable?art('check',17):''),'text-row','',chosen(readable))}
     ${b('column','加宽日程'+(wide?art('check',17):''),'text-row','',chosen(wide))}
+    ${d.live?b('hours',art('clock',17)+'可用时间 · '+windowText(),'text-row'):''}
     ${b('reset-layout','恢复默认分区','text-row')}
-    <p>周条按八小时显示每天的预计负载。深色为已排时段，浅色为其他任务的预计时长。</p><p>空档按 08:00 至 21:00 计算。选中任务后显示所有匹配时段。${d.live?'Google 日历只读。':'Google 日历为模拟占用。'}</p></div>`);
+    <p>周条深色为已排时段，重叠只计一次。浅色为日计划预估还未排入的部分。≥ 表示另有任务待估。</p>
+    <p>空档按 ${windowText()} 计算。${d.live?'今天只推荐当前时刻之后的空档，仍可手动补记。Google 日历只读。':'Google 日历为模拟占用。'}</p></div>`);
   if(cmd==='reset-layout'){resetLayout();close();render();notice('已恢复默认分区');return;}
   if(cmd==='density'||cmd==='column'){
     if(cmd==='density'){readable=!readable;rememberRows(readable)}
@@ -487,7 +589,9 @@ function action(cmd,id,node){
     if(mobileWidth.matches)mobile=pick?'slots':'tasks';
     render();return;
   }
-  if(cmd==='gap')return plan(pick,+id,+node.dataset.end);
+  if(cmd==='gap')return plan(pick,+id,+node.dataset.end,date,null,!!d.live);
+  if(cmd==='manual')return plan(pick,null,null,date,null,true);
+  if(cmd==='extra')return plan(id,null,null,node.dataset.day||date,null,true);
   if(cmd==='plan'){
     const t=task(id);
     if(!t)return notice('任务已更新，请重新选择。');
@@ -497,6 +601,16 @@ function action(cmd,id,node){
   }
   if(cmd==='new-gap')return add(projectFilter,null,time(+id),+node.dataset.size);
   if(cmd==='fit'){node.form.elements.start.value=time(+id);preview();return;}
+  if(cmd==='find-gap'){
+    const {day,start,len}=node.form.elements;
+    const suggested=nextFree(day.value,+len.value,node.form.dataset.original);
+    if(suggested==null){
+      node.form.querySelector('.week-preview').textContent='所选日没有足够的连续空档，可手动选时、缩短时长或换日。';
+    }else{
+      start.value=time(suggested);preview();
+    }
+    return;
+  }
   if(cmd==='unset'){
     const t=task(id),original=d.slots.find(s=>s.id===node.form.dataset.original&&s.taskId===id);
     if(!original)return;
@@ -558,13 +672,29 @@ modal.addEventListener('click',e=>{
 });
 modal.addEventListener('input',e=>{
   if(e.target.name==='search'){search=e.target.value;modal.querySelector('.results').innerHTML=searchResult();return;}
-  if(e.target.name==='task'&&task(e.target.value))e.target.form.elements.namedItem('len').value=estimate(task(e.target.value));
+  if(e.target.name==='task'&&task(e.target.value)){
+    const form=e.target.form;
+    form.elements.len.value=Math.min(+form.dataset.space,suggestedLength(task(e.target.value),form.elements.day.value));
+  }
   preview();
 });
+function applyHours(value){
+  if(!saveScheduleWindow(d,value)){
+    modal.querySelector('[role=alert]').textContent='未能保存可用时间，请检查浏览器的本机存储设置。';
+    return;
+  }
+  close();
+  notice('可用时间已更新 · '+windowText());
+}
 modal.addEventListener('submit',e=>{
   e.preventDefault();
   const form=e.target,v=Object.fromEntries(new FormData(form));
   const issue=text=>{form.querySelector('[role=alert]').textContent=text;};
+  if(form.dataset.type==='hours'){
+    const start=minutes(v.from),end=minutes(v.until)||1440;
+    if(start>=end)return issue('结束时间应晚于开始时间，00:00 表示当日结束。');
+    return applyHours({start,end,step:+v.step});
+  }
   if(form.dataset.type==='book'){
     const item=d.books.find(o=>o.id===form.dataset.book);
     if(!item)return issue('书籍已更新，请重新选择。');
@@ -588,7 +718,7 @@ modal.addEventListener('submit',e=>{
   const t=task(v.task),original=d.slots.find(s=>s.id===form.dataset.original&&s.taskId===v.task);
   if(!canWork(t))return issue('该任务已结束。');
   if(form.dataset.original&&!original)return issue('时段已更新，请重新选择。');
-  const old=original?[original.date,original.start,bookingLength(original)]:[t.date,d.live?'':t.time,t.minutes];
+  const old=original?[original.date,original.start,bookingLength(original)]:[d.live?date:t.date,d.live?'':t.time,t.minutes];
   const booked=setSlot(t,v.day,v.start,+v.len,original?.id);
   jump(v.day,mobileWidth.matches?'slots':'tasks');
   notice('已排入 '+pretty(v.day)+' '+v.start+'，截止日不变',()=>{setSlot(t,...old,booked.id);jump(old[0]||v.day);});

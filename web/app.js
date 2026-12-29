@@ -32,7 +32,8 @@ import {screen,shell,bindCalendarSummary} from './screens.js';
 import {editors} from './editors.js';
 import {assistant} from './assistant.js';
 import {bindLibrary} from './library.js';
-import {bindPlanner,bindWeeklyGrid} from './planner.js';
+import {bindPlanner,bindWeeklyGrid,calendarList,calendarSpan} from './planner.js';
+import {watchScheduleWindow} from './schedule-picker.js';
 import {applyChanges} from './changes.js';
 import {customize,selectProjectMode,setProjectPage} from './workspace.js';
 import {drawer,insight,milestoneEditor} from './inspect.js';
@@ -47,6 +48,7 @@ const endpoint=apiRoot(),example=isExample();
 let token,events,toastId,toastSource,serial=0,workspaceId,workspacePane;
 const homeStates=new Map();
 const app={v:{},s:null,offline:false,api,toast,navigate,openGoalPage,refresh,refreshCalendar,execute,render};
+app.calendarView=(kind,id)=>changeCalendarView(kind,id);
 app.trashTask=id=>trashTask(app,id);
 app.openTask=id=>{app.drawer.close(false);return taskDialog(app,id)};
 app.editor=editors(app);app.ai=assistant(app);app.drawer=drawer(app);
@@ -88,7 +90,15 @@ const session=singleSession(async()=>{
   const j=await r.json();
   if(!j.workspace||Boolean(j.example)!==example||workspaceId&&workspaceId!==j.workspace)
     throw Error('工作区已变化，请重新打开工作台。');
-  token=j.csrf;workspaceId=j.workspace;
+  token=j.csrf;
+  if(!workspaceId)watchScheduleWindow(j.workspace,()=>{
+    const {v}=app;
+    if(v.name!=='calendar'||!app.s||v.applyingWindow)return;
+    delete v.planWindow;
+    redrawCalendar();
+    dlg.querySelector('.pl-editor')?.dispatchEvent(new Event('desk:calendar'));
+  });
+  workspaceId=j.workspace;
   if(!workspacePane&&j.demo===false&&location.pathname==='/workspace-pane.html'&&window.parent!==window){
     const {mountWorkspacePane}=await import('./workspace-pane.js');
     workspacePane=await mountWorkspacePane(route,async()=>{
@@ -440,6 +450,7 @@ async function refreshCalendar(force=false,automatic=false){
  const result=await request;
  if(v!==app.v||current!==v.google||v.date!==date||s.workspace!==app.s.workspace)return;
  v.google=result;
+ dlg.querySelector('.pl-editor')?.dispatchEvent(new Event('desk:calendar'));
  calendarSync.observed(result);
  if(current!==result||before!==result){
    const band=automatic&&v.name==='calendar'&&desk.querySelector('.gc-band');
@@ -506,7 +517,7 @@ function render(){
  const owner=oldTasks?.closest('[data-gp-current]');
  const goalReading=v.name==='goals'?captureGoalReading(desk,v):null;
  const field=document.activeElement;
- const plannerField=v.name==='calendar'&&v.tab==='planner'&&field?.matches('.pl-window-form input,.pl-query input')?field:null;
+ const plannerField=v.name==='calendar'&&v.tab==='planner'&&field?.matches('.pl-window-form input,.pl-window-form select,.pl-query input')?field:null;
  const goalFocus=v.name==='goals'&&field?.id==='gp-query'?{start:field.selectionStart,end:field.selectionEnd}:null;
  syncLook(s);
  const project=v.name==='item'&&s.map.get(v.id)?.kind==='project'?projectModel(s,v.id):undefined;
@@ -521,7 +532,8 @@ function render(){
  if(v.name==='settings')bindSettingsPage(app,desk);
  document.body.dataset.screen=v.name;
  if(v.name==='calendar'){
-   if(v.tab==='planner'){
+   if(v.tab!=='planner')bindCalendarSummary(app,desk);
+   if(v.tab==='planner'||calendarList(v)){
      bindPlanner(app,desk);
      if(plannerField){
        const next=plannerField.matches('.pl-query input')?desk.querySelector('.pl-query input'):
@@ -533,9 +545,18 @@ function render(){
        }
      }
    }
-   else{
-     bindCalendarSummary(app,desk);
-     if(!v.tab||v.tab==='week'||v.tab==='day')bindWeeklyGrid(app,desk);
+   else if(!v.tab||v.tab==='week'||v.tab==='day')bindWeeklyGrid(app,desk);
+   if(v.tab==='month'&&field?.matches('.cm-board .cal-day,.cm-board [data-cm-tab]')){
+     const key=field.dataset.cmTab;
+     const next=key?desk.querySelector('[data-cm-tab="'+key+'"]'):
+       desk.querySelector('.calendar.month [data-id="'+field.dataset.id+'"]')||desk.querySelector('.calendar.month .selected');
+     if(next){
+       if(!key)for(const cell of desk.querySelectorAll('.calendar.month .cal-day'))cell.tabIndex=cell===next?0:-1;
+       next.focus({preventScroll:true});
+     }
+   }
+   if(field?.id==='date-jump'&&document.activeElement===document.body){
+     desk.querySelector('#date-jump')?.focus({preventScroll:true});
    }
  }
  if(v.name==='records'&&v.id==='cards')bindLibrary(app,desk);
@@ -601,7 +622,69 @@ function render(){
    releaseProjectOrder=bindProjectOrder(app,desk);
    releasePriority=bindProjectPriority(app,desk);
  }
- const jump=desk.querySelector('#date-jump');if(jump)jump.onchange=e=>{if(e.target.value){v.date=e.target.value;refresh().catch(fault)}};
+ const jump=desk.querySelector('#date-jump');if(jump)jump.onchange=e=>{
+   if(!e.target.value||!jump.validity.valid)return;
+   v.date=e.target.value;
+   if(v.name==='calendar'&&calendarList(v))v.locateAgenda=true;
+   refresh().catch(fault);
+ };
+}
+// A change of calendar tools does not select a different date or task.
+// Preserve the top clock minute, not the pixel offset of a different scale.
+async function changeCalendarView(kind,id){
+ const {v}=app;
+ if(v.name!=='calendar')return;
+ const previous=calendarSpan(v),wasPlanning=v.tab==='planner',wasList=calendarList(v);
+ let span=previous,planning=wasPlanning,list=wasList;
+ if(kind==='calendar-display')list=id==='agenda';
+ else if(id==='planner'){
+   planning=!wasPlanning;
+   if(previous==='month'){span='week';list=false}
+ }else if(['day','week','month'].includes(id)){
+   span=id;
+   if(span==='month'){planning=false;list=false}
+ }else return;
+ if(previous===span&&wasPlanning===planning&&wasList===list)return;
+ const grid=desk.querySelector('.wg-plot,.pl-grid');
+ if(grid?.clientHeight){
+   const start=Number(grid.dataset.plStart??grid.dataset.wgStart);
+   const end=Number(grid.dataset.plEnd??grid.dataset.wgEnd);
+   const top=Math.max(0,grid.parentElement.scrollTop-(grid.closest('.wg-grid.week')?grid.offsetTop:0));
+   v.calendarPosition={week:monday(v.date),minute:start+top*(end-start)/grid.clientHeight};
+ }
+ const first=monday(v.date);
+ if(!list&&v.calendarPosition?.week===first){
+   const {minute}=v.calendarPosition;
+   if(planning){
+     v.planScroll={week:first,minute};
+     if(minute<8*60||minute>=20*60)v.planAllDay=true;
+   }else if(span==='day'){
+     delete v.singleScroll;v.initialMinute=minute;
+   }else if(span==='week'){
+     (v.weekScroll??={})[first]=minute;
+   }
+ }
+ if(previous!==span){
+   const states=v.planFilters??={};
+   states[previous]={scope:v.planScope,query:v.planQuery,limit:v.planLimit};
+   const prior=states[span];
+   v.planScope=prior?.scope??'planned';v.planQuery=prior?.query??'';v.planLimit=prior?.limit??36;
+   v.calendarPool=false;v.calendarPoolAll=false;v.planConflicts=false;
+ }
+ if(!planning||list!==wasList||previous!==span){delete v.planPick;delete v.planPickLength}
+ if(planning&&!wasPlanning)delete v.planFolded;
+ v.tab=planning?'planner':span==='week'?'':span;
+ v.id=v.tab||undefined;
+ v.calendarList=list;v.planSpan=span;v.planMode=list?'agenda':span;
+ v.locateAgenda=list&&(!wasList||previous!==span);
+ const key=v.tab?'calendar/'+v.tab:'calendar';
+ if(location.hash!=='#'+key)history.replaceState(history.state,'','#'+key);
+ if(previous!==span){
+   v.checkOnEntry=true;
+   await refresh();
+ }else render();
+ const focus=kind==='calendar-display'?'[data-cal-display="'+id+'"]':'.cal-toolbar [data-do=tab][data-id="'+id+'"]';
+ desk.querySelector(focus)?.focus({preventScroll:true});
 }
 function step(d,n,mode){
  if(mode==='month'){const t=new Date(d.slice(0,7)+'-01');t.setUTCMonth(t.getUTCMonth()+n);return t.toISOString().slice(0,10)}
@@ -646,6 +729,7 @@ document.addEventListener('click',async e=>{
   if(type==='nav')return toggleNav(app);
   if(type==='layout-menu')return openLayoutMenu(app,sourceMode(s,v),enterLayout,workspacePane);
   if(type.startsWith('g-'))return await calendarAction(app,type);
+  if(v.name==='calendar'&&(type==='calendar-display'||type==='tab'))return await changeCalendarView(type,id);
   if(type==='appearance')return workspacePane?workspacePane.appearance():look(app);
   if(type==='search')return await palette(app);
   if(type==='foliochat'&&v.folio)return openFolioAssistant?.(app,v.folio);
@@ -671,12 +755,12 @@ document.addEventListener('click',async e=>{
   if(type==='insight')return await insight(app,id);
   if(['msadd','msedit','msaccept'].includes(type))return milestoneEditor(app,type,id,b);
   if(type==='tab'){
-    if(v.name==='calendar')return navigate(id==='week'?'calendar':'calendar/'+id);
     if(v.name==='tasks'&&id!==(v.tab||'list'))v.view='';
     v.tab=id;return await refresh()
   }
   if(['date','prev','next','today'].includes(type)){
-    v.date=type==='date'?id:type==='today'?s.today:step(v.date,type==='prev'?-1:1,v.name==='calendar'?v.tab==='planner'&&v.planMode==='day'?'day':v.tab||'week':v.name==='review'?v.tab||'day':'day');
+    v.date=type==='date'?id:type==='today'?s.today:step(v.date,type==='prev'?-1:1,v.name==='calendar'?calendarSpan(v):v.name==='review'?v.tab||'day':'day');
+    if(v.name==='calendar'&&calendarList(v))v.locateAgenda=true;
     return await refresh()
   }
   if(['chat','chatitem','newchat','approve','reject','closechat','unref','example'].includes(type)){

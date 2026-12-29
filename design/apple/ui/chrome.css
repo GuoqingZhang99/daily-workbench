@@ -15,6 +15,9 @@
   --apple-blue:#0860c4;
   --apple-accent:var(--apple-blue);
   --apple-wash:#cfe4ff;
+  --apple-tab:var(--apple-selected);
+  --apple-on-tab:var(--apple-accent);
+  --apple-overlay:color-mix(in srgb,var(--apple-glass) 28%,var(--wb-base) 72%);
   --apple-now:#dc343c;
   --apple-shadow:0 1px 2px #15233b12,0 2px 7px #15233b0a;
 }
@@ -36,8 +39,21 @@
   --apple-shadow:0 1px 2px #0004,0 2px 8px #0002;
 }
 :root[data-apple-shell][data-wb-palette]:not([data-wb-palette=original]) {
+  /* Reuse the global swatch, independent of a template's own accent.
+     The selected tab remains visible even when the sidebar is closed. */
   --apple-accent:var(--wb-fg);
-  --apple-wash:color-mix(in srgb,var(--wb-fg) 14%,var(--wb-panel));
+  --apple-tab:var(--wb-solid);
+  --apple-on-tab:var(--wb-base);
+  --apple-backing:var(--wb-base);
+  --apple-glass:color-mix(in srgb,var(--wb-fg) 5%,transparent);
+  --apple-rail-glass:color-mix(in srgb,var(--wb-fg) 7%,transparent);
+  --apple-overlay:color-mix(in srgb,var(--wb-fg) 7%,color-mix(in srgb,var(--wb-base) 93%,transparent));
+  --apple-fill:color-mix(in srgb,var(--wb-fg) 10%,var(--wb-panel));
+  --apple-wash:color-mix(in srgb,var(--wb-fg) 16%,var(--wb-panel));
+  --apple-hover:color-mix(in srgb,var(--wb-fg) 9%,transparent);
+}
+:root[data-apple-shell][data-wb-surface=dark][data-wb-palette]:not([data-wb-palette=original]) {
+  --apple-tab:var(--wb-night);
 }
 :root[data-apple-shell] body {
   font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;
@@ -46,6 +62,8 @@
   background:var(--apple-backing);
   color:var(--apple-ink);
 }
+/* A transparent template must not inherit the glass backdrop behind the rail. */
+:root[data-apple-shell] body>iframe.show {background:var(--wb-base,#fff)}
 :root[data-apple-shell] body>header {
   display:flex;
   position:relative;
@@ -176,8 +194,8 @@
 :root[data-apple-shell] body>header nav a:hover {background:var(--apple-hover);color:var(--apple-ink)}
 :root[data-apple-shell] #apple-chrome nav[aria-label] a[aria-current] {
   font-weight:620;
-  color:var(--apple-accent)!important;
-  background:var(--apple-selected)!important;
+  color:var(--apple-on-tab)!important;
+  background:var(--apple-tab)!important;
   box-shadow:var(--apple-shadow),0 0 0 .5px var(--apple-edge),inset 0 1px 0 var(--apple-rim);
 }
 :root[data-apple-shell] #apple-chrome nav[aria-label] a[aria-current] small {
@@ -193,6 +211,16 @@
 :root[data-apple-shell] #apple-chrome #review-theme {
   color:var(--apple-mid);
   background:transparent;
+}
+:root[data-apple-shell][data-wb-palette]:not([data-wb-palette=original]) #apple-chrome #review-theme {
+  color:var(--apple-accent);
+  background:var(--apple-wash);
+}
+/* In the two-row mobile header the open picker covers the navigation row.
+   Keep the swatch visible on the trigger itself as a palette is chosen. */
+:root[data-apple-shell][data-wb-palette]:not([data-wb-palette=original]) #apple-chrome #review-theme[aria-expanded=true] {
+  background:var(--apple-tab)!important;
+  color:var(--apple-on-tab)!important;
 }
 :root[data-apple-shell] body>header #review-home {
   order:3;
@@ -282,6 +310,11 @@
   padding-top:0;
   margin-bottom:12px;
 }
+:root[data-apple-shell][data-wb-palette]:not([data-wb-palette=original]) #review-rail .apple-month-days button[aria-pressed=true]:not([aria-current=date]) {
+  color:var(--apple-on-tab);
+  background:var(--apple-tab);
+  box-shadow:var(--apple-shadow);
+}
 :root[data-apple-shell] #review-dismiss {background:#1017283d}
 :root[data-apple-shell] #workspace-status {background:var(--wb-base);color:var(--apple-mid)}
 :root[data-apple-shell] .trial-notice {border-radius:14px;box-shadow:0 5px 26px #10172829}
@@ -322,7 +355,7 @@
 @media(max-width:950px){
   :root[data-apple-shell] #review-rail:not([hidden]) {
     --apple-rail:235px;
-    background:color-mix(in srgb,var(--apple-glass) 28%,var(--wb-base) 72%)!important;
+    background:var(--apple-overlay)!important;
     box-shadow:8px 8px 28px #0f162628;
   }
   :root[data-apple-shell] body>header #review-desk span {display:none}

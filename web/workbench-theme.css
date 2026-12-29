@@ -53,6 +53,11 @@ button[data-wb-theme] svg{flex:none}
 #wb-picker :is(.wb-head,.wb-foot){display:flex;align-items:center;justify-content:space-between;gap:8px}
 #wb-picker [hidden]{display:none!important}
 #wb-picker .wb-head strong{font-size:14px;font-weight:650;letter-spacing:.02em}
+#wb-picker .wb-current{
+ display:inline-flex;align-items:center;gap:5px;margin-right:auto;padding:3px 8px;
+ background:var(--wb-chosen);color:var(--wb-fg);font-size:12px;font-weight:600;border-radius:12px
+}
+#wb-picker .wb-current::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 #wb-picker .wb-head [data-wb-close]{width:27px;padding:3px}
 #wb-picker button{
  display:flex;align-items:center;justify-content:center;height:auto;min-height:27px;min-width:0;gap:5px;
@@ -72,7 +77,7 @@ button[data-wb-theme] svg{flex:none}
 #wb-picker .wb-swatch svg{height:13px;width:13px;stroke-width:2.6}
 [data-wb-surface=dark] #wb-picker .wb-swatch{background:var(--wb-night);color:#15191f}
 #wb-picker [data-wb-follow]{width:100%;margin:9px 0 11px;padding:6px 9px;font-size:12px;border:1px solid var(--wb-stroke)}
-#wb-picker [data-wb-follow] span{margin-left:auto}
+#wb-picker [data-wb-follow] .wb-global-color{margin-left:auto}
 #wb-picker [data-wb-follow][aria-pressed=false] svg{visibility:hidden}
 #wb-picker [data-wb-follow][aria-pressed=true],#wb-picker .wb-options [aria-pressed=true]{
  background:var(--wb-chosen);color:var(--wb-fg);font-weight:600
@@ -86,10 +91,52 @@ button[data-wb-theme] svg{flex:none}
 #wb-picker [data-wb-switch]{width:100%;padding:5px 0 2px;font-size:12px;justify-content:flex-start;color:var(--wb-ink)}
 #wb-picker [data-wb-switch] small{margin-left:auto;font-size:11.5px;color:var(--wb-dim)}
 #wb-picker [data-wb-switch]::after{content:"";width:5px;height:5px;transform:rotate(45deg);border:solid currentColor;border-width:1.5px 1.5px 0 0;margin:0 4px 0 2px}
-#wb-picker .wb-foot button{color:var(--wb-fg);font-size:12px}
+#wb-picker .wb-foot button{color:var(--wb-fg);font-size:12px;flex-shrink:0}
+#wb-picker .wb-foot [data-wb-inherit]{margin-right:auto;background:var(--wb-chosen);font-weight:600}
+#wb-picker .wb-foot [data-wb-inherit]:hover{text-decoration:underline;text-underline-offset:2px}
 @media(max-width:352px){#wb-picker{padding:10px}#wb-picker .wb-modes button{padding-inline:3px}#wb-picker .wb-swatches button{gap:5px}}
 
 /* Shell, native view variables and standalone study pages. */
+/* The shared navigation follows the global palette. Each embedded layout
+   sets its own paper and toolbar tint without changing project colours. */
+:root[data-wb-surface=light]:not([data-wb-palette=original]),
+:root[data-wb-surface=light] main[data-wb-layout]:not([data-wb-palette=original]){
+ --wb-sheet:color-mix(in srgb,var(--wb-solid) 4%,white);
+ --wb-toolbar:color-mix(in srgb,var(--wb-solid) 8%,white);
+ --wb-band:color-mix(in srgb,var(--wb-solid) 11%,white);
+}
+:root[data-wb-surface=dark]:not([data-wb-palette=original]),
+:root[data-wb-surface=dark] main[data-wb-layout]:not([data-wb-palette=original]){
+ --wb-sheet:color-mix(in srgb,var(--wb-night) 6%,#15191f);
+ --wb-toolbar:color-mix(in srgb,var(--wb-night) 9%,#15191f);
+ --wb-band:color-mix(in srgb,var(--wb-night) 12%,#15191f);
+}
+:root[data-wb-layout]:not([data-wb-palette=original]),
+main[data-wb-layout]:not([data-wb-palette=original]){
+ --wb-base:var(--wb-sheet);background-color:var(--wb-sheet)
+}
+:root[data-wb-layout]:not([data-wb-palette=original]) :is(body,#surface,#app,#main,.workspace,.shell){
+ background-color:var(--wb-sheet)
+}
+:root[data-wb-layout]:not([data-wb-palette=original]) :is(#top,.top,header.shell,.topline){
+ background-color:var(--wb-toolbar)
+}
+:root[data-workspace-pane][data-wb-palette]:not([data-wb-palette=original],[data-apple-shell]) body>header{
+ background-color:var(--wb-toolbar)
+}
+:root[data-workspace-pane][data-wb-palette]:not([data-wb-palette=original],[data-apple-shell]) #review-rail{
+ background-color:var(--wb-sheet)!important;
+ border-right-color:color-mix(in srgb,var(--wb-fg) 20%,var(--wb-sheet))!important
+}
+:root[data-workspace-pane][data-wb-palette]:not([data-wb-palette=original],[data-apple-shell]) body>header :is(nav a[aria-current],#review-theme){
+ background-color:var(--wb-solid)!important;color:#fff!important
+}
+:root[data-workspace-pane][data-wb-surface=dark]:not([data-wb-palette=original],[data-apple-shell]) body>header :is(nav a[aria-current],#review-theme){
+ background-color:var(--wb-night)!important;color:var(--wb-deep)!important
+}
+:root[data-workspace-pane][data-wb-palette]:not([data-wb-palette=original],[data-apple-shell]) body>header nav a[aria-current] small{
+ color:inherit;opacity:1
+}
 :is(:root,main)[data-wb-tinted],:root[data-wb-tinted] main[data-wb-palette]{
  --desk-blue:var(--wb-fg);--accent:var(--wb-fg);--dark:var(--wb-fg);
  --blue:var(--wb-fg);--blue-dark:var(--wb-fg);--ac:var(--wb-fg);--acc:var(--wb-fg);
@@ -121,7 +168,7 @@ button[data-wb-theme] svg{flex:none}
  color:#fff!important
 }
 :is(:root,main)[data-wb-tinted] :is(input,progress,select){accent-color:var(--wb-solid)}
-:is(:root,main)[data-wb-tinted] :is(.ah-week,.tv-week,.wh-strip,.sv-week,.week,.strip,.day-strip){background-color:color-mix(in srgb,var(--wb-fg) 4%,var(--wb-soft))}
+:is(:root,main)[data-wb-tinted] :is(.ah-week,.tv-week,.wh-strip,.sv-week,.week:not(.calendar),.strip,.day-strip){background-color:var(--wb-band,color-mix(in srgb,var(--wb-fg) 4%,var(--wb-soft)))}
 :is(:root,main)[data-wb-tinted] :focus-visible{outline-color:var(--wb-fg)}
 
 /* The token names differ between the original study and production families.

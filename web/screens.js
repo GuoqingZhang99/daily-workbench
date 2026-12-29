@@ -3,13 +3,13 @@ import {statusMark} from './work-status.js';
 import {pref,writePref} from './workspace.js';
 import {modeBar} from './home-modes.js';
 import {atlasHome} from './atlas-home.js';
-import {calendarBar,googleInCell,googleOnDay} from './google-calendar.js';
+import {calendarBar,googleOnDay} from './google-calendar.js';
 import {I,h,btn,iconBtn,mono,labels,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,projectInfo,sectionNames} from './ui.js';
 import {recordPanels,recordRow as row} from './record-panels.js';
 import {bar,rail} from './studio.js';
 import {projectColumns,projectSurface} from './project-surfaces.js';
 import {library} from './library.js';
-import {planner,weeklyGrid} from './planner.js';
+import {planner,weeklyGrid,calendarSpan,calendarList,calendarModel,monthModel} from './planner.js';
 import {projectTimeline} from './portfolio.js';
 import {taskPage} from './task-hub.js';
 import {goalPageView} from './goal-hub.js';
@@ -183,7 +183,7 @@ function projectPeriods(s,v,first,span){
   rows.sort((a,b)=>Number(covers(b))-Number(covers(a))||(a.due||a.start).localeCompare(b.due||b.start));
   const remaining=rows.filter(p=>p!==focus),waiting=undated.filter(p=>p!==focus);
   const projects=focus&&rows.includes(focus)?[focus,...remaining]:rows;
-  if(!v.tab||v.tab==='week'||v.tab==='day'){
+  if(v.tab!=='planner'&&v.tab!=='month'&&!calendarList(v)){
     return {badge,projects,focus,undated:waiting,focusedTasks:focus?relatedTasks(focus):''};
   }
   const list=items=>`<div class="cal-period-list">${items.map(periodRow).join('')}</div>`;
@@ -201,6 +201,7 @@ function projectPeriods(s,v,first,span){
 }
 const calendarSectionKey='calendar-section';
 export function bindCalendarSummary(app,desk){
+  if(app.v.tab==='month')bindCalendarMonth(app,desk);
   const group=desk.querySelector('.cal-summaries');
   if(!group)return;
   const {s,v}=app;
@@ -247,9 +248,160 @@ export function bindCalendarSummary(app,desk){
     };
   }
 }
+// The month is for finding a date, then inspecting that day's work.
+// Project dates and deadlines are reminders, never booked minutes.
+function calendarMonth(s,v,model,localRow){
+  const date=v.date,month=date.slice(0,7),chosen=model.lookup.get(date);
+  const title=month.slice(0,4)+'年'+Number(month.slice(5))+'月';
+  const weekdays=Array.from('一二三四五六日',(label,i)=>
+    `<span class="cm-weekday${i>4?' cm-weekend':''}" aria-hidden="true">周${label}</span>`).join('');
+  const minutes=n=>n<60?n+' 分钟':Math.floor(n/60)+' 小时'+(n%60?' '+n%60+' 分':'');
+  const stamp=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  // A dated milestone can belong to a project without a planned period.
+  // Both the cell and its inspector count that project once.
+  const projectCount=row=>new Set([...row.projects.map(p=>p.id),...row.milestones.map(m=>m.project.id)]).size;
+  function cell(row,index){
+    const {day,events,googleCount,due,milestones,starting,ending}=row;
+    const count=projectCount(row);
+    const selected=day===date,today=day===s.today,muted=!day.startsWith(month);
+    const caption=[day.slice(0,4)+'年'+fmt(day)+' '+week(day),today&&'今天',
+      events.length+' 段日程',googleCount&&'含 Google '+googleCount+' 段',due.length&&due.length+' 项任务到期',
+      count&&count+' 个项目',starting.length&&starting.length+' 个开始',ending.length&&ending.length+' 个截止',
+      milestones.length&&milestones.length+' 个里程碑'].filter(Boolean).join('，');
+    // Show the earliest two useful landmarks. The full list stays in the
+    // inspector, including simultaneous appointments and off-period milestones.
+    const marks=[];
+    function mark(key,tone,lead,text,done){
+      if(marks.length<2)marks.push(`<span class="cm-event${key?' '+key:''}${done?' cm-done':''}" data-pl-tone="${tone}" title="${h(lead+' '+text)}"><time>${lead}</time><span>${h(text)}</span></span>`);
+    }
+    if(milestones.length)mark('cm-milestone','apricot','◆',milestones[0].step.title,milestones[0].step.completed);
+    if(ending.length)mark('cm-cutoff','apricot','截止',ending[0].title,ending[0].state==='done');
+    const shown=events.slice(0,2-marks.length);
+    for(const event of shown)mark('',event.tone,event.allDay?'全天':event.time,event.title,event.done);
+    const more=events.length+milestones.length+ending.length-marks.length;
+    const edge=milestones.length?
+      `<span class="cm-edge-mark${milestones.every(m=>m.step.completed)?' cm-done':''}" title="里程碑">◆</span>`:
+      ending.length?`<span class="cm-edge-mark" title="项目截止">${I('flag',10)}</span>`:'';
+    const project=count?`<span class="cm-project" data-project-count="${count}" title="项目 ${count} 个">${I('project',11)}${count}</span>`:'';
+    const extra=more>0?`<span class="cm-extra" data-cm-more="${shown.length<events.length?'agenda':'projects'}" title="另有 ${more} 项日程或项目节点">+${more}</span>`:'';
+    return `<button type="button" class="cal-day${selected?' selected':''}${today?' real':''}${muted?' fade':''}${index%7>4?' cm-weekend':''}"
+      data-do="date" data-id="${day}" aria-label="${caption}" aria-pressed="${selected}" tabindex="${selected?0:-1}" ${today?'aria-current="date"':''}>
+      <span class="cm-date-line"><span class="cal-date"><strong>${Number(day.slice(8))}</strong></span>
+        <span class="cm-counts">${googleCount?`<small class="gc-day" aria-label="Google · ${googleCount} 段"><span>G</span> ${googleCount}</small>`:''}${due.length?`<span class="cm-due">${due.length} 到期</span>`:''}</span></span>
+      <span class="cm-rows">${marks.join('')}</span>
+      <span class="cm-foot">${extra}${project}</span>
+      <span class="cm-mobile" aria-hidden="true">${events.length?`<span class="cm-n">${events.length}</span>`:''}${due.length?`<span class="cm-due">${due.length}</span>`:''}${edge}</span>
+    </button>`;
+  }
+  const {events,due,projects,milestones,overlap,busy,ending}=chosen;
+  const dayLabel=fmt(date)+' · '+week(date);
+  const reminder=(item,name,note,cls,action)=>`<div class="cm-item ${cls}">
+    <button class="cm-peek" type="button" data-do="peek" data-id="${h(item.id)}" data-peek-day="${date}">
+      <strong>${h(name)}</strong><small>${h(note)}</small>
+    </button>${action}</div>`;
+  const appointments=events.map(x=>{
+    if(!x.google)return localRow(x);
+    const end=Number(x.time.slice(0,2))*60+Number(x.time.slice(3))+x.minutes;
+    return googleOnDay({google:{enabled:true,events:[{...x,date,start:x.time,end:stamp(end)}]}},date);
+  }).join('');
+  const tasks=due.map(t=>{
+    const label=[stageLabel(t),s.map.get(t.parent)?.title].filter(Boolean).join(' · ');
+    return reminder(t,t.title,label,'',canArrange(t)?iconBtn('schedule','calendar','安排时段 · '+t.title,t.id,'cm-arrange'):'');
+  }).join('');
+  const steps=milestones.map(({project,step})=>reminder(project,'◆ '+step.title,
+    (step.completed?'已完成':'待完成')+' · '+project.title,'cm-milestone'+(step.completed?' cm-done':''),
+    ref(project.id,'查看项目'))).join('');
+  const dates=projects.map(p=>{
+    const boundary=p.due===date&&p.start===date?'当日起止':p.due===date?'当日截止':p.start===date?'当日开始':'';
+    const range=p.start&&p.due&&p.start!==p.due?fmt(p.start)+' 至 '+fmt(p.due):fmt(p.start||p.due);
+    return reminder(p,p.title,[boundary||names[p.state],range].filter(Boolean).join(' · '),
+      p.due===date?'cm-cutoff':'',ref(p.id,'详情'));
+  }).join('');
+  const projectList=(steps?'<h4>里程碑</h4>'+steps:'')+(dates?(steps?'<h4>项目周期</h4>':'')+dates:'');
+  const totalProjects=projectCount(chosen);
+  const panels=[
+    ['agenda','日程',events.length,appointments,'当天没有时间块',[events.length&&'占用 '+minutes(busy),overlap&&'重叠 '+minutes(overlap),chosen.googleCount&&'Google 只读'].filter(Boolean).join(' · ')],
+    ['due','到期',due.length,tasks,'没有未完成的到期任务',due.length?'按任务截止日列出，仅显示未完成项':''],
+    ['projects','项目',totalProjects,projectList,'当天没有项目周期或里程碑',totalProjects?'截止 '+ending.length+' · 里程碑 '+milestones.length+' · 不占用时段':'']
+  ];
+  const tab=v.monthSection||(!events.length&&(milestones.length||ending.length)?'projects':!events.length&&due.length?'due':'agenda');
+  const cells=model.days.map(cell).join('');
+  return `<section class="cm-board" aria-label="${title}月历">
+    <div class="cm-field">
+      <div class="cm-heading"><strong>${title}</strong><div class="cm-legend">
+        <span class="cm-key-local">日程</span><span class="cm-key-due">到期</span>
+        <span class="cm-key-project">项目</span><span class="cm-key-step">里程碑</span>
+      </div></div>
+      <div class="calendar month" role="group" aria-label="${title}，方向键移动，回车选日">${weekdays}${cells}</div>
+    </div>
+    <aside class="cm-detail" aria-label="${dayLabel} 当日详情">
+      <header class="cm-detail-head"><strong aria-live="polite">${dayLabel}</strong>
+        <button type="button" class="cm-open-day" aria-label="查看${fmt(date)}日视图" title="查看日视图">${I('expand',14)}</button>
+        ${btn('schedule','添加','plus','cm-add','','aria-label="在'+fmt(date)+'添加时段"')}</header>
+      <div class="cm-tabs" role="group" aria-label="当日内容">${panels.map(([key,name,count])=>
+        `<button type="button" data-cm-tab="${key}" aria-controls="cm-panel-${key}" aria-pressed="${tab===key}"><span>${name}</span><b>${count}</b></button>`).join('')}</div>
+      ${panels.map(([key,,,,,note])=>note?`<p class="cm-note" data-cm-note="${key}" ${tab===key?'':'hidden'}>${note}</p>`:'').join('')}
+      <div class="cm-scroll" role="region" tabindex="0" aria-label="${dayLabel} 事项">
+        ${panels.map(([key,name,,contents,empty])=>`<div class="cm-panel${key==='agenda'?' cal-agenda':''}" data-cm-section="${key}" id="cm-panel-${key}"
+          aria-label="${name}" ${tab===key?'':'hidden'}>${contents||`<p class="cm-empty">${empty}</p>`}</div>`).join('')}
+      </div>
+    </aside>
+  </section>`;
+}
+
+function bindCalendarMonth(app,desk){
+  const root=desk.querySelector('.cm-board');
+  if(!root)return;
+  const {v}=app,list=root.querySelector('.cm-scroll'),cells=[...root.querySelectorAll('.cal-day')];
+  const tabs=[...root.querySelectorAll('[data-cm-tab]')];
+  function setTab(value){
+    v.monthSection=value;
+    for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.cmTab===value));
+    for(const el of root.querySelectorAll('[data-cm-section],[data-cm-note]'))
+      el.hidden=(el.dataset.cmSection||el.dataset.cmNote)!==value;
+    // Stop any momentum from the previous list, including a PageDown that
+    // is still animating when the tabs are switched.
+    list.scrollTop=0;
+    list.scrollTo({top:0,behavior:'smooth'});
+    v.monthScroll=null;
+  }
+  for(const tab of tabs)tab.onclick=()=>setTab(tab.dataset.cmTab);
+  root.querySelector('.cm-open-day').onclick=()=>app.calendarView('tab','day').catch(error=>app.toast(error.message));
+  const current=()=>tabs.find(t=>t.getAttribute('aria-pressed')==='true').dataset.cmTab;
+  if(v.monthScroll?.day===v.date&&v.monthScroll.section===current())list.scrollTop=v.monthScroll.top;
+  list.onscroll=()=>{if(root.isConnected)v.monthScroll={day:v.date,section:current(),top:list.scrollTop}};
+  const grid=root.querySelector('.calendar.month');
+  // A date is a single keyboard stop. Pointing at one of its markers also
+  // selects the corresponding list without introducing buttons in buttons.
+  grid.addEventListener('click',event=>{
+    const date=event.target.closest('.cal-day');
+    if(!date)return;
+    const target=event.target;
+    if(target.closest('.cm-project,.cm-milestone,.cm-cutoff,.cm-edge-mark'))v.monthSection='projects';
+    else if(target.closest('.cm-due'))v.monthSection='due';
+    else if(target.closest('.cm-event,.cm-n,.gc-day'))v.monthSection='agenda';
+    else if(target.closest('.cm-extra'))v.monthSection=target.closest('.cm-extra').dataset.cmMore;
+    v.monthScroll=null;
+  });
+  grid.onkeydown=event=>{
+    const index=cells.indexOf(event.target);
+    if(index===-1||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    const step={ArrowUp:-7,ArrowDown:7,ArrowLeft:-1,ArrowRight:1,Home:-(index%7),End:6-index%7}[event.key];
+    if(!Number.isInteger(step))return;
+    event.preventDefault();
+    const next=cells[index+step];
+    if(!next)return;
+    for(const cell of cells)cell.tabIndex=cell===next?0:-1;
+    next.focus();
+  };
+}
+
 function calendar(s,v){
-  const d=v.date,w=monday(d),unit=v.tab||'week',m=d.slice(0,7),start=unit==='month'?monday(m+'-01'):w;
+  const d=v.date,w=monday(d),unit=calendarSpan(v),m=d.slice(0,7),start=unit==='month'?monday(m+'-01'):w;
+  const planning=v.tab==='planner',list=calendarList(v),dayOnly=unit==='day';
+  const view=calendarModel(s,v),N=view.capacity.tasks.length;
   const selectedPart=v.calPart??pref(s,calendarSectionKey,'');
+  const appointments=s.activeSlots.filter(slot=>slot.day===d);
   const section=(id,label,count,content,tip='')=>`<details name="cal-section" data-cal-part="${id}"${id===selectedPart?' open':''}>
     <summary${tip?' title="'+h(tip)+'"':''}><span>${label}</span><b>${count}</b>${I('down',13)}</summary>
     ${content}
@@ -282,26 +434,23 @@ function calendar(s,v){
     return section(period,daily?'未安排':'周计划',(daily?pending.size:selected.length)+' 项',content,
       (daily?'当天日计划中尚未安排时段的待办。全部日计划 ':'当周计划 ')+selected.length+' 项'+(locked?'，原定 '+locked.targets.length+' 项':'，尚未确认原计划'));
   };
-  const top=`<header class="page-head cal-toolbar">
+  const periods=projectPeriods(s,v,dayOnly?d:start,dayOnly?1:unit==='month'?42:7);
+  const rangeTitle=dayOnly?'日计划':'周计划';
+  const top=`<header class="page-head cal-toolbar" data-cal-span="${unit}" data-window-start="${view.window.start}"
+    data-window-end="${view.window.end}" data-window-step="${view.window.step}">
     <h1>计划与日历</h1>
     <div class="cal-toolbar-date">${dateNav(d===s.today,'calendar')}<input aria-label="跳至日期" type="date" id="date-jump" min="1900-01-01" max="2199-12-31" value="${d}"></div>
-    ${toggle(unit,[['day','日视图'],['week','周视图'],['month','月视图'],['planner','排期']])}
-    ${btn('schedule','安排时段','plus','primary')}
-  </header>${calendarBar(v)}`;
-  const dayOnly=unit==='day'||unit==='planner'&&v.planMode==='day';
-  const periods=projectPeriods(s,v,dayOnly?d:start,dayOnly?1:unit==='month'?42:7);
-  if(unit==='planner')return top+periods.html+planner(s,v);
-  const days=new Map(Array.from({length:unit==='day'?1:unit==='week'?7:42},(_,i)=>[shift(dayOnly?d:start,i),{slots:[],due:0}]));
-  for(const slot of s.activeSlots)days.get(slot.day)?.slots.push(slot);
-  for(const task of s.byKind.task)if(active(task)&&days.has(task.due))days.get(task.due).due++;
-  const appointments=days.get(d).slots;
-  const dayCell=([date,{slots,due}])=>{
-    const total=slots.length?`<small class="cal-local-count"><span>本机 </span>${slots.length} 段</small>`:'';
-    return `<button type="button" data-do="date" data-id="${date}" ${date===s.today?'aria-current="date"':''}
-      class="cal-day ${date===d?'selected':''} ${date===s.today?'real':''} ${unit==='month'&&!date.startsWith(m)?'fade':''}">
-      <span class="cal-date">${week(date)} <strong>${+date.slice(8)}</strong>${date===d?'<span class="cal-current">已选中</span>':''}</span>${periods.badge(date)}${total}
-      ${googleInCell(v,date)}${due?'<small>'+due+' 到期</small>':''}</button>`;
-  };
+    <div class="seg cal-span" role="group" aria-label="日期范围">${[['day','日视图'],['week','周视图'],['month','月视图']].map(([id,label])=>
+      btn('tab',label,'',unit===id?'chosen':'',id,'aria-pressed="'+(unit===id)+'"')).join('')}</div>
+    ${unit==='month'?'':`<div class="seg cal-display" role="group" aria-label="显示方式">
+      ${btn('calendar-display',I('calendar',14)+'<span>时间轴</span>','',list?'':'chosen','grid','data-cal-display="grid" title="时间轴" aria-label="时间轴" aria-pressed="'+!list+'"')}
+      ${btn('calendar-display',I('list',14)+'<span>列表</span>','',list?'chosen':'','agenda','data-cal-display="agenda" title="日程列表" aria-label="日程列表" aria-pressed="'+list+'"')}
+    </div>`}
+    ${btn('tab','<span>排期</span><b>'+N+'</b>','layout','cal-planning'+(planning?' chosen':''),'planner',
+      'aria-pressed="'+planning+'" title="'+(planning?'退出排期':unit==='month'?'安排选中日期所在周':'打开排期')+' · '+rangeTitle+'待排 '+N+' 项" aria-label="排期 · '+rangeTitle+'待排 '+N+' 项"')}
+    ${btn('schedule','<span>安排时段</span>','plus','primary','','aria-label="安排时段" title="安排时段"')}
+  </header><div class="cal-context">${calendarBar(v)}${planning||list?periods.html||'':''}</div>`;
+  if(planning)return top+planner(s,v,view);
   function localRow(x){
     const title=titleOf(s,x.target),end=Number(x.time.slice(0,2))*60+Number(x.time.slice(3))+x.minutes;
     const owner=s.map.get(x.target);
@@ -313,6 +462,12 @@ function calendar(s,v){
         ${iconBtn('peek','peek','预览 · '+title,x.target,'peek-btn')}${iconBtn('slotedit','edit','更改时段 · '+title,x.id)}
       </div>`;
   }
+  if(unit==='month')return top+`<div class="stack cal-overview-stack">
+    ${calendarMonth(s,v,monthModel(s,v),localRow)}${periods.html}
+    <section class="cal-summaries cm-plans" aria-label="${fmt(d)}的日周计划">
+      <span class="cal-summary-date">${week(d)} · ${fmt(d)}</span>
+      ${plan(d,'day')}${plan(w,'week')}
+    </section></div>`;
   // Calendar events are already split at local midnight. Keep their own
   // read-only renderer; only sort the view, never merge events into slots.
   const agenda=appointments.map(slot=>({start:slot.time,html:localRow(slot)}));
@@ -323,7 +478,7 @@ function calendar(s,v){
   agenda.sort((a,b)=>a.start.localeCompare(b.start));
   return top+`
    <div class="stack cal-overview-stack">
-   ${unit!=='month'?weeklyGrid(s,v,periods):`<div class="calendar month">${Array.from(days,dayCell).join('')}</div>${periods.html}`}
+   ${list?planner(s,v,view):weeklyGrid(s,v,periods,view)}
    <section class="cal-summaries" aria-label="${fmt(d)} · 时间安排和计划">
     <span class="cal-summary-date">${week(d)} · ${fmt(d)}</span>
     ${section('agenda','时间安排',agenda.length+' 段',

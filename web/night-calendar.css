@@ -2,26 +2,34 @@
 :root[data-wb-surface=dark] :is(.calendar,.gc-band,.gc-entry,.pl-shell){
   --cal-google:color-mix(in srgb,#3973bd 34%,var(--wb-ink))
 }
-:root[data-wb-surface=dark] #desk .calendar{
+/* The month uses the same boundaries in both schemes. Keep its category
+   and deadline colours legible against the dark cell surfaces. */
+:root[data-wb-surface=dark] .cm-board {
+  --cm-weekend:color-mix(in srgb,var(--cm-dim) 5%,var(--cm-bg));
+  --cm-due:#ffb387;--cm-project:#86d9c3;--cm-google:#a3caff;
+  --cm-step:#f6d081;--cm-gold:#ffcf65;
+  --cm-pine:#89e1c6;--cm-blue:#a6ceff;--cm-apricot:#ffbe84;--cm-lilac:#ceb6ff
+}
+:root[data-wb-surface=dark] #desk .calendar:where(:not(.month)){
   background:var(--wb-panel);border-color:var(--wb-stroke)
 }
-:root[data-wb-surface=dark] :is(.calendar .cal-day,.week-strip .daypick){
+:root[data-wb-surface=dark] :is(.calendar:where(:not(.month)) .cal-day,.week-strip .daypick){
   background:var(--wb-soft);color:var(--wb-ink)
 }
-:root[data-wb-surface=dark] .calendar .cal-day.fade{
+:root[data-wb-surface=dark] .calendar:where(:not(.month)) .cal-day.fade{
   background:var(--wb-base);color:var(--wb-muted);opacity:1
 }
-:root[data-wb-surface=dark] :is(.calendar .cal-day,.week-strip .daypick):hover{
+:root[data-wb-surface=dark] :is(.calendar:where(:not(.month)) .cal-day,.week-strip .daypick):hover{
   background:var(--wb-chosen);color:var(--wb-ink);border-color:var(--wb-muted)
 }
-:root[data-wb-surface=dark] :is(.calendar .cal-day,.week-strip .daypick).selected{
+:root[data-wb-surface=dark] :is(.calendar:where(:not(.month)) .cal-day,.week-strip .daypick).selected{
   background:var(--wb-chosen);color:var(--wb-fg);border-color:var(--wb-fg)
 }
 :root[data-wb-surface=dark] :is(.calendar .cal-day,.week-strip .daypick):focus-visible{
   outline:2px solid var(--wb-ink);outline-offset:-3px
 }
 :root[data-wb-surface=dark] .calendar .cal-day.real>.cal-date{color:var(--wb-fg)}
-:root[data-wb-surface=dark] .calendar .cal-day.real strong{
+:root[data-wb-surface=dark] .calendar:where(:not(.month)) .cal-day.real strong{
   text-decoration:underline;text-underline-offset:3px
 }
 :root[data-wb-surface=dark] .calendar .cal-day>div{
@@ -30,7 +38,7 @@
 :root[data-wb-surface=dark] .calendar .cal-day small{color:var(--wb-warm)}
 :root[data-wb-surface=dark] .calendar .cal-day .cal-local-count{color:var(--wb-ink)}
 :root[data-wb-surface=dark] :is(.cal-slot time span,.cal-slot small){color:var(--wb-dim)}
-:root[data-wb-surface=dark] .calendar .cal-day .gc-day{color:var(--cal-google);overflow-wrap:anywhere}
+:root[data-wb-surface=dark] .calendar:where(:not(.month)) .cal-day .gc-day{color:var(--cal-google);overflow-wrap:anywhere}
 :root[data-wb-surface=dark] .cal-periods{
   --cp-ink:var(--wb-fg);--cp-secondary:var(--wb-dim);--cp-tint:var(--wb-chosen);
   --cp-rule:var(--wb-stroke);--cp-hair:var(--wb-rule);

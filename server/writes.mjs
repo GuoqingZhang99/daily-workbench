@@ -271,7 +271,12 @@ function slot(s,a){
   const date=day(a.day),time=str(a.time,5),minutes=int(a.minutes,1,1440),n=clockMinutes(time);
   check(n+minutes<=1440,'跨日安排请分成两段');
   const overlap=s.all("SELECT r.* FROM slot r JOIN item i ON i.id=r.target WHERE r.day=? AND r.id<>? AND i.archived=0 AND i.state<>'cancelled'",date,id).filter(r=>n<clockMinutes(r.time)+r.minutes&&clockMinutes(r.time)<n+minutes);
-  if(overlap.length&&!a.overlap)throw new Problem('所选时间与已有安排重叠，请调整时间或明确允许重叠。',422,{overlap:true});
+  // Existing duplicates may be resized or moved apart. Consent to parallel
+  // work never permits another start for the same item at the same instant.
+  const newStart=prev?.day!==date||prev?.time!==time;
+  if(newStart&&overlap.some(r=>r.target===i.id&&r.time===time))
+    throw new Problem('同一事项在该时间已有安排，请选择其他事项或时间。',422);
+  if(overlap.length&&a.overlap!==true)throw new Problem('所选时间与已有安排重叠，请调整时间或明确允许重叠。',422,{overlap:true});
   s.run(`INSERT INTO slot(id,target,day,time,minutes) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET day=excluded.day,time=excluded.time,minutes=excluded.minutes,rev=slot.rev+1`,id,i.id,date,time,minutes);
   s.record(i.id,'slot',i.title+' · '+(prev?prev.day+' '+prev.time+' → ':'安排 ')+date+' '+time+'，'+minutes+' 分钟。期限不变');
   return {id};

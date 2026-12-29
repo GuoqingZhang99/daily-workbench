@@ -21,6 +21,137 @@
 .gc-source{margin-top:12px}
 @media(max-width:600px){.gc-caption{order:4;flex:1 0 100%;font-size:11px}.gc-entry span{flex-basis:60%}}
 
+/* Day, week and month share one date control. The display and planning
+   controls are independent of that selection, including at narrow widths. */
+.page-head.cal-toolbar {
+  --cal-accent:var(--wb-fg,var(--accent));--cal-wash:var(--wb-chosen,var(--pale));
+  display:flex;align-items:center;gap:8px 12px;min-width:0;flex-wrap:wrap;margin:0
+}
+.cal-toolbar [hidden],.cal-context [hidden] {display:none!important}
+.page-head.cal-toolbar h1 {grid-area:title;justify-self:start;white-space:nowrap;font-size:21px;line-height:1.3;letter-spacing:0}
+.cal-toolbar-date {
+  grid-area:date;display:flex;align-items:center;gap:7px;min-width:0;margin-inline-end:auto
+}
+.cal-toolbar-date #date-jump {
+  flex:none;width:138px;font-size:13px;line-height:1.3;border-radius:7px;padding:4px 7px;
+  min-height:33px;height:33px;font-variant-numeric:tabular-nums
+}
+.cal-toolbar :is(.seg,.date-nav,.cal-display) {
+  display:inline-flex;align-items:center;flex:none;gap:1px;padding:2px;border-radius:8px;
+  border:1px solid var(--wb-stroke,var(--line));background:var(--wb-panel,var(--paper))
+}
+.cal-toolbar>.seg:not(.cal-display) {grid-area:period;justify-self:start}
+.cal-toolbar>.cal-display {grid-area:display;justify-self:end}
+.cal-toolbar :is(.seg,.date-nav,.cal-display) button {
+  min-height:27px;height:27px;padding:3px 10px;border:0;border-radius:5px;
+  line-height:1.4;font-size:13px;color:var(--wb-dim,var(--sub));white-space:nowrap
+}
+.cal-toolbar .date-nav .icon {width:26px;padding:3px}
+.cal-toolbar :is(.seg,.date-nav,.cal-display) button:hover {background:var(--wb-soft,var(--bg))}
+.cal-toolbar :is(.seg,.cal-display) button:is(.chosen,[aria-pressed=true]) {
+  color:var(--cal-accent);background:var(--cal-wash);font-weight:650;box-shadow:none
+}
+.cal-toolbar .cal-planning,.cal-toolbar>.btn.primary {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:33px;height:33px;
+  padding:4px 12px;border-radius:8px;font-size:13px;font-weight:600;white-space:nowrap
+}
+.cal-toolbar>.btn.primary {grid-area:create;justify-self:end}
+.cal-toolbar .cal-planning {
+  grid-area:planning;justify-self:end;
+  border:1px solid color-mix(in srgb,var(--cal-accent) 42%,transparent);
+  background:var(--wb-panel,var(--paper));color:var(--cal-accent)
+}
+.cal-toolbar .cal-planning:hover {background:var(--cal-wash)}
+.cal-toolbar .cal-planning:is(.chosen,[aria-pressed=true]) {
+  background:var(--cal-wash);border-color:var(--cal-accent);box-shadow:inset 0 0 0 .5px var(--cal-accent)
+}
+.cal-toolbar .cal-planning b {
+  min-width:18px;padding-inline:4px;line-height:18px;font-size:11px;border-radius:10px;
+  background:var(--cal-wash);font-variant-numeric:tabular-nums
+}
+.cal-toolbar .cal-planning:is(.chosen,[aria-pressed=true]) b {color:white;background:var(--wb-solid,var(--accent))}
+.cal-toolbar :is(button,input):focus-visible {outline:2px solid var(--cal-accent);outline-offset:-2px}
+.cal-context {
+  display:flex;align-items:center;flex-wrap:wrap;gap:3px 12px;min-width:0;
+  margin:4px 0 7px;color:var(--wb-dim,var(--sub));font-size:12px
+}
+.cal-context :is(.gc-band,.gc-demo) {margin:0;padding:0;gap:3px 7px}
+.cal-context :is(.gc-toggle,.gc-more,.gc-reload) {min-height:27px;padding:2px 5px;font-size:12px}
+.cal-context .gc-more {margin-inline-start:0}
+.cal-context .gc-caption {font-size:11.5px;order:0;flex:0 1 auto}
+.cal-context>.cal-periods {margin-inline-start:auto;border:0;background:transparent;border-radius:5px}
+.cal-context>.cal-periods:not([open]) {container-type:normal;flex:none;width:max-content;max-width:100%}
+.cal-context>.cal-periods[open] {flex:1 0 100%}
+.cal-context>.cal-periods>summary {gap:6px;padding:3px 4px;min-height:27px;white-space:nowrap}
+.cal-context>.cal-periods>summary strong {font-size:12px;font-weight:600}
+.cal-context>.cal-periods:not([open])>summary span:not(.cal-period-total) {display:none}
+@container calendar-content (max-width:945px) {
+  .page-head.cal-toolbar {gap:5px 7px}
+  .page-head.cal-toolbar h1 {font-size:19px}
+  .cal-toolbar :is(.seg,.date-nav,.cal-display) button {padding-inline:6px;font-size:12px}
+  .cal-toolbar-date {gap:5px}
+  .cal-toolbar-date #date-jump {width:128px;font-size:12px;padding-inline:5px}
+  .cal-toolbar .cal-planning,.cal-toolbar>.btn.primary {padding-inline:9px;gap:4px;font-size:12px}
+}
+@container calendar-content (max-width:875px) {
+  .page-head.cal-toolbar {
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;
+    grid-template-areas:"title date date create" "period period display planning"
+  }
+  .cal-toolbar-date {margin-inline-end:0}
+  .cal-context {column-gap:8px;margin-bottom:5px}
+}
+@container calendar-content (max-width:475px) {
+  .page-head.cal-toolbar {
+    grid-template-columns:auto minmax(0,1fr) auto auto;
+    grid-template-areas:"title date date date" "period display planning create";gap:5px 4px
+  }
+  .page-head.cal-toolbar h1 {font-size:17px}
+  .cal-toolbar-date {justify-self:end;gap:4px}
+  .cal-toolbar-date #date-jump {width:121px;padding-inline:4px}
+  .cal-toolbar :is(.seg,.date-nav,.cal-display) button {padding-inline:5px}
+  .cal-toolbar .date-nav .icon {width:23px}
+  .cal-toolbar .cal-planning,.cal-toolbar>.btn.primary {padding-inline:6px;gap:3px}
+  .cal-toolbar :is(.cal-display,.cal-planning) svg {display:none}
+  .cal-toolbar .seg button {font-size:11.5px;padding-inline:3px}
+  .cal-toolbar .cal-planning {padding-inline:4px;gap:2px}
+  .cal-context {font-size:11px;column-gap:6px}
+  .cal-context :is(.gc-caption,.gc-toggle,.gc-more,.gc-reload) {font-size:11px}
+  .cal-context .gc-toggle {gap:4px}
+  .cal-context>.cal-periods>summary {gap:3px;padding-inline:0}
+}
+@container calendar-content (max-width:405px) {
+  .cal-toolbar>.btn.primary svg,.cal-context .gc-toggle svg,.cal-context>.cal-periods:not([open])>summary svg:first-child {display:none}
+  .cal-context,.cal-context .gc-band {column-gap:4px}
+  .cal-context .gc-toggle {gap:3px;padding-inline:2px}
+  .cal-context .gc-reload {padding-inline:2px}
+  .cal-context>.cal-periods>summary {gap:2px}
+  .cal-context>.cal-periods>summary svg:last-child {width:12px;height:12px}
+  .cal-context>.cal-periods>summary strong {font-size:11px}
+  .cal-context>.cal-periods>summary .cal-period-total {padding-inline:2px;font-size:11px}
+}
+@container calendar-content (max-width:355px) {
+  .page-head.cal-toolbar {column-gap:3px}
+  .page-head.cal-toolbar h1 {font-size:16px}
+  .cal-toolbar-date {gap:3px}
+  .cal-toolbar-date #date-jump {width:114px;padding-inline:2px}
+  .cal-toolbar :is(.seg,.date-nav,.cal-display) button {padding-inline:2px;font-size:11px}
+  .cal-toolbar .date-nav .icon {width:20px}
+  .cal-toolbar .cal-planning {padding-inline:3px;font-size:11px}
+  .cal-toolbar>.btn.primary {min-width:30px}
+  .cal-toolbar>.btn.primary svg {display:block}
+  .cal-toolbar>.btn.primary span {display:none}
+  .cal-context .gc-caption {font-size:10.5px}
+}
+@container calendar-content (max-width:285px) {
+  .page-head.cal-toolbar {
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"title create create" "date date date" "period display planning"
+  }
+  .cal-toolbar-date {justify-self:stretch;justify-content:space-between}
+  .cal-toolbar>.btn.primary span {display:inline}
+}
+
 /* The week and month summarize the local appointments. The list underneath
    always contains every entry for the chosen day, even on a narrow screen. */
 .calendar .cal-day{
@@ -144,6 +275,189 @@
   .cal-slot .peek-btn{grid-column:3;grid-row:1 / 3}
   .cal-slot [data-do=slotedit]{grid-column:4;grid-row:1 / 3}
   .cal-slot .btn.icon{width:31px;min-width:0}
+}
+
+/* One month surface. The date column and its weekday always use the same
+   track. The inspector switches below the whole grid before labels get tight. */
+.cm-board {
+  --cm-ink:var(--wb-ink,var(--ink));--cm-dim:var(--wb-dim,var(--sub));
+  --cm-bg:var(--wb-panel,var(--paper));--cm-soft:var(--wb-soft,var(--bg));
+  --cm-edge:var(--wb-stroke,var(--line));--cm-accent:var(--wb-fg,var(--accent));
+  --cm-wash:var(--wb-chosen,var(--pale));
+  --cm-weekend:color-mix(in srgb,var(--cm-soft) 60%,var(--cm-bg));
+  --cm-today:#cf2538;--cm-due:#a43e18;--cm-project:#126a57;--cm-google:#265baf;
+  --cm-step:#916009;--cm-gold:#b47a10;
+  --cm-pine:#126954;--cm-blue:#215eaa;--cm-apricot:#9a4a07;--cm-lilac:#6744ae;
+  --cm-heading:42px;--cm-weekday:29px;--cm-height:clamp(630px,calc(100dvh - 245px),950px);
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(270px,24%,310px);
+  min-width:0;overflow:hidden;border:1px solid var(--cm-edge);border-radius:10px;
+  background:var(--cm-bg);color:var(--cm-ink);font-variant-numeric:tabular-nums
+}
+.cm-board>.cm-detail {
+  min-width:0;min-height:0;overflow:hidden;height:var(--cm-height);border-inline-start:1px solid var(--cm-edge)
+}
+.cm-field {min-width:0;container:month-field / inline-size}
+.cm-heading,.cm-legend,.cm-legend>span,.cm-date-line,.cm-counts,.cm-foot,.cm-project {
+  display:flex;align-items:center;min-width:0
+}
+.cm-heading {
+  height:var(--cm-heading);padding-inline:15px;gap:10px;border-bottom:1px solid var(--cm-edge)
+}
+.cm-heading>strong {font-size:18px;font-weight:650;white-space:nowrap;letter-spacing:-.25px}
+.cm-legend {gap:15px;margin-inline-start:auto;color:var(--cm-dim);font-size:12px}
+.cm-legend>span {gap:5px;white-space:nowrap}
+.cm-legend>span::before,.cm-mobile>span::before {
+  content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--cm-accent)
+}
+.cm-legend .cm-key-due::before,.cm-mobile .cm-due::before {background:var(--cm-due)}
+.cm-legend .cm-key-project::before {border-radius:2px;background:var(--cm-project)}
+.cm-legend .cm-key-step::before {border-radius:1px;transform:rotate(45deg);background:var(--cm-gold)}
+.cm-field>.calendar.month {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-rows:var(--cm-weekday) repeat(6,minmax(0,1fr));gap:1px;
+  height:calc(var(--cm-height) - var(--cm-heading));padding:0;
+  background:var(--cm-edge);border:0;border-radius:0;box-shadow:none;overflow:visible
+}
+.cm-field .cm-weekday {
+  display:grid;place-content:center;background:var(--cm-bg);color:var(--cm-dim);font-size:12px;font-weight:550
+}
+.cm-field .calendar.month .cal-day {
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:26px minmax(0,1fr) 15px;gap:1px;
+  min-height:0;min-width:0;overflow:hidden;align-content:stretch;align-items:start;
+  padding:3px 5px;border:0;border-radius:0;background:var(--cm-bg);color:var(--cm-ink);
+  text-align:start;line-height:1.25;font-size:13px;opacity:1
+}
+.cm-field .calendar.month .cm-weekend {background:var(--cm-weekend)}
+.cm-field .cm-weekday.cm-weekend {color:var(--cm-accent);font-weight:600}
+.cm-field .calendar.month .cal-day.fade {background:var(--cm-soft);color:var(--cm-dim)}
+.cm-field .calendar.month .cal-day:hover {
+  background:color-mix(in srgb,var(--cm-wash) 65%,var(--cm-bg))
+}
+.cm-field .calendar.month .cal-day.selected {
+  color:var(--cm-accent);background:var(--cm-wash);box-shadow:inset 0 0 0 2px var(--cm-accent)
+}
+.cm-field .calendar.month .cal-day:focus-visible {outline:2px solid var(--cm-ink);outline-offset:-4px}
+.cm-field .cal-day.real>span {color:inherit;font-weight:inherit}
+.cm-date-line {grid-row:1;justify-content:space-between;gap:3px}
+.cm-field .cal-date>strong {
+  display:inline-grid;place-items:center;float:none;min-width:24px;height:24px;
+  font-size:15px;font-weight:600;line-height:1;color:inherit
+}
+.cm-field .cal-day.real .cal-date>strong {
+  color:white;background:var(--cm-today);border-radius:50%;font-weight:650;text-decoration:none
+}
+.cm-counts {
+  gap:0 4px;justify-content:flex-end;flex-wrap:wrap;
+  white-space:nowrap;line-height:17px;font-size:11px;font-weight:550
+}
+.cm-counts>* {flex:none}
+.cm-counts:has(.gc-day):has(.cm-due) {line-height:13px}
+.cm-counts .cm-due {
+  padding-inline:4px;border-radius:4px;color:var(--cm-due);
+  background:color-mix(in srgb,var(--cm-due) 9%,var(--cm-bg))
+}
+.cm-field .calendar.month .cm-counts .gc-day {
+  display:inline-flex;gap:2px;align-items:center;color:var(--cm-google);font-size:11px;white-space:nowrap
+}
+.cm-counts .gc-day span {font-weight:700}
+.cm-rows {grid-row:2;display:grid;min-width:0;gap:2px}
+.cm-event {
+  --cm-tone:var(--cm-accent);
+  display:flex;align-items:center;gap:4px;min-width:0;padding-inline:4px;
+  height:20px;line-height:18px;font-size:12px;font-weight:500;white-space:nowrap;
+  border-inline-start:2px solid var(--cm-tone);border-radius:3px;
+  background:color-mix(in srgb,var(--cm-tone) 9%,var(--cm-bg));
+  color:color-mix(in srgb,var(--cm-tone) 66%,var(--cm-ink))
+}
+.cm-event[data-pl-tone=pine] {--cm-tone:var(--cm-pine)}
+.cm-event[data-pl-tone=blue] {--cm-tone:var(--cm-blue)}
+.cm-event[data-pl-tone=apricot] {--cm-tone:var(--cm-apricot)}
+.cm-event[data-pl-tone=lilac] {--cm-tone:var(--cm-lilac)}
+.cm-event[data-pl-tone=neutral] {--cm-tone:var(--cm-dim)}
+.cm-event[data-pl-tone=google] {--cm-tone:var(--cm-google);border-inline-start-style:dashed}
+.cm-event.cm-milestone {--cm-tone:var(--cm-step)}
+.cm-event.cm-cutoff {--cm-tone:var(--cm-apricot)}
+.cm-event time {flex:none;font-size:11px}
+.cm-event.cm-milestone time {color:var(--cm-gold);font-size:12px}
+.cm-event.cm-cutoff time {font-weight:650}
+.cm-event>span {min-width:0;text-overflow:ellipsis;overflow:hidden}
+.cm-event.cm-done {--cm-tone:var(--cm-dim)}
+.cm-event.cm-done>span {text-decoration:line-through}
+.cm-event:is(.cm-milestone,.cm-cutoff).cm-done {--cm-tone:var(--cm-pine)}
+.cm-event.cm-milestone.cm-done time {color:var(--cm-pine)}
+.cm-field .cal-day>.cm-foot {
+  grid-row:3;gap:4px;padding-inline:2px;color:var(--cm-dim);font-size:11px;line-height:15px
+}
+.cm-extra {font-weight:600}
+.cm-project {gap:3px;margin-inline-start:auto;color:var(--cm-project)}
+.cm-mobile {display:none}
+@media (max-height:820px) {
+  .cm-board {--cm-heading:36px;--cm-weekday:25px;--cm-height:574px}
+  .cm-field .calendar.month .cal-day {grid-template-rows:26px minmax(0,1fr) 14px;padding-block:2px}
+  .cm-field .cal-date>strong {min-width:22px;height:22px;font-size:14px}
+  .cm-rows {gap:1px}
+  .cm-event {height:18px;line-height:17px}
+  .cm-field .cal-day>.cm-foot {line-height:14px}
+}
+@container calendar-content (width < 980px){
+  .cm-board {grid-template-columns:minmax(0,1fr)}
+  .cm-board>.cm-detail {height:auto;border-inline-start:0;border-top:1px solid var(--cm-edge)}
+}
+@container month-field (max-width:825px){
+  .cm-field .calendar.month .cal-day {padding-inline:3px}
+  .cm-counts {column-gap:3px}
+  .cm-counts .cm-due {padding-inline:2px}
+  .cm-event {gap:3px;padding-inline:2px}
+}
+@container month-field (max-width:685px){
+  .cm-event:not(.cm-milestone,.cm-cutoff) time {display:none}
+}
+@container month-field (max-width:640px){
+  .cm-heading {height:36px;padding-inline:10px}
+  .cm-heading>strong {font-size:16px}
+  .cm-legend {gap:10px;font-size:11.5px}
+  .cm-legend>span {gap:4px}
+  .cm-field>.calendar.month {
+    height:clamp(350px,calc(100dvh - 406px),448px);
+    grid-template-rows:25px repeat(6,minmax(0,1fr))
+  }
+  .cm-field .calendar.month .cal-day {
+    grid-template-rows:23px auto;align-content:start;justify-items:center;gap:0;padding:2px 1px
+  }
+  .cm-field .cal-date>strong {min-width:22px;height:22px;font-size:14px}
+  .cm-field .cm-counts,.cm-field .cm-rows,.cm-field .cal-day>.cm-foot {display:none}
+  .cm-field .cm-mobile {
+    grid-row:2;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+    gap:0 4px;width:100%;font-size:11.5px;line-height:13px
+  }
+  .cm-mobile>span {display:inline-flex;align-items:center;gap:2px;font-weight:600;color:var(--cm-accent)}
+  .cm-mobile .cm-due {color:var(--cm-due)}
+  .cm-mobile>span::before {width:5px;height:5px}
+  .cm-field .cal-day:has(.cm-project)::before {
+    content:"";position:absolute;inset:11px auto auto 3px;
+    width:4px;height:4px;border-radius:1px;background:var(--cm-project)
+  }
+  .cm-mobile .cm-edge-mark {
+    position:absolute;inset:6px 2px auto auto;display:grid;place-content:center;
+    width:8px;font-size:11px;color:var(--cm-step)
+  }
+  .cm-mobile .cm-edge-mark.cm-done {color:var(--cm-pine)}
+  .cm-mobile .cm-edge-mark::before {display:none}
+}
+@container month-field (max-width:365px){
+  .cm-heading {padding-inline:7px;gap:4px}
+  .cm-heading>strong {font-size:15px}
+  .cm-legend {gap:7px;font-size:11px}
+  .cm-field .cm-mobile {column-gap:2px;font-size:11px}
+  .cm-mobile>span {gap:1px}
+  .cm-mobile>span::before {width:4px;height:4px}
+}
+@container month-field (max-width:315px){
+  .cm-legend {gap:5px}
+  .cm-legend>span {gap:3px}
+  .cm-field .cal-day:has(.cm-project)::before {left:2px}
+  .cm-mobile .cm-edge-mark {font-size:10px;right:1px}
 }
 
 /* The seven columns share a single scrollable 24-hour canvas. */
@@ -284,6 +598,12 @@
 }
 .wg-grid .wg-pool button span{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wg-grid .wg-pool small{font-size:10px}
+.wg-grid .wg-pool>button[data-wg-action=all] {
+  flex:none;min-height:29px;padding:3px 7px;cursor:pointer;touch-action:manipulation;
+  color:var(--wg-accent);background:transparent;font-size:12px;font-weight:550;
+  border:1px solid var(--wg-rule);white-space:nowrap
+}
+.wg-grid .wg-pool>button[data-wg-action=all]:is(:hover,[aria-pressed=true]) {background:var(--wg-sel);border-color:var(--wg-accent)}
 .wg-grid.week .wg-pool>div{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));max-height:clamp(68px,16dvh,150px);
   overscroll-behavior:contain;scrollbar-gutter:stable;align-items:stretch

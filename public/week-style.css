@@ -104,6 +104,11 @@ em{font-size:11px;font-style:normal;font-weight:580;line-height:18px;min-width:1
 .place,.done-time{flex:0 0 56px;justify-content:flex-end;gap:3px;font-size:12px;white-space:nowrap;color:var(--blue);padding:0 3px}
 .place.timed,.done-time{color:#4c5975}
 .place:hover,.place[aria-pressed=true]{background:#e9ebff}
+.task-title .due-only{flex:none;padding:1px 4px;font-size:10px;background:var(--soft);color:var(--muted);border-radius:4px}
+.week-booked{display:grid;justify-items:end;flex:0 0 56px;align-content:center;min-width:0}
+.week-booked .place{min-height:19px;padding:0;font-size:11.5px}
+.week-booked .continue{min-height:19px;padding-inline:3px;font-size:11px;color:var(--blue)}
+.week-booked .continue:is(:hover,[aria-pressed=true]){background:var(--selected)}
 .done-time{text-align:right}
 .clear-filter{font-size:12px;padding:5px 7px;margin:6px 0}
 .day-summary{gap:7px;font-size:12px;color:#57627b;min-height:38px}
@@ -121,6 +126,15 @@ em{font-size:11px;font-style:normal;font-weight:580;line-height:18px;min-width:1
 .progress .meter{width:100%;flex:none;height:4px}
 .agenda .section-head{margin-bottom:5px}
 .agenda .section-head small{margin-left:auto}
+.agenda .section-head{height:auto;min-height:34px;flex-wrap:wrap;gap:2px 7px}
+.agenda .section-head .week-link{white-space:nowrap;gap:2px}
+.week-availability,.week-fit{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;font-size:11.5px;color:var(--muted)}
+.week-availability{margin:0 0 4px}
+.week-availability .link,.week-fit .link{gap:3px;min-height:24px;font-size:12px}
+.week-availability button:last-child,.week-fit button{margin-left:auto;color:var(--blue)}
+.week-availability .link:hover,.week-fit button:hover{background:var(--selected)}
+.week-preview{font-size:12px;line-height:1.55;color:var(--muted)}
+.week-preview:not(:empty){margin-top:5px}
 .agenda .icon{width:25px}
 /* The grips live to the left of their rows. Include that space inside the
    viewport so the first and last rows can still be dragged. */
@@ -269,7 +283,7 @@ input,select{width:100%;font-weight:400;height:39px;border:1px solid #bac3d6;bac
     .task-list .task .check{grid-column:1;grid-row:1/3}
     .task-list .task .task-title{grid-column:2;grid-row:1/3;flex-wrap:wrap;gap:1px}
     .task-list .task .task-state{grid-column:3;grid-row:1;justify-self:center}
-    .task-list .task :is(.place,.done-time){grid-column:3;grid-row:2;min-height:21px;padding:0;justify-content:center}
+    .task-list .task > :is(.place,.done-time,.week-booked){grid-column:3;grid-row:2;min-height:21px;padding:0;justify-content:center}
     .task-list .task .trial-focus{grid-column:4;grid-row:1/3}
   }
 }
@@ -307,7 +321,9 @@ input,select{width:100%;font-weight:400;height:39px;border:1px solid #bac3d6;bac
   .task-list .task-title{grid-column:2;grid-row:1;min-height:22px;padding:0}
   .columns .task-list .task .owner{display:flex;grid-column:2;grid-row:2;width:auto;min-height:19px}
   .task-list .task .task-state{grid-column:3;grid-row:1/3;min-height:39px}
-  .task-list .task :is(.place,.done-time){grid-column:4;grid-row:1/3}
+  .task-list .task > :is(.place,.done-time,.week-booked){grid-column:4;grid-row:1/3}
+  .week-booked .place,.week-booked .continue{min-height:26px}
+  .week-availability .link,.week-fit .link,.agenda .section-head .week-link{min-height:31px}
   .task-list .task .trial-focus{grid-column:5;grid-row:1/3;justify-self:center}
   .check{width:29px}
   .check i{width:17px;height:17px}

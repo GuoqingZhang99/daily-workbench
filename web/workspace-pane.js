@@ -43,7 +43,7 @@ export async function mountWorkspacePane(route,refresh){
     if(ready&&data?.type==='desk:refresh'&&messageFields(data)&&window.frameElement?.getClientRects().length)return refresh?.();
     if(!ready||data?.type!=='desk:open'||!messageFields(data,'route','mode')||!pages.has(data.route)||!layoutById.has(data.mode))return;
     requested=true;
-    if(data.mode===mode&&data.route===last&&location.hash==='#'+last&&!document.querySelector('dialog[open]')){
+    if(data.mode===mode&&data.route===last&&location.hash==='#'+last&&!window.frameElement?.calendarStart&&!document.querySelector('dialog[open]')){
       if(data.route==='calendar'||data.route==='calendar/planner')window.dispatchEvent(new Event('desk:calendar-enter'));
       publish(last);
       return;
