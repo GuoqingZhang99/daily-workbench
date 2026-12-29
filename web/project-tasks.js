@@ -1,5 +1,6 @@
-import {I,h,btn,iconBtn,empty,fmt} from './ui.js';
+import {I,h,btn,iconBtn,empty} from './ui.js';
 import {stageLabel,canArrange} from './task-state.js';
+import {statusMark} from './work-status.js';
 import {taskAppointments} from './project-schedule.js';
 import {taskResultButton} from './task-result.js';
 import {projectDependencies,relationChoices,relationChanges,createTaskSteps} from './project-dependencies.js';
@@ -34,7 +35,7 @@ export function taskControls(s,row){
   const hint=requirement(row),id=h(t.id),label=h(t.title);
   const role=waiting?'等待 '+blockedBy.length:after.length?'后续 '+after.length:
     before.length?(done?'前置 '+before.length:'前置已齐'):'设关系';
-  const status=open?'<button type="button" class="pf-stage" data-do="stage-picker" data-id="'+id+'" aria-haspopup="menu">'+h(stageLabel(t))+'</button>':'<span class="pf-stage">已归档</span>';
+  const status=open?'<button type="button" class="pf-stage" data-do="stage-picker" data-id="'+id+'" aria-haspopup="menu">'+statusMark(s,t,'state')+'</button>':'<span class="pf-stage">已归档</span>';
   const key=waiting?' data-pf-rel="'+id+'"':' data-do="toggle" data-id="'+id+'"';
   const round='<button type="button" class="round pr'+t.priority+(done?' checked':'')+'"'+key+(open?'':' disabled')+
     ' aria-label="'+(waiting?'查看前置 ':done?'重开任务 ':'完成任务 ')+label+'" title="'+h(hint||(done?'重开任务':'完成任务'))+'">'+
@@ -52,7 +53,7 @@ function taskLine(s,row,appointment){
   const {round,name,relation,status,result,waiting,open}=taskControls(s,row);
   return '<div class="task-row pf-task'+(done?' completed':'')+(waiting?' pf-wait':'')+'" data-item="'+id+'" data-state="'+h(t.state)+'">'+
     round+(result?'<span class="pf-name">'+name+result+'</span>':name)+relation+status+timing(s,t,appointment)+
-    '<span class="due'+(t.due&&t.due<s.today&&!done?' late':'')+'" title="'+h(t.due?fmt(t.due)+' 到期':'没有截止日期')+'">'+shortDate(t.due)+'</span>'+
+    '<span class="due">'+(statusMark(s,t,'date')||'<span title="没有截止日期">—</span>')+'</span>'+
     iconBtn('peek','peek','预览 · '+t.title,t.id,'peek-btn')+
     (open?iconBtn('taskmenu','more','任务操作 · '+t.title,t.id,'pf-more'):'')+'</div>';
 }

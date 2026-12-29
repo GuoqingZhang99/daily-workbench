@@ -1,6 +1,7 @@
 import {recordCommands,recordLinks} from './desk-record-commands.js';
 import {taskCommands} from './desk-task-commands.js';
 import {slotCommands} from './desk-slot-commands.js';
+import {inDependencyOrder} from './task-dependency-order.js';
 
 // Store.apply resolves $N against the result of action N, including actions
 // that do not create anything. Splitting a batch would invalidate these IDs.
@@ -17,27 +18,6 @@ function mergeFields(previous,patch){
     else fields[key]=value;
   }
   return fields;
-}
-
-// A layout's sort order may put a dependent before its prerequisite. Keep
-// commands on each item together, including their successive revision checks.
-function inDependencyOrder(queue,edges){
-  if(queue.length<2)return queue;
-  const pending=new Map(),ordered=[];
-  for(const action of queue){
-    if(!pending.has(action.id))pending.set(action.id,{actions:[],requires:[]});
-    pending.get(action.id).actions.push(action);
-  }
-  for(const {src,dst,role} of edges){
-    if(role==='depends'&&pending.has(src)&&pending.has(dst))pending.get(src).requires.push(dst);
-  }
-  while(pending.size){
-    const ready=[...pending].find(([,group])=>group.requires.every(id=>!pending.has(id)));
-    if(!ready)throw Error('前置关系形成循环，无法同时结束这些工作。');
-    ordered.push(...ready[1].actions);
-    pending.delete(ready[0]);
-  }
-  return ordered;
 }
 
 export function buildDeskCommands(before,after,state,{stop,start,allowOverlap=false}={}){

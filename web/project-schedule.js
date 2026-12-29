@@ -1,5 +1,6 @@
 import {I,active,btn,h,iconBtn,panel} from './ui.js';
 import {canArrange} from './task-state.js';
+import {statusMark,workStatus} from './work-status.js';
 
 const visible=x=>x&&!x.archived&&!x.details?.trashedAt&&!x.details?.private&&x.state!=='cancelled';
 const short=day=>day.slice(5).replace('-','/');
@@ -39,7 +40,11 @@ export function taskAppointments(s,p,now,appointments=projectAppointments(s,p,no
   return times;
 }
 
-function slotLine({slot,owner}){
+function subject(title,mark){
+  return mark?`<span class="pd-slot-work">${title}${mark}</span>`:title;
+}
+
+function slotLine(s,{slot,owner}){
   const name=owner.kind==='project'?'项目时段':owner.title;
   const when=slot.day+' '+slot.time,label=when+' · '+owner.title;
   const title=owner.kind==='project'
@@ -47,7 +52,7 @@ function slotLine({slot,owner}){
     :'<a class="pd-slot-title grow" href="#item/'+h(owner.id)+'" title="'+h(name)+'">'+h(name)+'</a>';
   return `<div class="pd-slot" data-slot-id="${h(slot.id)}" data-target="${h(owner.id)}">
     <a class="pd-slot-time" href="#calendar/day/${h(slot.day)}" title="${h(label)}">${h(short(slot.day))} ${h(slot.time)}</a>
-    ${title}<small>${h(slot.minutes)} 分</small>
+    ${subject(title,statusMark(s,owner,'both'))}<small>${h(slot.minutes)} 分</small>
     ${canArrange(owner)?iconBtn('slotedit','edit','调整时段 · '+label,slot.id):''}</div>`;
 }
 
@@ -56,13 +61,17 @@ function deadlines(s,p){
   const dates=(p.details.milestones||[]).filter(m=>m.due&&!m.completed);
   if(p.due)dates.push({due:p.due,title:'项目截止'});
   return dates.sort((a,b)=>a.due.localeCompare(b.due)).map(d=>{
-    const when=d.due.startsWith(s.today.slice(0,4))?short(d.due):d.due.replaceAll('-','/');
-    const days=(Date.parse(d.due)-Date.parse(s.today))/86400000;
-    const label=d.id?'里程碑':days<0?'已逾期':days===0?'今天':days===1?'明天':'余 '+days+' 天';
+    const owner=d.id?{kind:'milestone',state:'open',due:d.due}:p;
+    const {date,when}=workStatus(s,owner),mark=statusMark(s,owner,'due');
+    const title=`<span class="pd-slot-title grow" title="${h(d.title)}">${h(d.title)}</span>`;
+    let label=d.id?'<small>里程碑</small>':mark;
+    if(!d.id&&when==='future'){
+      const days=(Date.parse(d.due)-Date.parse(s.today))/86400000;
+      label=`<small>${days===1?'明天':'余 '+days+' 天'}</small>`;
+    }
     return `<div class="pd-slot pd-deadline" data-deadline="${h(d.id||p.id)}">
-      <a class="pd-slot-time${days<0?' late':''}" href="#calendar/day/${h(d.due)}" title="${h(d.due)}">${h(when)}</a>
-      <span class="pd-slot-title grow" title="${h(d.title)}">${h(d.title)}</span>
-      <small>${label}</small>
+      <a class="pd-slot-time${when==='overdue'?' late':''}" href="#calendar/day/${h(d.due)}" title="${h(d.due)}">${h(date)}</a>
+      ${d.id?subject(title,mark):title}${label}
       ${d.id?btn('msedit','','edit','icon',p.id,'data-step="'+h(d.id)+'" aria-label="调整里程碑 · '+h(d.title)+'"'):''}</div>`;
   });
 }
@@ -72,16 +81,17 @@ export function projectSchedule(s,p,now,appointments){
   const all=appointments??projectAppointments(s,p,now);
   const upcoming=all.filter(x=>!x.past),past=all.filter(x=>x.past).reverse();
   const dates=deadlines(s,p);
+  const line=entry=>slotLine(s,entry);
   const section=(key,label,lines)=>lines.length?
     `<details class="pd-log pd-slots-more" data-section="project-${h(p.id)}-${key}">
-      <summary>${I('right',14)}${label} · ${lines.length}</summary>${lines.join('')}</details>`:'';
+      <summary>${I('right',14)}${label} · ${lines.length}${key==='past'?'<small>显示当前状态</small>':''}</summary>${lines.join('')}</details>`:'';
   const count=all.length?'<span class="number" title="预约时段总数">'+all.length+'</span>':'';
   const add=active(p)?btn('schedule','安排','plus','text',p.id):'';
   const body=all.length||dates.length?
-    '<div class="pd-slots">'+upcoming.slice(0,3).map(slotLine).join('')+
-      section('upcoming','更多安排',upcoming.slice(3).map(slotLine))+
+    '<div class="pd-slots">'+upcoming.slice(0,3).map(line).join('')+
+      section('upcoming','更多安排',upcoming.slice(3).map(line))+
       dates.slice(0,2).join('')+section('deadlines','更多期限',dates.slice(2))+
-      section('past','已过时段',past.map(slotLine))+'</div>':
+      section('past','已过时段',past.map(line))+'</div>':
     '<p class="pd-slot-empty">暂无日程</p>';
   return panel('近期日程 '+count,body,add,'pd-schedule');
 }

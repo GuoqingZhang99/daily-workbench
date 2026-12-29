@@ -41,6 +41,15 @@ export const kinds={goal:'target',plan:'calendar',project:'project',task:'circle
 export const names={open:'待办',doing:'进行中',waiting:'等待',done:'已完成',cancelled:'已取消',planned:'筹备',active:'进行中',paused:'暂停',reading:'在读',unread:'想读',saved:'已记录',inbox:'待处理',following:'跟进中',verify:'待验证',closed:'已关闭'};
 export const priorities=['未定','低','中','高'];
 export const active=x=>x&&!x.archived&&!['done','cancelled','closed'].includes(x.state);
+export const projectGripHint=manual=>manual?'拖动六点手柄，或用方向键移动项目':'拖动或用方向键预览位置，确认后切换为手动';
+export function projectGrip(p,manual=true){
+  return `<button type="button" class="project-grip sd-file" data-project-grip="${h(p.id)}" data-drag-grip
+    title="${projectGripHint(manual)}" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home End"
+    aria-label="拖动排序 · ${h(p.title)}">${I('grip',17)}</button>`;
+}
+export function projectSortNote(text=''){
+  return `<span class="sd-sort-basis" data-project-sort-basis title="${h(text)}">${h(text)}</span>`;
+}
 export const shift=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
 export const monday=date=>shift(date,-((new Date(date).getUTCDay()+6)%7));
 export const weekNames='日一二三四五六';
@@ -93,19 +102,5 @@ export function projectInfo(s,p){
 }
 export const stateChoices=i=>i.kind==='task'?Object.keys(stages):i.kind==='book'?['unread','reading','done','paused']:['planned','active','paused','done','cancelled'];
 export const relationTitles={related:'关联',supports:'支持',responds:'反馈跟进',depends:'前置'};
-// Expand primary ownership once. Supporting links give context, never a second task.
-export function totals(s,item){
-  const seen=new Map(),queue=[item];
-  while(queue.length){
-    const x=queue.pop();if(!x||seen.has(x.id)||x.details.trashedAt||x.state==='cancelled'||(x.archived&&x.state!=='done'))continue;
-    seen.set(x.id,x);
-    for(const child of s.children.get(x.id)||[])queue.push(child);
-    for(const e of s.edges)if(e.role==='supports'&&e.dst===x.id)queue.push(s.map.get(e.src));
-  }
-  const values=[...seen.values()],tasks=values.filter(x=>x.kind==='task'),projects=values.filter(x=>x.kind==='project');
-  const fields=projects.map(p=>p.details.estimate||0);
-  return {projects:projects.length,delivered:projects.filter(x=>x.state==='done').length,
-    tasks:tasks.length,done:tasks.filter(x=>x.state==='done').length,
-    planned:fields.reduce((a,b)=>a+b,0),completeEstimate:fields.length>0&&fields.every(Boolean)&&tasks.every(t=>seen.has(t.parent))};
-}
+export {goalTotals as totals} from './goal-model.js';
 export const sectionNames={home:'今天',tasks:'任务',calendar:'计划与日历',projects:'项目',goals:'目标与规划',records:'阅读与记录',feedback:'反馈',review:'复盘',settings:'设置与数据',assistant:'助手',[profile.route]:profile.title,...profile.labels,periods:'复盘中心',record:'记录详情',trash:'回收站',panorama:'全景工作区',fitness:'健身'};

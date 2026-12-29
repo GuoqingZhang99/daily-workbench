@@ -96,19 +96,7 @@
 :root[data-wb-surface=dark] .sd-project .sd-items{background:var(--wb-soft)}
 :root[data-wb-surface=dark] .step-meter{color:var(--wb-dim)}
 :root[data-wb-surface=dark] .step-meter i.met{background:var(--wb-done)}
-:root[data-wb-surface=dark] :is(.gantt-name,.gantt-top>b,.peek-title){background:var(--wb-panel);color:var(--wb-ink)}
-:root[data-wb-surface=dark] .gantt-days{
-  background-image:linear-gradient(90deg,var(--wb-stroke) 1px,transparent 1px),
-    linear-gradient(90deg,transparent 71.42%,var(--wb-rule) 71.42%)
-}
-:root[data-wb-surface=dark] .gantt-bar{
-  background:color-mix(in srgb,var(--wb-done) 29%,var(--wb-base));color:var(--wb-ink)
-}
-:root[data-wb-surface=dark] .gantt-bar i{background:var(--wb-confirm);box-shadow:inset -1px 0 var(--wb-done)}
-:root[data-wb-surface=dark] .gantt-bar.is-done i{background:var(--wb-stroke)}
-:root[data-wb-surface=dark] .gantt-bar:hover{outline-color:var(--wb-done)}
-:root[data-wb-surface=dark] .gantt-point{background:var(--wb-warm);border-color:var(--wb-base)}
-:root[data-wb-surface=dark] .gantt-point.passed{background:var(--wb-done)}
+:root[data-wb-surface=dark] .peek-title{background:var(--wb-panel);color:var(--wb-ink)}
 
 /* Project details, including asynchronously opened material and links back
    from a task or a reading note. */
@@ -150,8 +138,6 @@
 .task-card .row .icon{width:27px}
 .task-row[data-item]>.icon:last-child{margin-right:0}
 @media(max-width:540px){
-  .gantt-row{grid-template-columns:clamp(115px,40vw,180px) 1fr}
-  .gantt-name{padding-right:6px}
   .task-row .due{max-width:5em;word-break:keep-all;text-align:right}
   .task-row .grow>.row{gap:4px}
   .task-row :is(.peek-btn,[data-do=taskmenu]){width:27px}
@@ -159,8 +145,6 @@
 }
 @media(max-width:360px){
   #modal .columns:has(input[type=date]),#peek .peek-edit{grid-template-columns:minmax(0,1fr)}
-  .gantt .phead h2{flex-basis:100%}
-  .gantt .phead{justify-content:flex-end}
   body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]{
     display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:0 6px
   }

@@ -44,10 +44,12 @@
   .project-flow .pf-views .pf-graph-toggle{gap:2px;padding-inline:2px}
 }
 .pf-list{
-  --columns:20px minmax(0,1fr) 77px 49px 100px 44px 25px 25px;
+  --pf-date-width:68px;
+  --columns:20px minmax(0,1fr) 77px 54px 100px var(--pf-date-width) 25px 25px;
   max-height:min(490px,55dvh);min-height:0;overflow:auto;
   scrollbar-width:thin;border-bottom:1px solid var(--pf-line);
 }
+.pf-list:has(.ws-deadline){--pf-date-width:clamp(98px,17cqi,124px)}
 .pf-list:focus-visible,.pf-list :is(button,a):focus-visible{outline:2px solid var(--pf-fg);outline-offset:-2px}
 .pf-list .pf-cols,body[data-screen=item] .project-flow .pf-task.task-row[data-item]{
   display:grid;grid-template-columns:var(--columns);column-gap:4px;align-items:center;
@@ -78,16 +80,14 @@
 .pf-list .task-title:hover{text-decoration:underline;color:var(--pf-fg)}
 .pf-list .pf-stage,.pf-list .due,.pf-list .pf-relation{font-size:12px;color:var(--pf-sub)}
 body[data-screen=item] .project-flow .task-row.pf-task>.due{
-  grid-area:auto;margin:0;text-align:center;max-width:none;white-space:nowrap;
+  grid-area:auto;margin:0;text-align:center;min-width:0;max-width:none;white-space:normal;
 }
-.pf-list .due.late{color:var(--wb-urgent,#b43624)}
+.pf-list .due .ws-mark{justify-content:center;line-height:1.3;gap:0 4px}
 .pf-list .pf-relation{display:flex;gap:4px;align-items:center;min-width:0;text-align:left}
 .pf-list .pf-relation svg{flex:none}
 .pf-list .pf-wait .pf-relation{color:var(--pf-wait)}
 .pf-list .pf-stage,.pf-list .pf-relation{height:26px;padding:2px 4px;border-radius:4px}
-.pf-list .pf-stage{text-align:center;white-space:nowrap}
-.pf-list .pf-task:is([data-state=doing],[data-state=done]) .pf-stage{color:var(--pf-ok)}
-.pf-list .pf-task[data-state=waiting] .pf-stage{color:var(--pf-wait)}
+.pf-list .pf-stage{text-align:center;white-space:nowrap;padding-inline:1px}
 .pf-list :is(button.pf-stage,button.pf-relation):hover{background:var(--pf-shade);color:var(--pf-fg)}
 body[data-screen=item] .project-flow .pf-task.task-row>.icon{
   margin:0;padding:0;min-width:0;min-height:25px;width:25px;height:25px;color:var(--pf-sub);border-radius:4px;
@@ -105,16 +105,17 @@ body[data-screen=item] .project-flow .task-row.pf-wait>.round{color:var(--pf-wai
 .pf-list .pf-time small{font-size:10px}
 .pf-list :is(.pf-unset,.pf-past){color:var(--pf-sub)}
 .pf-list :is(button,a).pf-time:hover{color:var(--pf-fg);background:var(--pf-shade);text-decoration:underline}
-@container project-flow (width < 500px){
-  .pf-list{--columns:19px minmax(0,1fr) 50px 49px 24px 24px}
+@container project-flow (width < 540px){
+  .pf-list{--columns:19px minmax(0,1fr) 94px 51px 24px 24px}
   .pf-list .pf-cols{display:none}
   body[data-screen=item] .project-flow .pf-task.task-row[data-item]{
     row-gap:0;padding-block:3px;
   }
   .pf-list .pf-task .pf-relation{grid-area:2/2;padding-inline:0;height:22px}
   .pf-list .pf-task .pf-stage{grid-area:1/4}
-  .pf-list .pf-task .pf-time{grid-area:2/3/3/5;height:22px}
-  body[data-screen=item] .project-flow .task-row.pf-task>.due{grid-area:2/5/3/7}
+  .pf-list .pf-task .pf-time{grid-area:2/3;height:22px}
+  body[data-screen=item] .project-flow .task-row.pf-task>.due{grid-area:2/4/3/7}
+  .pf-list .due .ws-mark{font-size:11.5px}
   .pf-list .pf-task .peek-btn{grid-area:1/5}
   .pf-list .pf-task .pf-more{grid-area:1/6}
   .pf-list .pf-task .pf-name{grid-area:1/2/2/4}
@@ -125,7 +126,8 @@ body[data-screen=item] .project-flow .task-row.pf-wait>.round{color:var(--pf-wai
 }
 @container project-flow (width < 315px){
   .project-flow .phead .pf-waiting{display:none}
-  .pf-list{--columns:19px minmax(0,1fr) 47px 46px 23px 23px}
+  .pf-list{--columns:19px minmax(0,1fr) 88px 49px 23px 23px}
+  .pf-list .pf-stage .ws-mark{font-size:11.5px}
   .pf-list .pf-time{font-size:11px}
   .pf-list .pf-relation svg{display:none}
 }

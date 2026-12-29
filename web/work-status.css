@@ -1,0 +1,30 @@
+.ws-mark {
+  display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:1px .45em;
+  min-width:0;max-width:100%;font-size:12px;font-weight:500;line-height:1.45;
+  font-variant-numeric:tabular-nums;color:var(--wb-dim,#53637a);
+  vertical-align:baseline;white-space:normal
+}
+.ws-mark>span{white-space:nowrap}
+.ws-mark .ws-state {color:var(--wb-dim,#53637a)}
+.ws-mark[data-work-state=done] .ws-state,.ws-mark[data-when=ontime] .ws-deadline {color:var(--wb-done,#12634c)}
+.ws-mark:is([data-work-state=doing],[data-work-state=active]) .ws-state {color:var(--wb-fg,#4844ae)}
+.ws-mark:is([data-work-state=question],[data-work-state=waiting],[data-work-state=paused]) .ws-state,
+.ws-mark:is([data-when=today],[data-when=late]) .ws-deadline {color:var(--wb-warm,#905303)}
+.ws-mark[data-when=overdue] :is(.ws-deadline,.ws-date){color:var(--wb-urgent,#aa3825)}
+.ws-mark[data-when=overdue] .ws-deadline {font-weight:600}
+.sd-period .sd-statuses {flex-wrap:wrap;min-width:0}
+.cal-slot .grow:has(.ws-mark){display:flex;align-items:baseline;flex-wrap:wrap;gap:1px 8px}
+.cal-slot .grow>.strong{min-width:0;overflow-wrap:anywhere}
+.cal-period-task:has(>.ws-mark){grid-template-columns:108px minmax(0,1fr) minmax(75px,auto)}
+.cal-period-task>.ws-mark,.cal-plan .due>.ws-mark{justify-content:flex-end}
+.cal-plan .task-row>.due:has(.ws-mark){min-width:0;white-space:normal}
+.cal-summaries .cal-plan .due .ws-mark{font-size:11px;line-height:1.16;row-gap:0}
+@container calendar-content (width > 680px){
+  .cal-summaries .cal-plan .task-row:has(>.due .ws-mark){
+    grid-template-columns:18px minmax(0,1fr) 133px 27px
+  }
+}
+@container calperiod (width < 480px){
+  .cal-period-task:has(>.ws-mark){grid-template-columns:74px minmax(0,1fr) 76px;padding-block:4px}
+  .cal-period-task>.ws-mark{font-size:11px}
+}

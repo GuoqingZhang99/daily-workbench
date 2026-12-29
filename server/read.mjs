@@ -157,11 +157,25 @@ export function projectUpdates(s,after=0){
   return events;
 }
 
+// Read the latest state transition via j_target(target, seq) in the same
+// query as the items. A later edit is not a completion, and day can be
+// different from the date of the write (e.g. an imported task).
+export const itemColumns=`t.*,CASE WHEN t.state='done' AND t.kind IN ('goal','plan','project','task') THEN (
+    SELECT CASE WHEN j.state='done' AND date(j.day,'+0 days')=j.day THEN j.day END
+    FROM journal j WHERE j.target=t.id AND j.op='state' ORDER BY j.seq DESC LIMIT 1
+  ) END AS completed_day`;
+export function readItem({completed_day,...row},completedOn){
+  const item=itemRow(row);
+  if(completed_day&&!item.details.trashedAt&&!item.details.private)completedOn[item.id]=completed_day;
+  return item;
+}
+
 export function summary(s,at){
   const {first,last}=range('month',at),wk=range('week',at);
-  const policy=privacyProjection(s);
+  const policy=privacyProjection(s),completedOn={};
   const result={version:s.epoch(),workspace:s.workspace,zone:s.zone,today:s.today(),demo:s.demo,
-    items:s.all('SELECT * FROM item ORDER BY updated DESC,rowid DESC').map(itemRow),
+    items:s.all(`SELECT ${itemColumns} FROM item t ORDER BY t.updated DESC,t.rowid DESC`).map(row=>readItem(row,completedOn)),
+    completedOn,
     edges:s.all('SELECT * FROM edge ORDER BY rowid'),
     taskUpdates:taskUpdates(s),
     projectUpdates:projectUpdates(s),

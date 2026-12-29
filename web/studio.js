@@ -95,63 +95,13 @@ export function panorama(s,v,f,stats,{dateNav,newBtn}){
   </div>`;
 }
 export function projectTile(s,p,small=false,info=projectInfo(s,p)){
-  const {list,done,fact,next,changed,planned}=info;
+  const {list,done,fact,next,changed}=info;
   const idx=small?Math.max(0,s.byKind.project.findIndex(t=>t.id===p.id)):projectTone(p);
   const tone=category(idx),percent=list.length?Math.round(done/list.length*100):0;
   const milestones=p.details.milestones||[];
   const hit=milestones.filter(t=>t.completed).length;
-  const open=active(p),issue=p.due&&p.due<s.today&&open;
+  const issue=p.due&&p.due<s.today&&active(p);
   const peek=`<button type="button" class="icon" title="快速查看项目" aria-label="查看项目 ${h(p.title)}" data-do="peek" data-id="${p.id}">${art('peek',16)}</button>`;
-  if(!small){
-    // A five-step stride visits all twelve 30-degree hues before repeating.
-    // A small ID-based variation distinguishes later projects in the cycle.
-    const seed=[...p.id].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
-    const hue=(165+150*(info.colorSlot??idx)+seed%11-5)%360;
-    const shade=(seed%11-5)/100;
-    const tasks=list.filter(active);
-    const count=`项目任务 · ${tasks.length} 项未完成`;
-    const source=s.map.get(fact?.source);
-    const proof=fact?[stamp(fact.confirmed,s.zone),fact.evidence,
-      source&&!source.details.private&&source.title!==fact.evidence?source.title:''].filter(Boolean).join(' · '):'';
-    // Each row has room for one short fact and one source. Never attach the
-    // manual record's date or evidence to a task that completed later.
-    const useActivity=info.automatic&&(!fact||info.autoAt>fact.confirmed);
-    const result=useActivity?info.activityLabel:fact?.result||(p.details.criterion?'验收标准 · '+p.details.criterion:open?'':'尚无已确认进展');
-    const evidence=useActivity?stamp(info.autoAt,s.zone)+' · 任务动态':proof;
-    const detail=[info.automatic, fact?'手动确认 · '+fact.result:result,proof].filter(Boolean).join('\n');
-    const action=(op,text,icon)=>btn(op,'<span>'+text+'</span>',icon,'text',p.id,'aria-label="'+text+'" title="'+text+'"');
-    return `<article class="sd-project sd-${tone}" data-project="${p.id}" draggable="true"
-        style="--project-hue:${hue};--project-shade:${shade}">
-      <button type="button" class="project-grip sd-file" data-project-grip="${p.id}" data-drag-grip
-        title="拖动排序，或用方向键移动" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home End"
-        aria-label="拖动排序 · ${h(p.title)}">${I('grip',17)}</button>
-      <a class="project-card" href="#item/${p.id}" draggable="false">
-        <div class="sd-project-title"><strong title="${h(p.title)}">${h(p.title)}</strong></div>
-        ${info.period||''}
-        <div class="sd-metrics">
-          <span class="sd-meter"><span style="--percent:${percent}%"></span></span><strong>${list.length?percent+'%':'未拆分'}</strong>
-          <span class="sd-count">${done} / ${list.length} 项${planned?' · 预定 '+planned+' 项':''}</span>
-          ${milestones.length?'<span class="sd-milestones">里程碑 '+hit+'/'+milestones.length+'</span>':''}
-        </div>
-        <div class="sd-outcome">
-          <p class="sd-project-result" title="${h(detail)}">${h(result)}</p>
-          ${evidence?`<div class="sd-proof" title="${h(detail)}">${h(evidence)}</div>`:''}
-        </div>
-        ${next||!open?`<div class="sd-next">${art('arrow',14)}<span title="${h(next)}">${h(next||'无下一步')}</span></div>`:''}
-      </a>
-      ${info.follow||''}
-      <details class="sd-items" data-section="project-${p.id}">
-        <summary title="${count}" aria-label="${count}"><span>待办 </span>${tasks.length}</summary>
-        ${tasks.map(x=>`<div class="sd-step"><button type="button" data-do="toggle" data-id="${x.id}" aria-label="在项目内完成 ${h(x.title)}">${art('circle',16)}</button><a href="#item/${x.id}">${h(x.title)}</a><small>${x.due?fmt(x.due):''}</small></div>`).join('')}
-        ${open?btn('create','添加关联任务','plus','text','task','data-parent="'+p.id+'"'):''}
-      </details>
-      <div class="sd-project-actions">
-        ${open&&(fact||info.automatic)?action('progress','更新进展','edit'):''}
-        ${open&&next?action('nextstep','下一步','arrow'):''}
-        ${info.calendar||''}${peek}
-      </div>
-    </article>`;
-  }
   return `<article class="sd-project sd-${tone} compact">
     <a class="project-card compact" href="#item/${p.id}">
       <div class="sd-project-title">${projectIcon(s,p)}<div><strong>${h(p.title)}</strong>

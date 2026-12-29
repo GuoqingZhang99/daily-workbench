@@ -1,7 +1,7 @@
 // Browser owner only. A paired device must use restrictedState(), never this
 // projection: journal, reviews and pending proposals may contain private data.
-import {itemRow, range} from './domain.mjs';
-import {privacyProjection,maskHistory,maskProgress,maskReview,visiblePending,taskUpdates,projectUpdates} from './read.mjs';
+import {range} from './domain.mjs';
+import {privacyProjection,maskHistory,maskProgress,maskReview,visiblePending,taskUpdates,projectUpdates,itemColumns,readItem} from './read.mjs';
 
 const maxBatches=128, maxAffected=120, maxHistory=250;
 const reset=reason=>({mode:'reset',reason});
@@ -14,7 +14,7 @@ function cursor(value){
 // deleted; a changed link may have been stored in the opposite direction.
 // Replace EVERY row in the indicated scope, including an empty set of rows.
 const specs={
-  items:      ['item','updated DESC,rowid DESC',['id'],itemRow],
+  items:      ['item','updated DESC,rowid DESC',['id'],readItem],
   edges:      ['edge','rowid',['src','dst']],
   progress:   ['progress','confirmed DESC,rowid DESC',['project']],
   activities: ['activity','at DESC,rowid DESC',['target']],
@@ -39,7 +39,7 @@ const scopes={
   freeze:['baselines'],review:['reviews']
 };
 
-function subset(store,key,targets,append){
+function subset(store,key,targets,append,completedOn){
   const [table,order,cols,decode]=specs[key];
   const total=store.get('SELECT count(*) AS n FROM '+table).n;
   const args=[],inSet=' IN (SELECT value FROM json_each(?))';
@@ -54,16 +54,17 @@ function subset(store,key,targets,append){
   }
   // The browser doesn't know SQLite rowids. Send final positions instead.
   // For one task, counting preceding timestamps avoids sorting every item.
+  const columns=key==='items'&&completedOn?itemColumns:'t.*';
   const sql=key==='items'&&targets.length<=4?
     `SELECT (SELECT count(*) FROM item p WHERE p.updated>t.updated
-          OR (p.updated=t.updated AND p.rowid>t.rowid)) AS ordinal,t.*
+          OR (p.updated=t.updated AND p.rowid>t.rowid)) AS ordinal,${columns}
        FROM item t WHERE ${where} ORDER BY ordinal`:
     `WITH ranks AS (
        SELECT rowid AS rid, row_number() OVER(ORDER BY ${order})-1 AS ordinal FROM ${table}
      )
-     SELECT ranks.ordinal,t.* FROM ranks JOIN ${table} t ON t.rowid=ranks.rid
+     SELECT ranks.ordinal,${columns} FROM ranks JOIN ${table} t ON t.rowid=ranks.rid
      WHERE ${where} ORDER BY ranks.ordinal`;
-  const rows=store.all(sql,...args).map(({ordinal,...row})=>[ordinal,decode?decode(row):row]);
+  const rows=store.all(sql,...args).map(({ordinal,...row})=>[ordinal,decode?decode(row,completedOn):row]);
   return {total,rows};
 }
 
@@ -141,8 +142,11 @@ function readChanges(store,options){
   if(!hasSeq||reply.history.some(r=>['state','progress','backfill','milestone'].includes(r.op))){
     reply.projectUpdates=projectUpdates(store,seq??0);
   }
+  // Trash and restore are updates. When present, the map replaces dates for
+  // the affected IDs only, even if none of them still has a completion.
+  if(affected.size&&(!hasSeq||reply.history.some(r=>r.op==='state'||r.op==='update')))reply.completedOn={};
   for(const [name,count] of sections){
-    const patch=subset(store,name,reply.affected,count);
+    const patch=subset(store,name,reply.affected,count,reply.completedOn);
     if(name==='progress'||name==='reviews'){
       const redact=name==='progress'?maskProgress:maskReview;
       patch.rows=patch.rows.map(([at,row])=>[at,redact(row,policy)]);

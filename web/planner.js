@@ -1002,7 +1002,7 @@ function duePopover(s,date,items){
     <header><strong id="${id}-title">${fmt(date)} · 到期任务</strong><span>${items.length} 项</span>
       <button type="button" aria-label="关闭到期清单" popovertarget="${id}" popovertargetaction="hide">${icon('close',15)}</button>
     </header>
-    <div class="wg-due-tasks">${items.map(item=>`<button type="button" data-do="peek" data-id="${e(item.id)}"
+    <div class="wg-due-tasks">${items.map(item=>`<button type="button" data-do="peek" data-id="${e(item.id)}" data-peek-day="${e(date)}"
       title="${e(item.title)} · ${e(owner(s,item))}">
       <span>${e(item.title)}</span><small>${e(owner(s,item))}</small>
       <span class="wg-stage">${e(stageLabel(item))}</span>${icon('right',13)}

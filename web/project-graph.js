@@ -1,8 +1,9 @@
 import {h,I} from './ui.js';
 import {stageLabel} from './task-state.js';
+import {statusMark} from './work-status.js';
 import {projectDependencies,relationChanges,relationChoices} from './project-dependencies.js';
 
-const width=142,height=70,pitch=198,step=86;
+const width=142,pitch=198;
 const names=items=>items.map(t=>t.title).join('、');
 
 function card(s,row,graph,canConnect,position=''){
@@ -21,7 +22,7 @@ function card(s,row,graph,canConnect,position=''){
   return '<div class="pg-node" data-pg-node="'+id+'" data-pg-state="'+(waiting?'blocked':done?'done':'open')+'"'+position+'>'+
     '<a href="#item/'+id+'" title="'+label+'">'+label+'</a>'+
     '<div class="pg-state" title="'+h(detail||state)+'">'+I(waiting?'lock':done?'check':'circle',12)+
-    '<span>'+h(state)+'</span>'+more+'</div>'+port+'</div>';
+    '<span>'+h(state)+'</span>'+more+'</div>'+statusMark(s,t,'date')+port+'</div>';
 }
 
 function wire(src,dst,offset,lane,canConnect){
@@ -29,7 +30,7 @@ function wire(src,dst,offset,lane,canConnect){
   const locked=!src.row.canAddAfter||!dst.row.canAddBefore;
   const waiting=dst.row.blockedBy.some(t=>t.id===from.id);
   const label=h(from.title+' → '+to.title+(waiting?' · 等待前置':'')+(locked?' · 只读':''));
-  const x=src.x+width+(canConnect&&src.row.canAddAfter?8:0),y=src.y+height/2,u=dst.x-4,v=dst.y+height/2+offset;
+  const x=src.x+width+(canConnect&&src.row.canAddAfter?8:0),y=src.center,u=dst.x-4,v=dst.center+offset;
   // A direct link may skip a whole column. Route it above the intervening
   // cards, leaving the target arrow visible even when several edges join.
   const path=lane==null?`M${x} ${y} C${x+21} ${y} ${u-21} ${v} ${u} ${v}`:
@@ -42,6 +43,9 @@ function wire(src,dst,offset,lane,canConnect){
 
 export function projectGraph(s,p,graph){
   if(!graph.rows.length)return '';
+  // Reserve one compact date line only when the graph needs it. Wires and
+  // ports use the same card height, including when a task gains a deadline.
+  const height=graph.rows.some(r=>r.task.due)?88:70,step=height+16;
   const canConnect=graph.rows.length>1&&graph.rows.some(row=>row.canAddBefore);
   const local=t=>graph.byId.has(t.id),separate=[];
   let skips=0;
@@ -63,7 +67,10 @@ export function projectGraph(s,p,graph){
     };
     group.sort((a,b)=>center(a)-center(b));
     const start=top+Math.min(size-group.length,2)*step/2;
-    group.forEach((row,j)=>positions.set(row.task.id,{row,x:14+i*pitch,y:start+j*step}));
+    group.forEach((row,j)=>{
+      const y=start+j*step;
+      positions.set(row.task.id,{row,x:14+i*pitch,y,center:y+height/2});
+    });
   }
   const w=levels.length?width+34+(levels.length-1)*pitch:0;
   const tall=top+size*step;

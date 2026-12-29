@@ -1,5 +1,8 @@
 import {stageOf,stages,canArrange} from './task-state.js';
+import {changeStage} from './stage-picker.js';
 import {availableLinks,canEditPrerequisites} from './project-dependencies.js';
+import {goalChild,goalModel} from './goal-model.js';
+import {goalChoiceLabel,supportTargets} from './goal-actions.js';
 import {nextPicker} from './project-next.js';
 import {calendarSetting,readCalendar} from './google-calendar.js';
 import {estimate,plannerContext,inspectSlot,slotCommand} from './planner.js';
@@ -162,11 +165,13 @@ export function editors(app){
  const confirm=(title,body,fn,ok='确认',variant='')=>show(title,body,fn,ok,false,variant);
  const choices=(items,first='不关联')=>[...(first!==false?[['',first]]:[]),...items.map(i=>[i.id,i.title])];
  function action(type,id='',el){
-   const {s,v}=app,i=s.map.get(id),date=v.date||s.today;
+   const preview=el?.closest('#peek,.action-list[data-peek-day]');
+   const {s,v}=app,i=s.map.get(id),date=preview?.dataset.peekDay||v.date||s.today;
    const base=s.version;
    const save=actions=>execute(actions,base);
    const available=s.byKind.task.filter(active);
    const current=i?.details||{};
+   const taskPage=i?.kind==='task'&&(v.name==='tasks'||!!preview);
    const projectPage=v.name==='item'&&s.map.get(v.id)?.kind==='project';
    const revise=(kind,item=null,parent='')=>{
      const editing=!!item,d=item?.details||{},task=kind==='task',fb=kind==='feedback',book=kind==='book',doc=['note','life'].includes(kind),work=['project','plan','goal'].includes(kind),pk={task:'project',project:'plan',plan:'goal'}[kind];
@@ -296,12 +301,30 @@ export function editors(app){
       dlg.querySelector('#results').innerHTML=s.items.filter(t=>[t.title,t.details.phase,t.details.summary].join(' ').toLowerCase().includes(needle)).slice(0,35).map(t=>`<a class="data-row row" href="#item/${t.id}">${I(kinds[t.kind])}<strong class="grow">${h(t.title)}</strong>${pill(labels[t.kind])}</a>`).join('')||empty('无匹配结果')
      };q.oninput=render;render();return;
    }
-   if(type==='toggle')return save([{op:'state',id,rev:i.rev,state:i.state==='done'?'open':'done'}]);
+   if(type==='toggle'){
+     const state=i.state==='done'?'open':'done';
+     return taskPage?changeStage(app,i,state,base):save([{op:'state',id,rev:i.rev,state}])
+   }
    if(type==='archive')return confirm(i.archived?'恢复记录':'归档记录',mono(i.title)+brief('归档会改变默认显示范围，不会把任务标成完成。'),()=>save([{op:'update',id,rev:i.rev,archived:!i.archived}]),'确认',i.kind==='project'?'confirm':'');
    if(type==='state'){
      const states=stateChoices(i);
-     show('更改状态',mono(i.title)+select('状态','state',states.map(k=>[k,i.kind==='task'?stages[k]:names[k]]),i.kind==='task'?stageOf(i):i.state)+area('变更原因或项目验收结果','reason','',2),
-       o=>save([i.kind==='task'?{op:'task-stage',id,rev:i.rev,stage:o.state,reason:o.reason}:{op:'state',id,rev:i.rev,state:o.state,reason:o.reason,accept:i.kind==='project'&&o.state==='done'}]),'确认状态',false,i.kind==='project'||projectPage?'state':'');
+     const hierarchy=i.kind==='goal'||i.kind==='plan';
+     const unfinished=hierarchy?goalModel(s).byId.get(id)?.blocking||[]:[];
+     const note=unfinished.length?`<p class="ga-warning" role="status" hidden>请先完成或重新分配 ${unfinished.length} 项直属${i.kind==='goal'?'规划':'项目'}。${
+       h(unfinished.slice(0,3).map(child=>child.title).join('、'))}${unfinished.length>3?'等':''}</p>`:'';
+     show('更改状态',mono(i.title)+select('状态','state',states.map(k=>[k,i.kind==='task'?stages[k]:names[k]]),i.kind==='task'?stageOf(i):i.state)+note+area(hierarchy?'变更原因或完成结果':'变更原因或项目验收结果','reason','',2),
+       o=>taskPage?changeStage(app,i,o.state,base,o.reason):
+         save([i.kind==='task'?{op:'task-stage',id,rev:i.rev,stage:o.state,reason:o.reason}:{op:'state',id,rev:i.rev,state:o.state,reason:o.reason,accept:i.kind==='project'&&o.state==='done'}]),'确认状态',false,i.kind==='project'||projectPage?'state':'');
+     if(unfinished.length){
+       const form=dlg.querySelector('form'),choice=form.elements.state;
+       const sync=()=>{
+         const blocked=choice.value==='done'||choice.value==='cancelled';
+         form.querySelector('.ga-warning').hidden=!blocked;
+         form.querySelector('button[type=submit]').disabled=blocked;
+       };
+       choice.addEventListener('change',sync);
+       sync();
+     }
      if(i.kind==='project'){
        const {state,reason}=dlg.querySelector('form').elements;
        const sync=()=>{
@@ -319,7 +342,7 @@ export function editors(app){
      const inDay=membership(s,id,'day',date),inWeek=membership(s,id,'week',date);
      // A completed task may still belong to a plan. Removing that membership
      // is valid; adding a new one or moving it to another day is not.
-     show(i.title,`<div class="action-list">${btn('state','更改状态','circle','',id)}
+     show(i.title,`<div class="action-list"${preview?' data-peek-day="'+h(date)+'"':''}>${btn('state','更改状态','circle','',id)}
      ${schedulable?btn('schedule','安排时段','calendar','',id):''}
      ${schedulable||inDay?btn('putday',inDay?'移出当日计划':'加入 '+fmt(date)+' 日计划','list','',id):''}
      ${schedulable||inWeek?btn('putweek',inWeek?'移出当周计划':'加入当周计划','calendar','',id):''}
@@ -386,17 +409,20 @@ export function editors(app){
        if(canEditPrerequisites(s,i))roles.push(['depends','对方是前置任务']);
        roles.push(['after','对方是后续任务']);
      }else if(i.kind==='project')roles.push(['depends','对方是前置条件']);
-     if(['task','project','plan'].includes(i.kind))roles.push(['supports','同时支持另一个目标或规划']);
-     show('关联已有内容',select('关系','role',roles)+select('关联对象','target',[],'','required'),o=>
-       save([o.role==='after'?{op:'link',id:o.target,target:id,role:'depends'}:{op:'link',id,...o}]),'保存',false,i.kind==='project'||projectPage?'link':'');
+     const targets=supportTargets(s,i);
+     if(goalChild(i)&&!i.archived)roles.push(['supports',i.kind==='plan'?'同时支持另一个目标':'同时支持另一个目标或规划']);
+     show('关联已有内容',select('关系','role',roles)+select('关联对象','target',[],'','required'),o=>{
+       if(o.role==='supports'&&!targets.some(t=>t.id===o.target))throw Error('请选择尚未支持的有效目标或规划。');
+       return save([o.role==='after'?{op:'link',id:o.target,target:id,role:'depends'}:{op:'link',id,role:o.role,target:o.target}]);
+     },'保存',false,i.kind==='project'||projectPage?'link':'');
      const {role,target}=dlg.querySelector('form').elements;
      const update=()=>{
        const work=task&&['depends','after'].includes(role.value);
-       const items=work?availableLinks(s,i,role.value==='after'?'after':'before'):
+       const items=role.value==='supports'?targets:work?availableLinks(s,i,role.value==='after'?'after':'before'):
          s.items.filter(t=>t.id!==id&&!t.archived&&!t.details.private&&!t.details.trashedAt&&
-           (role.value!=='depends'||t.kind==='project')&&
-           (role.value!=='supports'||(['goal','plan'].includes(t.kind)&&t.id!==i.parent)));
+           (role.value!=='depends'||t.kind==='project'));
        target.innerHTML=option('',items.length?'请选择':'暂无可选对象','')+items.map(x=>{
+         if(role.value==='supports')return option(x.id,goalChoiceLabel(s,x),'');
          const prefix=work?(s.map.get(x.parent)?.title||'独立任务'):labels[x.kind];
          return option(x.id,prefix+' · '+x.title,'');
        }).join('');
@@ -413,7 +439,7 @@ export function editors(app){
      if(!first||!last||!n||n>24)return show('按阶段拆分',brief('请先填好开始日、期限和 1 至 24 的预定项目数。')+btn('edit','编辑规划','edit','primary',id));
      const days=(Date.parse(last)-Date.parse(first))/86400000+1;
      if(n>days)return show('无法平均分段',brief('预定项目数量超过天数。请调整日期或手动安排。'));
-     const existing=s.children.get(id)||[],start=existing.length;
+     const existing=(s.children.get(id)||[]).filter(x=>x.kind==='project'&&goalChild(x)),start=existing.length;
      const parts=Array.from({length:n},(_,j)=>({title:i.title+' · '+(j+1),start:shift(first,Math.floor(j*days/n)),due:shift(first,Math.floor((j+1)*days/n)-1)})).slice(start);
      if(!parts.length)return show('已经拆分',brief('现有项目数量已达到预定数量。'));
      const conflicts=proposed=>existing.filter(x=>x.start&&x.due&&proposed.some(p=>p.start<=x.due&&x.start<=p.due));

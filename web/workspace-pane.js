@@ -1,6 +1,6 @@
 import {layoutById} from './layout-catalog.js';
 import {applyFrameTheme} from './workbench-theme.js';
-import {entrySection,messageFields,pages,workspaceBookmark,trialControl} from './workspace-switch.js';
+import {entrySection,messageFields,pages,workspaceBookmark,workspaceTitle,trialControl} from './workspace-switch.js';
 
 // Only share section names and fixed, validated tabs. An open
 // record, date, search query or filter never becomes part of the outer URL.
@@ -28,10 +28,11 @@ export async function mountWorkspacePane(route){
   document.body.classList.add('workspace-pane');
   let ready=false,last,lastBookmark,requested=false;
   const send=data=>window.parent.postMessage(data,location.origin);
-  function publish(page){
-    const key=workspaceBookmark(location.hash.slice(1));
+  function publish(page,origin){
+    const key=workspaceBookmark(origin||location.hash.slice(1));
     const bookmark=key&&entrySection(key)===page?key:'';
     if(!pages.has(page)||!requested&&page===last&&bookmark===lastBookmark)return;
+    document.title=workspaceTitle(page,bookmark);
     send({type:ready?'desk:route':'desk:ready',route:page,...(bookmark&&bookmark!==page?{bookmark}:{})});
     ready=true;last=page;lastBookmark=bookmark;requested=false;
   }
@@ -60,7 +61,7 @@ export async function mountWorkspacePane(route){
   return {
     dataBacked:window.parent.document.documentElement.hasAttribute('data-live-desk'),
     get mode(){return mode},
-    rendered(s,v){publish(section(s,v))},
+    rendered(s,v){publish(section(s,v),v.name==='item'&&v.goalReturn)},
     unavailable(){
       const page=entrySection(location.hash.slice(1));
       if(page)send({type:'desk:unavailable',route:page});

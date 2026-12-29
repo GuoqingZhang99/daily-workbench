@@ -1,6 +1,7 @@
 import {I, h, btn, iconBtn, ref, labels, kinds, names, active, option,
   projectInfo, totals, fmt, stamp, shift, monday, week, index, groupRows} from './ui.js';
 import {stageLabel, canArrange} from './task-state.js';
+import {workStatus,statusMark} from './work-status.js';
 import {taskBin} from './task-trash.js';
 
 const pages = ['folio', 'domains', 'monitor', 'periods', 'database', 'rules'];
@@ -25,8 +26,11 @@ const meta = (...parts) => parts.filter(Boolean).join(' · ');
 const status = x => x.archived ? '已归档' : x.kind==='task' ? stageLabel(x) : names[x.state];
 const edit = x => iconBtn('edit', 'edit', '编辑'+labels[x.kind]+' · '+caption(x), x.id);
 const titleDate = (date, today) => date.slice(0,4)===today.slice(0,4) ? fmt(date) : date;
-const due = (x, today) => !x.due || !active(x) ? '' :
-  x.due===today ? '今天到期' : (x.due<today?'已逾期 ':'期限 ')+titleDate(x.due,today);
+function due(s,x){
+  if(!x.due||x.archived||x.state==='cancelled')return '';
+  const {when,timing}=workStatus(s,x);
+  return when==='today'?timing:meta('期限 '+titleDate(x.due,s.today),timing);
+}
 const byDue = (a,b) => (a.due||'z').localeCompare(b.due||'z') || b.priority-a.priority;
 
 function reviewRange(v,data){
@@ -99,13 +103,13 @@ function dateTools(s,v,report){
 function taskRow(s,t,reason=''){
   const start=s.busy?.target===t.id ? iconBtn('timer','stop','结束计时 · '+t.title,t.id) :
     `<button type="button" class="pn-toggle" data-do="toggle" data-id="${h(t.id)}" aria-label="完成 ${h(t.title)}">${I('check',13)}</button>`;
-  return row(t,meta(s.map.get(t.parent)?.title,reason,due(t,s.today)),
+  return row(t,meta(s.map.get(t.parent)?.title,reason,due(s,t)),
     btn('stage-picker',h(stageLabel(t)),'','pn-state',t.id,'aria-haspopup="menu"')+
     iconBtn('taskmenu','more','安排任务 · '+t.title,t.id), start);
 }
 function strategyRow(s,x){
   const a=totals(s,x), child=x.kind==='goal'?'plan':'project';
-  return row(x,meta(labels[x.kind],s.map.get(x.parent)?.title,'项目交付 '+a.delivered+'/'+a.projects,'任务完成 '+a.done+'/'+a.tasks,due(x,s.today)),
+  return row(x,meta(labels[x.kind],s.map.get(x.parent)?.title,'项目交付 '+a.delivered+'/'+a.projects,'任务完成 '+a.done+'/'+a.tasks,due(s,x)),
     active(x)?create(child,labels[child],x.id):edit(x));
 }
 function projectRow(s,p){
@@ -117,7 +121,7 @@ function projectRow(s,p){
     !source||source.details.trashedAt?'原资料已不可用':link(source);
   const confirmed=fact?.confirmed?stamp(fact.confirmed,s.zone)+' 确认':'';
   return `<article class="pn-project" data-item="${h(p.id)}">
-    <div class="pn-row">${I('project',16)}<div class="pn-copy" title="${h(p.title)}">${link(p)}</div>
+    <div class="pn-row">${I('project',16)}<div class="pn-copy" title="${h(p.title)}">${link(p)} ${statusMark(s,p,'due')}</div>
       <small>任务完成 ${done}/${list.length}</small>${create('task','任务',p.id)}</div>
     ${parent?`<div class="pn-line"><span>规划</span><div>${link(parent)}</div></div>`:''}
     <div class="pn-line"><span>进展</span><div>${hidden?'进展依据已转为私密':h(fact?.result||'尚未确认')}${!hidden&&changed?'<strong> · 依据已变化</strong>':''}</div>
@@ -273,7 +277,7 @@ function rules(s,v,packageAvailable,path){
 }
 
 function dataRow(s,x,path){
-  const note=meta(labels[x.kind],status(x),s.map.get(x.parent)?.title,due(x,s.today));
+  const note=meta(labels[x.kind],status(x),s.map.get(x.parent)?.title,due(s,x));
   return row(x,note,(x.archived?btn('archive','恢复','','pn-action',x.id):edit(x))+go(path('record/'+x.id),'关联'));
 }
 function databaseRows(s,v,{id,path}){
@@ -312,7 +316,7 @@ function record(s,id,path){
   const nearby=new Set(s.edges.flatMap(e=>e.src===id?[e.dst]:e.dst===id?[e.src]:[]));
   const items=[...nearby].map(key=>s.map.get(key)).filter(y=>y&&!y.details.trashedAt);
   const main=panel(caption(x),kinds[x.kind],
-    hint(meta(labels[x.kind],status(x),due(x,s.today)))+
+    hint(meta(labels[x.kind],status(x),due(s,x)))+
     (!d.private&&(d.criterion||d.summary)?`<p class="pn-note">${h(d.criterion||d.summary)}</p>`:'')+
     (parent?`<div class="pn-line"><span>所属${labels[parent.kind]}</span>${link(parent)}</div>`:''),
     (!x.archived?edit(x):'')+go('item/'+x.id,'打开原记录'));

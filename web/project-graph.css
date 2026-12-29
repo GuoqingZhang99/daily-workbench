@@ -44,7 +44,7 @@
 .pg-preview{width:100%; height:100%; pointer-events:none; stroke:var(--pf-fg); stroke-dasharray:4 4; stroke-width:2}
 .pg-node{
   position:relative; width:var(--pg-width); height:var(--pg-height); display:grid; align-content:space-between;
-  grid-template-rows:minmax(0,1fr) 20px; padding:6px 12px 5px 10px; border-radius:7px;
+  grid-template-rows:minmax(0,1fr) 20px auto; padding:6px 12px 5px 10px; border-radius:7px;
   background:var(--pg-paper); border:1px solid color-mix(in srgb,var(--pf-fg) 31%,var(--pf-line));
 }
 .pg-map .pg-node{position:absolute}
@@ -53,6 +53,11 @@
   -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere;
 }
 .pg-node>a:hover{color:var(--pf-fg); text-decoration:underline; text-underline-offset:2px}
+/* A cross-year deadline can wrap. Keep both lines of the title intact. */
+.pg-node:has(>.ws-mark){padding-block:4px;grid-template-rows:minmax(0,1fr) 18px auto}
+.pg-node:has(>.ws-mark)>a{line-height:16px}
+.pg-node:has(>.ws-mark) .pg-state button{min-height:18px}
+.pg-node>.ws-mark{font-size:11.5px;line-height:14px;gap:0 3px}
 .pg-state{color:var(--pf-fg); font-size:11.5px; line-height:1.4; gap:4px}
 .pg-node[data-pg-state=done]{border-color:var(--pf-line)}
 .pg-node[data-pg-state=done] a{color:var(--pf-sub); font-weight:400}

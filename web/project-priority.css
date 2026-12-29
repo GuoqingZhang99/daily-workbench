@@ -1,0 +1,50 @@
+/* The number of upright bars also identifies the level without color. */
+.pp-signal{
+  display:block;flex:none;width:16px;height:16px;pointer-events:none;
+  color:#68778e;fill:currentColor;
+}
+.pp-signal[data-level="3"]{color:#c44324}
+.pp-signal[data-level="2"]{color:#a56100}
+.pp-signal[data-level="1"]{color:#2568bd}
+:root[data-wb-surface=dark] .pp-signal{color:#a3aec0}
+:root[data-wb-surface=dark] .pp-signal[data-level="3"]{color:#ff9376}
+:root[data-wb-surface=dark] .pp-signal[data-level="2"]{color:#f4bf58}
+:root[data-wb-surface=dark] .pp-signal[data-level="1"]{color:#89baff}
+
+button.project-priority{
+  display:inline-grid;place-items:center;box-sizing:border-box;flex:none;
+  width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:6px;
+  background:transparent;box-shadow:none;cursor:pointer;touch-action:manipulation;
+}
+button.project-priority:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--wb-chosen)}
+button.project-priority:disabled,button.project-priority[aria-busy=true]{opacity:.6;cursor:default}
+button.project-priority:focus-visible,[data-project-priority-menu] button:focus-visible{
+  outline:2px solid var(--wb-fg);outline-offset:-2px;
+}
+
+.pp-hint,[data-project-priority-menu]{
+  position:fixed;inset:auto;margin:0;box-sizing:border-box;z-index:80;
+  max-width:calc(100vw - 16px);color:var(--wb-ink);background:var(--wb-panel);
+  border:1px solid var(--wb-stroke);box-shadow:0 5px 20px #10182b1c,0 1px 4px #10182b12;
+  font-size:13px;line-height:1.4;
+}
+.pp-hint{
+  padding:4px 8px;border-radius:6px;width:max-content;font-size:12px;
+  text-align:center;pointer-events:none;overflow:hidden;
+}
+[data-project-priority-menu]{
+  width:148px;padding:4px;border-radius:9px;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+[data-project-priority-menu] [data-priority-choice]{
+  display:grid;grid-template-columns:16px minmax(0,1fr) 14px;align-items:center;
+  width:100%;padding:5px 8px;gap:8px;min-height:31px;cursor:pointer;
+  font:inherit;text-align:start;white-space:nowrap;color:inherit;
+  border:0;border-radius:5px;background:none;box-shadow:none;
+}
+[data-project-priority-menu] [data-priority-choice]:hover{background:var(--wb-soft)}
+[data-project-priority-menu] [aria-checked=true]{background:var(--wb-chosen);color:var(--wb-fg);font-weight:600}
+[data-project-priority-menu] [aria-checked=false]>svg:last-child{visibility:hidden}
+@media (pointer:coarse){
+  [data-project-priority-menu] [data-priority-choice]{min-height:38px}
+}

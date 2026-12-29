@@ -1,6 +1,6 @@
 {
   "name": "daily-workbench",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Local daily workbench with eight layouts, shared tasks, project dependencies, calendar and reviews",
   "private": true,
   "type": "module",

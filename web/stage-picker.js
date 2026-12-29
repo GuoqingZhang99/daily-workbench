@@ -4,14 +4,32 @@ import {scheduleSheet} from './desk-drag.js';
 import {showStatusMenu,closeStatusMenu} from './status-menu.js';
 
 export function closeStagePicker(){closeStatusMenu()}
-export async function changeStage(app,t,stage,base=app.s.version){
+// One in-flight transition per task. A second click must not submit an
+// identical revision while the first command is still being confirmed.
+const submitting=new Set();
+export async function changeStage(app,t,stage,base=app.s.version,reason=''){
  if(stageOf(t)===stage)return;
  const op=taskStep(t,stage);
- if(app.s.busy?.target===t.id&&['done','cancelled'].includes(stage)){
-   return app.editor.confirm('先结束专注',`<p>${h(t.title)}</p><p class="muted">保存本次用时，并将任务设为「${h(stages[stage])}」。</p>`,
-     ()=>app.execute([{op:'activity',type:'stop',id:t.id},op],base),'结束专注并'+(stage==='done'?'完成':'取消任务'))
+ if(reason)op.reason=reason;
+ return submitTaskChanges(app,t,[op],actions=>app.execute(actions,base))
+}
+
+// A preview can also change the deadline and estimate. Apply those edits
+// and the stop + finish as one transaction after a single confirmation.
+export function submitTaskChanges(app,t,actions,save,notice=''){
+ if(submitting.has(t.id))return;
+ const stage=actions.find(a=>a.op==='task-stage')?.stage;
+ const stop=app.s.busy?.target===t.id&&['done','cancelled'].includes(stage);
+ async function commit(){
+   if(submitting.has(t.id))return false;
+   submitting.add(t.id);
+   try{return await save(stop?[{op:'activity',type:'stop',id:t.id},...actions]:actions)}
+   finally{submitting.delete(t.id)}
  }
- return app.execute([op],base)
+ if(stop)return app.editor.confirm('先结束专注',`<p>${h(t.title)}</p><p class="muted">保存本次用时，并将任务设为「${h(stages[stage])}」。</p>`+notice,
+    commit,'结束专注并'+(stage==='done'?'完成':'取消任务'));
+ if(notice)return app.editor.confirm('核对任务变更',notice,commit,'确认保存');
+ return commit()
 }
 export function stagePicker(app,b,id,onSaved,focus){
  const item=app.s.map.get(id),base=app.s.version;

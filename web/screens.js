@@ -1,22 +1,27 @@
-import {stageOf,stageLabel,stages,flagsOf,canArrange} from './task-state.js';
+import {stageLabel,flagsOf,canArrange} from './task-state.js';
+import {statusMark} from './work-status.js';
 import {pref,writePref} from './workspace.js';
 import {modeBar} from './home-modes.js';
 import {atlasHome} from './atlas-home.js';
 import {calendarBar,googleInCell,googleOnDay} from './google-calendar.js';
-import {I,h,btn,iconBtn,mono,labels,kinds,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,membership,projectInfo,sectionNames,relationTitles,option,totals} from './ui.js';
-import {bar,rail,projectTile} from './studio.js';
+import {I,h,btn,iconBtn,mono,labels,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,projectInfo,sectionNames} from './ui.js';
+import {recordPanels,recordRow as row} from './record-panels.js';
+import {bar,rail} from './studio.js';
+import {projectColumns,projectSurface} from './project-surfaces.js';
 import {library} from './library.js';
 import {planner,weeklyGrid} from './planner.js';
-import {taskTools,filteredTasks,projectSummary,projectTimeline,listLimit} from './portfolio.js';
-import {orderedProjects} from './desk-sort.js';
+import {projectTimeline} from './portfolio.js';
+import {taskPage} from './task-hub.js';
+import {goalPageView} from './goal-hub.js';
+import {goalChild} from './goal-model.js';
+import {projectListing} from './project-order.js';
+import {projectSortControl} from './project-sort-control.js';
 import {today} from './today.js';
-import {milestones,milestoneBar} from './inspect.js';
+import {milestones} from './inspect.js';
 import {projectTasks} from './project-tasks.js';
-import {canEditPrerequisites} from './project-dependencies.js';
 import {projectNext} from './project-next.js';
 import {projectSchedule} from './project-schedule.js';
 import {taskResultButton,taskResultSection} from './task-result.js';
-import {progressByProject} from './project-progress.js';
 import {projectModel} from './project-model.js';
 import {projectFollowups} from './project-followups.js';
 import {fitnessPage} from './fitness.js';
@@ -26,9 +31,6 @@ const newBtn=(kind,title='新建'+labels[kind],parent='',cls='primary')=>btn('cr
 const toggle=(v,opts,key='tab')=>`<div class="seg">${opts.map(([id,n])=>btn(key,h(n),'',v===id?'chosen':'',id)).join('')}</div>`;
 const dateNav=(today,where)=>`<div class="date-nav">${iconBtn('prev','left','上一期')}${btn('today',today?'今天':'回今天','','',where)}${iconBtn('next','right','下一期')}</div>`;
 const header=(title,sub,tools='')=>`<header class="page-head"><div><h1>${title}</h1><p>${sub}</p></div><div class="row gap wrap">${tools}</div></header>`;
-const row=(item,meta='',right='',icon='')=>`<div class="row data-row">${I(icon||kinds[item.kind])}<div class="grow">${ref(item.id,item.title,'strong')}${meta?'<div class="muted small">'+meta+'</div>':''}</div>${iconBtn('peek','peek','预览 · '+item.title,item.id,'peek-btn')}${right}</div>`;
-const pendingFB=s=>s.byKind.feedback.filter(active);
-const pendingProjects=s=>s.byKind.project.filter(active);
 export function shell(s,route,body,offline){
   const r=route.name,selected=r==='item'?({project:'projects',task:'tasks',goal:'goals',plan:'goals',feedback:'feedback'})[s.map.get(route.id)?.kind]||'records':r;
   return rail(s,selected,offline,route,sectionNames)+`<div class="main">
@@ -37,7 +39,7 @@ export function shell(s,route,body,offline){
     </div>`;
 }
 function taskRow(s,t,{date=s.today,why=[],plan=false,historic=false}={}){
-  const p=t.parent?s.map.get(t.parent):null,done=t.state==='done',showDue=t.due&&active(t);
+  const p=t.parent?s.map.get(t.parent):null,done=t.state==='done',showDue=t.due&&t.state!=='cancelled';
   if(historic)return `<div class="task-row completed" data-item="${t.id}"><span class="round checked">${I('check',14)}</span><div class="grow">${ref(t.id,t.title,'task-title')}</div>${!done?pill('当前'+stageLabel(t)):''}${iconBtn('peek','peek','预览 · '+t.title,t.id,'peek-btn')}</div>`;
   const slot=s.activeSlots.filter(x=>x.target===t.id&&x.day===date);
   const note=[p?.title||'独立任务',slot.length?slot.map(x=>x.time).join(' / '):'',why.filter(x=>x!=='时段').join(' · ')].filter(Boolean);
@@ -46,12 +48,11 @@ function taskRow(s,t,{date=s.today,why=[],plan=false,historic=false}={}){
     <button class="round ${done?'checked':''} pr${t.priority}" data-do="toggle" data-id="${t.id}" title="${done?'重新打开':'完成任务'}" aria-label="${done?'重开':'完成'} ${h(t.title)}">${done?I('check',14):''}</button>
     <div class="grow"><div class="row wrap">${ref(t.id,t.title,'task-title')}${flagsOf(t).important&&!done?pill('重要','coral'):''}${flagsOf(t).urgent&&!done?pill('紧急','gold'):''}<button type="button" aria-haspopup="menu" data-do="stage-picker" data-id="${t.id}" class="state-inline">${status(t)}</button></div>
     <div class="task-meta">${note.map(h).join('<i>·</i>')}</div></div>
-    ${showDue?`<span class="due ${t.due<s.today?'late':''}">${t.due===s.today?'今天到期':(t.due<s.today?'逾期 ':'')+fmt(t.due)}</span>`:''}
+    ${showDue?`<span class="due">${statusMark(s,t,'date')}</span>`:''}
     ${!plan?iconBtn('peek','peek','预览 · '+t.title,t.id,'peek-btn'):''}
     ${active(t)?(plan?iconBtn('schedule','calendar','安排时段',t.id):iconBtn('taskmenu','more','任务操作',t.id)) : ''}
   </div>`
 }
-const projectCard=projectTile;
 function weekStrip(s,date){
   return `<div class="week-strip">${Array.from({length:7},(_,i)=>shift(monday(date),i)).map(d=>{
     const slots=s.activeSlots.filter(x=>x.day===d);const events=s.commitments.filter(x=>x.unit==='day'&&x.active&&x.first===d);
@@ -67,33 +68,10 @@ function home(s,v){
   if(v.homeMode)return v.homeMode.view(s,v);
   return v.name==='home'&&v.id==='atlas'?atlasHome(s,v):today(s,v,{bookCard});
 }
-function tasks(s,v){
-  const current=v.tab||'list';
-  const result=filteredTasks(s,v),list=result.slice(0,v.limit||150);
-  const groups=Object.keys(stages);
-  const group=k=>list.filter(t=>stageOf(t)===k);
-  return `${header('任务','选择工作范围，切换清单、表格和看板。',newBtn('task','新建任务',v.project==='none'?'':v.project))}
-    <div class="work-filters"><div class="tools">${toggle(current,[['list','清单'],['table','表格'],['board','看板']])}
-    <select id="project-filter" aria-label="按项目筛选">${option('','所有项目',v.project)+option('none','独立任务',v.project)+s.byKind.project.map(p=>option(p.id,p.title,v.project)).join('')}</select>
-    <select id="state-filter" aria-label="按状态筛选">${option('all','所有状态',v.filter)+option('openOnly','未完成',v.filter)+groups.map(k=>option(k,stages[k],v.filter)).join('')}</select></div>
-    ${taskTools(s,v,result.length)}</div>
-    ${current==='table'?taskTable(s,list):current==='board'?`<div class="board">${groups.filter(k=>k!=='cancelled'||group(k).length).map(k=>`<section data-lane="${k}"><h3>${stages[k]} <span>${group(k).length}</span></h3>${group(k).map(t=>`<div class="task-card" draggable="true" data-drag="${t.id}"><div class="row small muted">${h(t.parent?titleOf(s,t.parent):'独立任务')}<div class="grow"></div>${iconBtn('peek','peek','预览 · '+t.title,t.id,'peek-btn')}${iconBtn('taskmenu','more','操作',t.id)}</div>${ref(t.id,t.title,'strong')}<div class="bottom-row">${pill(priorities[t.priority],t.priority===3?'coral':'')}<small>${fmt(t.due)||'无期限'}</small></div></div>`).join('')}</section>`).join('')}</div>`:
-    panel('任务清单 <span class="number">'+list.length+'</span>',list.map(t=>taskRow(s,t)).join('')||empty('当前范围没有任务'))}${listLimit(v,result.length)}`
-}
+function tasks(s,v){return taskPage(s,v)}
 function projects(s,v){
-  const tab=v.tab||'active',view=v.projectView||(v.useTimeline?'line':'card');
-  const normalize=text=>text.normalize('NFKC').trim().toLowerCase();
-  const query=normalize(v.projectQuery||'');
-  // The server lists recently edited items first. Use immutable creation
-  // order, including archived projects, so the identity colours stay put.
-  const colors=new Map(s.items.filter(p=>p.kind==='project')
-    .sort((a,b)=>(a.created||'').localeCompare(b.created||'')||a.id.localeCompare(b.id))
-    .map((p,i)=>[p.id,i]));
-  const execution=progressByProject(s);
-  const rows=s.byKind.project.filter(p=>tab==='all'||(tab==='done'?p.state==='done':active(p)))
-    .filter(p=>!query||normalize(p.title).includes(query))
-    .map(p=>projectSummary(s,p,colors.get(p.id),execution.get(p.id))).filter(row=>tab!=='need'||row.needsFollowup);
-  const list=orderedProjects(s,rows);
+  const view=v.projectView||(v.useTimeline?'line':'card');
+  const {scope:tab,query,list,sort}=projectListing(s,v);
   const blank=query?empty('当前范围没有匹配的项目','<button type="button" class="btn text" data-clear-project-query>清空搜索</button>'):
     empty(({need:'暂无待跟进的项目',active:'暂无推进中的项目',done:'暂无已完成的项目',all:'暂无项目'})[tab],
     tab==='all'?'':btn('tab','查看全部项目','','text','all'));
@@ -102,27 +80,14 @@ function projects(s,v){
   const head=`<header class="page-head project-head"><h1>项目</h1><span class="project-count" aria-live="polite">${list.length} 项</span>
     <label class="project-search">${I('search',15)}<input type="search" id="project-query" aria-label="搜索项目名" placeholder="搜索项目名" maxlength="240" autocomplete="off" value="${h(v.projectQuery)}"></label>
     <div class="tools">${picker('项目范围','tab',tab,[['active','推进中'],['need','待跟进'],['done','已完成'],['all','全部']])}
-    ${picker('项目视图','project-view',view,[['card','卡片'],['list','列表'],['line','时间线']])}</div>${newBtn('project')}</header>`;
-  const labels=view==='list'?'<div class="project-columns"><span>项目</span><span>状态与起止日</span><span>任务进度</span><span>进展与依据</span><span>下一步</span><span>待办</span><span>操作</span></div>':'';
+    ${picker('项目视图','project-view',view,[['card','卡片'],['list','列表'],['line','时间线']])}
+    ${projectSortControl(tab,sort)}</div>${newBtn('project')}</header>`;
+  const labels=view==='list'?projectColumns():'';
   const body=view==='line'?projectTimeline(s,v,list,blank):!list.length?blank:
-    `<div class="${view==='list'?'project-list':'cards'}">${labels}${list.map(row=>projectCard(s,row.p,false,row)).join('')}</div>`;
+    `<div class="${view==='list'?'project-list':'cards'}">${labels}${list.map(row=>projectSurface(s,row,view)).join('')}</div>`;
   return head+`<div class="project-results">${body}</div>`;
 }
-function goals(s){
-  const goals=s.byKind.goal, plans=s.byKind.plan;
-  const block=i=>{
-    const children=(s.children.get(i.id)||[]).filter(j=>!j.archived);
-    const target=i.details.estimate,agg=totals(s,i);
-    return `<div class="tree">${row(i,h(i.details.criterion||'尚未填入成果标准'),status(i))}
-      <div class="tree-stats"><span>项目交付 ${agg.delivered} / ${agg.projects}</span><span>任务完成 ${agg.done} / ${agg.tasks}</span><span>占已建量 ${ratio(agg.done,agg.tasks)}</span><span>占预定量 ${agg.completeEstimate?ratio(agg.done,agg.planned):'未定齐'}</span></div>
-      <div class="tree-children"><div class="row wrap small muted">${i.kind==='goal'?'规划':'项目'} · 已完成 ${children.filter(j=>j.state==='done').length} / ${children.length} ${target?' · 预定 '+target:''}<div class="grow"></div>${newBtn(i.kind==='goal'?'plan':'project',i.kind==='goal'?'添加规划':'添加项目',i.id,'text')}</div>
-        ${children.map(ch=>ch.kind==='plan'?block(ch):row(ch,fmt(ch.due),status(ch))).join('')}</div></div>`
-  };
-  return header('目标与规划','按主归属查看层级，额外支持的目标通过关联反查。',newBtn('plan','新建规划','','outline')+newBtn('goal'))+
-    `<div class="stack">${goals.map(g=>panel('目标',block(g))).join('')||panel('目标',empty('先记下想达成的结果。',newBtn('goal','添加目标','','text')))}
-    ${plans.some(p=>!p.parent)?panel('独立规划',plans.filter(p=>!p.parent).map(block).join('')):''}
-    ${s.byKind.project.some(p=>!p.parent)?panel('独立项目',s.byKind.project.filter(p=>!p.parent).map(i=>row(i,'',status(i))).join('')):''}</div>`
-}
+function goals(s,v){return goalPageView(s,v)}
 
 function feedback(s,v){
   const tab=v.tab||'active';
@@ -191,7 +156,7 @@ function projectPeriods(s,v,first,span){
     return `<div class="cal-period-row" data-calendar-project="${h(p.id)}"${selected?' aria-current="true"':''}>
       <a class="cal-period-title" href="#item/${h(p.id)}" title="${h(p.title)}">${h(p.title)}</a>
       <span class="cal-period-status">${status}</span>
-      <span class="cal-period-dates">${dates}</span>
+      <span class="cal-period-dates">${dates} ${statusMark(s,p,'due')}</span>
       <span class="cal-period-track" aria-hidden="true">${visible?`<i style="left:${100*from/span}%;width:${100*(to-from)/span}%"></i>`:''}</span>
       ${selected?`<span class="cal-period-count" title="${caption}">${progress}</span>`:
         `<a class="cal-period-count" href="#calendar/project/${h(p.id)}" title="${caption}" aria-label="在日历查看${h(p.title)}的任务，${caption}">${progress}${I('right',12)}</a>`}
@@ -206,7 +171,7 @@ function projectPeriods(s,v,first,span){
       const when=times.get(t.id),today=!!when||plan.has(t.id)||t.due===date;
       const note=when|| (t.due===date?'当日到期':plan.has(t.id)?'日计划':t.due?short(t.due)+' 到期':'未定期限');
       return {today,time:when||'24:00',html:`<a class="cal-period-task" href="#item/${h(t.id)}" ${canArrange(t)?'draggable="true" data-wg-task="'+h(t.id)+'"':''}>
-        <span>${note}</span><b title="${h(t.title)}">${h(t.title)}</b><span>${h(stageLabel(t))}</span></a>`};
+        <span>${note}</span><b title="${h(t.title)}">${h(t.title)}</b>${statusMark(s,t,'both')}</a>`};
     });
     tasks.sort((a,b)=>Number(b.today)-Number(a.today)||a.time.localeCompare(b.time));
     return `<div class="cal-period-tasks"><strong>${list.length?'关联任务 '+list.length:'暂无关联任务'}</strong>
@@ -339,10 +304,12 @@ function calendar(s,v){
   };
   function localRow(x){
     const title=titleOf(s,x.target),end=Number(x.time.slice(0,2))*60+Number(x.time.slice(3))+x.minutes;
+    const owner=s.map.get(x.target);
+    const mark=owner?.kind==='task'||owner?.kind==='project'?statusMark(s,owner,'both'):'';
     const until=String(Math.floor(end/60)).padStart(2,'0')+':'+String(end%60).padStart(2,'0');
     return `<div class="data-row cal-slot">
         <time datetime="${d}T${x.time}" aria-label="${x.time} 至 ${until}">${x.time}<span class="cal-dash"> – </span><span class="cal-end">${until}</span></time>
-        <div class="grow">${ref(x.target,title,'strong')}</div><small>${x.minutes} 分钟</small>
+        <div class="grow">${ref(x.target,title,'strong')}${mark}</div><small>${x.minutes} 分钟</small>
         ${iconBtn('peek','peek','预览 · '+title,x.target,'peek-btn')}${iconBtn('slotedit','edit','更改时段 · '+title,x.id)}
       </div>`;
   }
@@ -385,6 +352,11 @@ function review(s,v){
     ${panel('已确认的复盘',history||empty('保存后会保留当时的结果，之后改期不影响这份记录。'))}
     ${panel('往期决定',s.reviews.filter(x=>x.unit===unit&&x.first<r.first).slice(0,6).map(x=>`<div class="data-row"><strong>${h(x.first)}</strong><p>${h(x.followup||x.reflection)}</p></div>`).join('')||empty('暂无往期复盘'))}</div>`
 }
+const goalCaptions={'goals':'总览','goals/targets':'目标','goals/plans':'规划'};
+function backToGoals(v){
+ if(!Object.hasOwn(goalCaptions,v.goalReturn))return '';
+ return '<a href="#'+v.goalReturn+'">'+I('left',14)+'返回'+goalCaptions[v.goalReturn]+'</a>';
+}
 function projectDetail(s,model,blocks,v){
   const {project:item,info,graph,updates,source,unavailable,linked,goal,plan}=model;
   const {id,details:d}=item,{fact,changed,done,list,planned}=info;
@@ -392,6 +364,7 @@ function projectDetail(s,model,blocks,v){
   const dates=[item.start?'始于 '+date(item.start):'',item.due?'截止 '+date(item.due):''].filter(Boolean);
   const subtitle=`<div class="pd-meta">
     ${dates.map(label=>'<span>'+label+'</span>').join('')}
+    ${statusMark(s,item,'due')}
     ${item.priority?'<span>'+h(priorities[item.priority])+'优先级</span>':''}
   </div>`;
   const controls=`<div class="pd-controls">
@@ -520,7 +493,7 @@ function projectDetail(s,model,blocks,v){
   const steps=d.milestones||[];
   const markers=active(item)?btn('msadd','添加里程碑','flag','text',id):'';
   return `<article class="project-detail">
-    <div class="backline"><a href="#projects">${I('left',14)}项目列表</a>${goal?' / '+ref(goal.id,goal.title):''}${plan?' / '+ref(plan.id,plan.title):''}</div>
+    <div class="backline">${v.goalReturn?backToGoals(v)+' / ':''}<a href="#projects">${I('left',14)}项目列表</a>${goal?' / '+ref(goal.id,goal.title):''}${plan?' / '+ref(plan.id,plan.title):''}</div>
     <header class="page-head">
       <div class="pd-heading"><h1>${h(item.title)}</h1>${status(item)}${d.phase?pill(d.phase):''}</div>
       ${controls}
@@ -556,71 +529,39 @@ function detail(s,v,project){
   if(i.details.trashedAt)return header('任务在回收站',h(i.title),btn('restoretask','恢复','back','primary',i.id)+'<a class="btn" href="#trash">查看回收站</a>');
   const {details:d,kind:k,id}=i,isTask=k==='task',p=k==='project'?project??projectModel(s,i):null;
   if(k==='project'&&!p)return empty('未找到可访问的项目');
-  const parent=i.parent?s.map.get(i.parent):null;
-  const connected=s.edges.filter(e=>e.src===id||e.dst===id);
+  const blocks=recordPanels(s,i);
   const actions=i.archived?'':(
     isTask?btn('toggle',i.state==='done'?'重开任务':'完成任务','check','primary',id)+btn('taskmenu','计划与操作','calendar','outline',id):
     p?btn('progress','更新进展','edit','primary',id)+btn('nextstep','指定下一步','arrow','outline',id):
     k==='feedback'?btn('decide','处理反馈','edit','primary',id)+btn('follow','记跟进','plus','outline',id):
     k==='book'?btn('read','记录阅读','book','primary',id):['note','life'].includes(k)?btn('body','编辑正文','edit','primary',id):'');
-  const kids=(s.children.get(id)||[]).filter(c=>!c.archived);
-  const acts=s.activities.filter(a=>(a.target===id||a.project===id)&&(!p||!s.map.get(a.target)?.details.private));
-  const edges=connected.filter(e=>!s.map.get(e.src===id?e.dst:e.src)?.details.trashedAt).map(e=>{
-    const x=s.map.get(e.src===id?e.dst:e.src),sequence=isTask&&e.role==='depends';
-    const caption=sequence?(e.dst===id?'后续任务':'前置任务'):e.role==='depends'&&e.dst===id?'后续依赖':relationTitles[e.role];
-    const locked=sequence&&!canEditPrerequisites(s,s.map.get(e.src));
-    return row(x.details?.private?{...x,title:'私密反馈'}:x,caption,locked?'':iconBtn('unlink','close','移除关联',s.edges.indexOf(e)));
-  }).join('');
-  const history=s.history.filter(x=>x.target===id);
-  const childKind={goal:'plan',plan:'project'}[k];
   const context=['project','book','task','note'].includes(k)||k==='life'&&profile.lifeRecord?'<div id="project-context"></div>':'';
-  const activity=panel('实际活动',acts.map(a=>`<div class="journey"><span>${h(a.day)} · ${({follow:'跟进',timer:'计时',reading:'阅读',attempt:'尝试'})[a.kind]} ${a.minutes?a.minutes+' 分钟':''}</span><div>${h(a.note||titleOf(s,a.target))}</div></div>`).join('')||empty('没有活动记录'),btn('attempt','记录尝试','plus','text',id));
-  const operations=panel('操作',`<div class="action-list">${['goal','plan','project'].includes(k)?btn('insight','查看指标来源','bars','',id):''}${!i.archived&&!['feedback','note','life'].includes(k)?btn('state','更改状态','circle','',id):''}
-      ${isTask&&active(i)?btn('focusnote','写过程笔记','note','',id):''}
-      ${!i.archived&&isTask&&i.parent&&active(i)?btn('setnext','设为项目下一步','arrow','',id):''}
-      ${!i.archived&&active(i)?btn('timer',s.busy?.target===id?'结束计时':'开始计时',s.busy?.target===id?'stop':'play','',id):''}
-      ${!d.private&&k!=='feedback'&&(k!=='life'||profile.lifeRecord)?'<a class="btn fx-soft" href="#record/'+h(id)+'">'+I('stack',16)+h(profile.recordLabel)+'</a>':''}
-      ${!i.archived&&!d.private?btn('chatitem','与助手讨论这项内容','ai','',id):''}
-      ${btn('archive',i.archived?'恢复记录':'归档','project','',id)}${isTask?btn('trashtask','移到回收站','back','danger',id):''}</div>`);
-  const sequence=isTask&&parent?.kind==='project'&&!i.archived&&i.state!=='cancelled'
-    ?btn('task-relations','先后关系','','text',id):'';
-  const materials=p?'':panel('关联资料',edges||empty('暂无关联'),sequence+btn('link','关联','link','text',id));
-  const schedule=p?'':panel('日程',s.activeSlots.filter(x=>x.target===id).map(x=>`<div class="data-row row"><span class="grow">${fmt(x.day)} ${x.time} · ${x.minutes} 分钟</span>${iconBtn('slotedit','edit','调整时间',x.id)}</div>`).join('')||empty('未安排时段'),k!=='feedback'&&active(i)?btn('schedule','安排','plus','text',id):'');
-  const recent=history.slice(0,8).map(e=>`<div class="journey"><span>${stamp(e.at,s.zone)} · ${({manual:'手动',confirmed:'本人确认',obsidian:'Obsidian',markdown:'正文'})[e.actor]||'本机'}</span><div>${h(e.op==='link'?'已增加关联':e.op==='unlink'?'已解除关联':e.description)}</div></div>`).join('')||empty('暂无变化');
-  if(p)return projectDetail(s,p,{actions,context,activity,operations,recent},v);
-  return `<div class="backline"><a href="#${({project:'projects',task:'tasks',goal:'goals',plan:'goals',feedback:'feedback'})[k]||'records'}">${I('left',15)}${labels[k]}列表</a>${parent?' / '+ref(parent.id,parent.title):''}</div>
-    ${header(h(i.title),status(i)+'　'+(i.start?'开始 '+fmt(i.start)+'　':'')+(i.due?'期限 '+fmt(i.due)+'　':'')+'优先级 '+priorities[i.priority],actions+iconBtn('edit','edit','编辑属性',id,'outline'))}
+  if(p)return projectDetail(s,p,{actions,context,...blocks},v);
+  const section=({task:'tasks',goal:'goals/targets',plan:'goals/plans',feedback:'feedback'})[k]||'records';
+  const library=`<a href="#${section}">${I('left',15)}${labels[k]}列表</a>`;
+  const back=backToGoals(v);
+  const childKind={goal:'plan',plan:'project'}[k];
+  const kids=childKind?(s.children.get(id)||[]).filter(goalChild):[];
+  const parent=i.parent?s.map.get(i.parent):null;
+  const schedule=childKind?'':panel('日程',s.activeSlots.filter(x=>x.target===id).map(x=>`<div class="data-row row"><span class="grow">${fmt(x.day)} ${x.time} · ${x.minutes} 分钟</span>${iconBtn('slotedit','edit','调整时间',x.id)}</div>`).join('')||empty('未安排时段'),k!=='feedback'&&active(i)?btn('schedule','安排','plus','text',id):'');
+  const links=childKind?back||library:(isTask&&back?back+' / ':'')+library;
+  return `<div class="backline${childKind?' gp-record-path':''}">${links}${parent?' / '+ref(parent.id,parent.title):''}</div>
+    ${header(h(i.title),status(i)+'　'+(i.start?'开始 '+fmt(i.start)+'　':'')+(i.due?'期限 '+fmt(i.due)+' '+statusMark(s,i,'due')+'　':'')+'优先级 '+priorities[i.priority],actions+iconBtn('edit','edit','编辑属性',id,'outline'))}
     ${context}
     <div class="home-grid"><div class="stack">
     ${isTask?taskResultSection(s,i):''}
     ${d.criterion||d.summary||d.from||d.source||d.category||d.author||d.decision||d.estimate?panel(k==='feedback'?'反馈内容':'说明',`${mono(d.criterion||d.summary||'')}${d.criterion&&d.summary?mono(d.summary):''}${d.private?pill('私密 · 不进入助手','gold'):''}${d.estimate?'<p>预定 '+d.estimate+({task:' 分钟',goal:' 项规划',plan:' 个项目',project:' 项任务'}[k]||'')+'</p>':''}<p class="muted">${[d.from,d.source,d.category,d.on&&k==='life'?fmt(d.on):'',k==='life'&&d.category==='健身训练'&&d.trainingMinutes?'训练 '+d.trainingMinutes+' 分钟':'',d.author,fmt(d.received),d.checkOn?'复查 '+fmt(d.checkOn):'',d.decision?({accepted:'采纳',partial:'部分采纳',defer:'暂缓',declined:'不采纳'})[d.decision]:''].filter(Boolean).map(h).join(' · ')}</p>`):''}
     ${k==='book'?panel('阅读进度',bookCard(s,i),i.archived?'':newBtn('note','写读书笔记',id,'text')):''}
     ${['note','life','book'].includes(k)?panel('Markdown 正文',`<div id="note-preview" class="prose">正在读取…</div>`,btn('body','编辑正文','edit','text',id)):''}
-    ${childKind?panel('关联'+labels[childKind]+' <span class="number">'+kids.length+'</span>',kids.map(c=>row(c,h(c.details.criterion),status(c))).join('')||empty('尚无'+labels[childKind]),
-      (k==='plan'?btn('breakdown','分段规划','calendar','text',id):'')+newBtn(childKind,'新建'+labels[childKind],id,'text')):''}
-    ${activity}
+    ${childKind?panel('直属'+labels[childKind]+' <span class="number">'+kids.length+'</span>',kids.map(c=>row(c,h(c.details.criterion),status(c))).join('')||empty('尚无'+labels[childKind]),
+      active(i)?(k==='plan'?btn('breakdown','分段规划','calendar','text',id):'')+newBtn(childKind,'新建'+labels[childKind],id,'text'):''):''}
+    ${blocks.activity}
     </div><div class="stack">
-    ${operations}${materials}${schedule}${panel('最近变化',recent)}
+    ${blocks.operations}${blocks.materials}${schedule}${panel('最近变化',blocks.recent)}
     </div></div>`
 }
 export function screen(s,v,project){
  if(v.name==='item')return detail(s,v,project);
  return ({home,tasks,projects,goals,records,feedback,calendar,review,
    fitness:fitnessPage,settings:settingsPage,assistant:home}[v.name]||home)(s,v)
-}
-
-function taskTable(s,items){
- if(!items.length)return panel('任务表格',empty('当前范围没有任务'));
- return `<section class="panel grid-scroll"><table class="task-table">
- <thead><tr><th>任务</th><th>所属项目</th><th>状态</th><th>优先级</th><th>期限</th><th>预估</th><th>下一时段</th></tr></thead><tbody>
- ${items.map(t=>{
-   const slot=s.activeSlots.find(x=>x.target===t.id&&x.day>=s.today);
-   return `<tr data-task="${t.id}"><td>${ref(t.id,t.title,'strong')}${iconBtn('peek','peek','预览 · '+t.title,t.id,'peek-btn')}</td>
-     <td>${t.parent?ref(t.parent,titleOf(s,t.parent)):'独立任务'}</td>
-     <td><select aria-label="${h(t.title)} 状态" data-cell="state">${Object.keys(stages).map(k=>option(k,stages[k],stageOf(t))).join('')}</select></td>
-     <td><select aria-label="${h(t.title)} 优先级" data-cell="priority">${priorities.map((p,j)=>option(j,p,t.priority)).join('')}</select></td>
-     <td><input type="date" aria-label="${h(t.title)} 期限" data-cell="due" value="${h(t.due)}"></td>
-     <td>${t.details.estimate?t.details.estimate+' 分钟':'—'}</td>
-     <td>${slot?btn('slotedit',fmt(slot.day)+' '+slot.time,'','text',slot.id):active(t)?btn('schedule','安排','plus','text',t.id):'—'}</td></tr>`
- }).join('')}</tbody></table></section>`
 }

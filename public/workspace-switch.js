@@ -17,7 +17,14 @@ const routes=new Map([...defaults,...optional].map(([route,name])=>[route,name])
 export const pages=new Map([...routes].filter(([key])=>!key.startsWith('home/')));
 // Entry links may contain an ID. Only fixed page names may be echoed back
 // from the page to the shell and shown in the browser address bar.
-const destinations=new Set(['settings/google','settings/ollama',...profile.bookmarks]);
+// All three goal views share one rail selection. Only these two additional
+// fixed paths can appear in the outer address or a navigation message.
+const goalTabs=new Map([['goals/targets','目标'],['goals/plans','规划']]);
+const destinations=new Set(['settings/google','settings/ollama',...goalTabs.keys(),...profile.bookmarks]);
+export function workspaceTitle(route,bookmark){
+  const title=pages.get(route),tab=route==='goals'&&goalTabs.get(bookmark);
+  return tab?title+' · '+tab:title;
+}
 export function workspaceBookmark(key){
   if(typeof key!=='string')return '';
   const path=key.replace(/\/$/,'');
@@ -108,7 +115,10 @@ export function mountWorkspace({rail,activeLayout}){
       if(key===route)a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
-    if(route)document.title=library+' · '+pages.get(route);
+    if(route){
+      document.title=library+' · '+workspaceTitle(route,location.hash.slice(1));
+      if(pane)pane.title=document.title;
+    }
     if(route==='calendar')calendar.setAttribute('aria-current','page');
     else calendar.removeAttribute('aria-current');
   }
@@ -261,7 +271,6 @@ export function mountWorkspace({rail,activeLayout}){
     clearTimeout(timeout);
     pending=initial='';route=data.route;
     address(data.bookmark||route);
-    pane.title=library+' · '+pages.get(route);
     status.hidden=true;pane.inert=false;
     sync();
   });

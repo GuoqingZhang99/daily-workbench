@@ -3,7 +3,9 @@ import {bindDeskDrag} from './desk-drag.js';
 import {stagePicker,closeStagePicker,changeStage} from './stage-picker.js';
 import {chooseHome,rememberHome,loadHome,quickPanel,sourceMode} from './home-modes.js';
 import {bindLayoutNavigation,closeMobileRail,openLayoutMenu} from './layout-navigation.js';
-import {bindDeskSort,bindProjectOrder} from './desk-sort.js';
+import {bindDeskSort} from './desk-sort.js';
+import {bindProjectOrder} from './project-order.js';
+import {bindProjectPriority} from './project-priority.js';
 import {bindThemeEntry} from './theme-entry.js';
 import {trashTask,restoreTask} from './task-trash.js';
 import {bindAtlasHome} from './atlas-home.js';
@@ -34,20 +36,43 @@ import {bindPlanner,bindWeeklyGrid} from './planner.js';
 import {applyChanges} from './changes.js';
 import {customize,selectProjectMode,setProjectPage} from './workspace.js';
 import {drawer,insight,milestoneEditor} from './inspect.js';
-import {portfolioAction,bindTaskTools,bindProjectSearch} from './portfolio.js';
+import {portfolioAction,bindProjectSearch} from './portfolio.js';
+import {bindTaskTools,captureTaskFocus,advanceTaskTimes} from './task-hub.js';
+import {bindGoalPage,captureGoalReading,restoreGoalReading} from './goal-hub.js';
+import {goalAction} from './goal-actions.js';
 const desk=document.querySelector('#desk'),msg=document.querySelector('#toast'),dlg=document.querySelector('#modal');
 // Keep the chosen API, session and change stream together for the lifetime
 // of the page. Switching workspaces starts a new document.
 const endpoint=apiRoot(),example=isExample();
 let token,events,toastId,toastSource,serial=0,workspaceId,workspacePane;
 const homeStates=new Map();
-const app={v:{},s:null,offline:false,api,toast,navigate,refresh,refreshCalendar,execute,render};
+const app={v:{},s:null,offline:false,api,toast,navigate,openGoalPage,refresh,refreshCalendar,execute,render};
 app.trashTask=id=>trashTask(app,id);
 app.openTask=id=>{app.drawer.close(false);return taskDialog(app,id)};
 app.editor=editors(app);app.ai=assistant(app);app.drawer=drawer(app);
 const views=new Map();
 function toast(t,source){toastSource=source;msg.textContent=t;msg.hidden=false;clearTimeout(toastId);toastId=setTimeout(()=>msg.hidden=true,3600)}
 function navigate(id){if(location.hash.slice(1)===id)route();else location.hash=id}
+// Only the fixed section is a bookmark. Selection and all filters belong
+// to this document's workspace, not to the URL, storage or shell messages.
+const goalPage=tab=>tab==='targets'||tab==='plans'?'goals/'+tab:'goals';
+let goalJump;
+function openGoalPage(tab,id,section){
+  const key=goalPage(tab),item=app.s?.map.get(id);
+  if(key==='goals')return;
+  if(!item||item.archived||item.details?.trashedAt||item.details?.private||
+     !(item.kind==='goal'||tab==='plans'&&item.kind==='plan')){
+    toast('目标或规划已变化，请重新选择。');return;
+  }
+  const byParent=tab==='plans'&&item.kind==='goal';
+  goalJump={key,goalParent:byParent?id:'',goalSelected:byParent?'':id,section,single:tab==='targets'&&!section};
+  return navigate(key);
+}
+function inlinePage(item){
+  if(!item||item.archived||item.details.private||item.details.trashedAt)return '';
+  if(item.kind==='goal')return 'goals/targets';
+  return item.kind==='plan'?'goals/plans':'';
+}
 async function enterLayout(mode){
   // A menu action on a full page needs the original controls after render.
   history.pushState(null,'','#home/'+mode);
@@ -104,7 +129,23 @@ async function execute(actions,base=app.s.version){
   return r;
 }
 function route(){
-  const origin=app.v.name;
+  const originView=app.v;
+  const origin=originView.name;
+  const originItem=origin==='item'?app.s?.map.get(originView.id):null;
+  const itemId=location.hash.startsWith('#item/')?location.hash.split('/')[1]:null;
+  // Each list owns its filters and selected record. Following a parent
+  // back to that record also restores the earlier project's breadcrumb.
+  const returning=itemId&&originView.singleOrigin?.id===itemId?originView.singleOrigin:null;
+  const fromGoals=returning?returning.goalReturn:origin==='goals'?goalPage(originView.id):originView.goalReturn;
+  let jump=goalJump;goalJump=null;
+  // Search, previews, related records and older links all use #item/<id>.
+  // Resolve by kind before drawing a record. Only the fixed page is a bookmark.
+  const destination=itemId&&inlinePage(app.s?.map.get(itemId));
+  if(destination){
+    const resume=returning?.page===destination&&views.get(destination)?.goalSelected===itemId;
+    if(!resume)jump={key:destination,goalSelected:itemId,single:true};
+    history.replaceState(null,'','#'+destination);
+  }
   const homeCalendar=origin==='home'&&!app.v.gShowTitle?app.v.google:null;
   if(origin==='home'&&app.v.id){
     const {homeMode,daily,weekly,google,gShowTitle,gReload,...previous}=app.v;
@@ -112,10 +153,17 @@ function route(){
     homeStates.set(app.v.id,{...previous,scroll:window.scrollY,draft});
   }
   app.drawer.close(false);
-  if(app.v.name)views.set(app.v.name,{project:app.v.project,filter:app.v.filter,tab:app.v.tab,
+  if(origin==='goals'){
+    const {goalQuery,goalFilter,goalSelected,goalParent,goalExpanded,goalFoldSession,
+      listMode,singleOrigin,savedList,listReading,planPosition}=app.v;
+    views.set(goalPage(app.v.id),{goalQuery,goalFilter,goalSelected,goalParent,goalExpanded,goalFoldSession,
+      listMode,singleOrigin,savedList,listReading,planPosition,
+      scroll:window.scrollY,goalReading:captureGoalReading(desk,app.v)});
+  }else if(app.v.name)views.set(app.v.name,{project:app.v.project,filter:app.v.filter,tab:app.v.tab,
     sort:app.v.sort,scroll:window.scrollY,query:app.v.query,limit:app.v.limit,
     window:app.v.window,view:app.v.view,projectView:app.v.projectView,projectQuery:app.v.projectQuery,
-    useTimeline:app.v.useTimeline,lineDate:app.v.lineDate});
+    group:app.v.group,expandedFilters:app.v.expandedFilters,
+    useTimeline:app.v.useTimeline,lineDate:app.v.lineDate,lineRange:app.v.lineRange});
   const [routeName,...segments]=location.hash.slice(1).split('/');
   const page=routeName==='folio'?folioRoute:routeName;
   const key=page==='panorama'?segments.join('/'):segments[0];
@@ -125,11 +173,36 @@ function route(){
   if(assistantEntry)history.replaceState(null,'','#tasks');
   const name=assistantEntry?'tasks':page||'home',id=name==='home'&&key!=='classic'?chooseHome(workspaceId,key):key;
   if(name==='home'&&key&&id===key&&!workspacePane)rememberHome(workspaceId,id);
-  const selected=app.v.date,previousHome=homeStates.get(id);
+  // Tasks are relative to today. A visit must not reset the date the user
+  // was looking at in the calendar or pass that date to task commands.
+  const selected=origin==='tasks'?app.v.returnDate:app.v.date,previousHome=homeStates.get(id);
   const source=origin==='home'?app.v.id:app.v.sourceMode;
   const calendar=name==='calendar'&&origin==='calendar'?app.v:{};
   const tab=name==='calendar'&&['day','planner','month'].includes(id)?id:'';
   app.v={...calendar,name,id,date:selected||app.s?.today,tab,project:'',filter:''};
+  if(name==='goals'){
+    const key=goalPage(id);
+    const previous=views.get(key);
+    Object.assign(app.v,previous);
+    app.v.goalFoldSession??={};
+    if(jump?.key===key){
+      let singleOrigin=null;
+      if(jump.single&&originItem?.kind==='project'){
+        singleOrigin={id:originItem.id,goalReturn:originView.goalReturn};
+      }else if(jump.single&&origin==='goals'&&originView.id!==id&&desk.querySelector('.gp-split')){
+        singleOrigin={id:originView.goalSelected,page:goalPage(originView.id)};
+      }
+      Object.assign(app.v,{goalSelected:jump.goalSelected,goalParent:jump.goalParent,
+        goalQuery:'',goalFilter:'',goalReveal:jump.goalSelected,planPosition:null,scroll:0,goalReading:null,
+        listMode:jump.single?false:id==='plans'?true:undefined,singleOrigin,
+        savedList:jump.single?(previous?.savedList||previous):null});
+      if(jump.single)app.v.goalFoldSession={};
+    }
+  }
+  if(name==='tasks'){
+    app.v.returnDate=selected===app.s?.today?undefined:selected;
+    app.v.date=app.s?.today;
+  }
   if(name==='calendar')app.v.checkOnEntry=true;
   if(name==='calendar'&&id==='project')app.v.requestedProject=location.hash.split('/')[2];
   if(name==='calendar'&&id==='day'&&location.hash.split('/').length===3){
@@ -140,7 +213,13 @@ function route(){
   if(name!=='home'){
     const saved=history.state?.deskSource;
     app.v.sourceMode=chooseHome(workspaceId,workspacePane?.mode||(saved?.workspace===workspaceId?saved.mode:source));
-    history.replaceState({...history.state,deskSource:{workspace:workspaceId,mode:app.v.sourceMode}},'');
+    const deskSource={workspace:workspaceId,mode:app.v.sourceMode};
+    if(name==='item'){
+      const sourcePage=saved?.workspace===workspaceId?saved.goalReturn:undefined;
+      const back=['goals','goals/targets','goals/plans'].includes(sourcePage)?sourcePage:fromGoals;
+      if(back)app.v.goalReturn=deskSource.goalReturn=back;
+    }
+    history.replaceState({...history.state,deskSource},'');
   }
   if(name==='home'){
     if(previousHome)Object.assign(app.v,previousHome);
@@ -148,7 +227,7 @@ function route(){
     if(id!=='classic')app.v.google=homeCalendar;
   }
   const previous=views.get(app.v.name);
-  if(origin==='item'&&previous&&['tasks','projects','records','feedback'].includes(name))Object.assign(app.v,previous);
+  if(previous&&(name==='tasks'||origin==='item'&&['projects','records','feedback'].includes(name)))Object.assign(app.v,previous);
   closeMobileRail();
   if(dlg.open)dlg.close();
   if(name==='settings'||window.innerWidth<950&&name!=='assistant')app.ai.close();
@@ -163,6 +242,17 @@ function route(){
   return refresh(cached?current:null).then(()=>{
     if(current!==app.v)return;
     if(current.scroll)window.scrollTo(0,current.scroll);
+    if(name==='goals')restoreGoalReading(desk,current.goalReading);
+    if(name==='goals'&&jump?.section&&current.goalSelected===jump.goalSelected){
+      const ledger=jump.section==='ledger';
+      const detail=desk.querySelector('[data-gp-current="'+CSS.escape(current.goalSelected)+'"]');
+      const part=detail?.querySelector(ledger?'[data-gp-ledger]':'.gp-source');
+      if(part){
+        if(ledger)part.open=true;
+        part.scrollIntoView({block:'nearest'});
+        (part.querySelector(ledger?'summary':'button')||part).focus({preventScroll:true});
+      }
+    }
     if(current.draft&&desk.querySelector('#quick input[name=title]')){
       desk.querySelector('#quick input[name=title]').value=current.draft;current.draft='';
     }
@@ -223,7 +313,7 @@ async function refresh(painted=null,attempt=0){
    return readNote(v,ticket);
  }
  if(example)data.example=true;
- if(!v.date)v.date=data.today;
+ if(!v.date||v.name==='tasks')v.date=data.today;
  setProjectPage(data,v);
  if(v.name==='home'&&v.id!=='classic'&&!v.homeMode){
     try{v.homeMode=await loadHome(v.id)}
@@ -261,6 +351,9 @@ async function refresh(painted=null,attempt=0){
    else v.folio=model;
  }
  app.s=index(data);
+ // For cold or previously unknown record links, the kind is only known
+ // after the first read. Re-enter the same routing path before rendering.
+ if(v.name==='item'&&inlinePage(app.s.map.get(v.id)))return route();
  if(home)v.daily=report;
  if(showWeek)v.weekly=weekly;
  if(v.name==='review')v.report=report;
@@ -345,9 +438,20 @@ function redrawCalendar(){
    if(start!=null)restored.setSelectionRange(start,end);
  }
 }
+let releaseGoalPage,releaseProjectOrder,releasePriority;
 function render(){
+ releaseGoalPage?.();releaseGoalPage=null;
+ releaseProjectOrder?.();releaseProjectOrder=null;
+ releasePriority?.();releasePriority=null;
  closeStagePicker();
  const {s,v}=app;
+ const taskFocus=v.name==='tasks'?captureTaskFocus(desk):null;
+ const oldTasks=desk.querySelector('.hd-pending ul');
+ const taskOffset=oldTasks?.scrollTop;
+ const owner=oldTasks?.closest('[data-gp-current]');
+ const goalReading=v.name==='goals'?captureGoalReading(desk,v):null;
+ const field=document.activeElement;
+ const goalFocus=v.name==='goals'&&field?.id==='gp-query'?{start:field.selectionStart,end:field.selectionEnd}:null;
  syncLook(s);
  const project=v.name==='item'&&s.map.get(v.id)?.kind==='project'?projectModel(s,v.id):undefined;
  const content=isFolio(v)?folioPage(v.folio,v)
@@ -368,6 +472,11 @@ function render(){
    }
  }
  if(v.name==='records'&&v.id==='cards')bindLibrary(app,desk);
+ if(taskOffset&&owner){
+   const pending=desk.querySelector('.hd-pending ul');
+   const next=pending?.closest('[data-gp-current]');
+   if(next&&owner.dataset.gpCurrent===next.dataset.gpCurrent)pending.scrollTop=taskOffset;
+ }
  if(v.name==='item'){
    bindProjectContext(app,desk,undefined,project?.context);
    if(project){
@@ -415,10 +524,15 @@ function render(){
   current()?.dispatchEvent(new CustomEvent('desk:captured',{detail:{kind,id:saved.result[0].id}}));
  };
  }
- if(v.name==='tasks')bindTaskTools(app,desk);
+ if(v.name==='tasks')bindTaskTools(app,desk,taskFocus);
+ if(v.name==='goals'){
+   releaseGoalPage=bindGoalPage(app,desk,goalFocus);
+   restoreGoalReading(desk,goalReading);
+ }
  if(v.name==='projects'){
    bindProjectSearch(app,desk,screen);
-   bindProjectOrder(app,desk);
+   releaseProjectOrder=bindProjectOrder(app,desk);
+   releasePriority=bindProjectPriority(app,desk);
  }
  const jump=desk.querySelector('#date-jump');if(jump)jump.onchange=e=>{if(e.target.value){v.date=e.target.value;refresh().catch(fault)}};
 }
@@ -428,12 +542,17 @@ function step(d,n,mode){
 }
 document.addEventListener('click',async e=>{
  if(e.target.closest('#rail a, #rail button'))closeMobileRail();
+ const goal=e.target.closest('[data-goal-page][data-id]');
+ if(goal&&!e.defaultPrevented&&!e.button&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
+   e.preventDefault();return openGoalPage(goal.dataset.goalPage,goal.dataset.id,goal.dataset.goalSection)
+ }
  const b=e.target.closest('[data-do]');if(!b){
    if(e.target.closest('a')&&dlg.open)dlg.close();
    return
  }
  const {do:type,id}=b.dataset,{s,v}=app;
  try{
+  if(type==='goal-support'||type==='goal-parent')return await goalAction(app,type,id);
   if(type==='retry-item'&&v.name==='item'){
     b.disabled=true;
     try{await refresh()}finally{b.disabled=false}
@@ -475,14 +594,18 @@ document.addEventListener('click',async e=>{
     try{selectProjectMode(s,v,id)}catch(e){toast(e.message)}
     render();return
   }
-  if(['saveview','restoreview','forgetview','clearview','clearquery','bulk','loadmore','prior-range','later-range','goto-range'].includes(type))return portfolioAction(app,type,id);
+  if(['saveview','restoreview','forgetview','clearview','clearquery','bulk','loadmore','prior-range','later-range','goto-range','timeline-range'].includes(type))return portfolioAction(app,type,id);
   if(type==='taskgroup'){v.taskGroup=id;render();return}
   if(type==='focusmode'){v.focus=!v.focus;render();return}
-  if(['peek','hidepeek','peekback','peekreload'].includes(type)){app.drawer.handle(type,id);return}
+  if(['peek','hidepeek','peekback','peekreload'].includes(type)){
+    app.drawer.handle(type,id,b.dataset.peekDay||b.closest('#peek')?.dataset.peekDay);
+    return;
+  }
   if(type==='insight')return await insight(app,id);
   if(['msadd','msedit','msaccept'].includes(type))return milestoneEditor(app,type,id,b);
   if(type==='tab'){
     if(v.name==='calendar')return navigate(id==='week'?'calendar':'calendar/'+id);
+    if(v.name==='tasks'&&id!==(v.tab||'list'))v.view='';
     v.tab=id;return await refresh()
   }
   if(['date','prev','next','today'].includes(type)){
@@ -510,8 +633,14 @@ desk.ondragstart=e=>{const el=e.target.closest('[data-drag]');if(el)e.dataTransf
 desk.addEventListener('change',async e=>{
  const k=e.target.dataset.cell;if(!k)return;
  const item=app.s.map.get(e.target.closest('[data-task]').dataset.task),value=e.target.value;
- if(k==='state'){try{await changeStage(app,item,value)}catch(error){fault(error);await refresh()}return}
- const a={op:k==='state'?'state':'update',id:item.id,rev:item.rev,[k]:k==='priority'?Number(value):value||null};
+ if(k==='state'){
+   // The browser changes a select before firing change. Keep the committed
+   // value visible until the user confirms and the server accepts the change.
+   e.target.value=stageOf(item);
+   try{await changeStage(app,item,value)}catch(error){fault(error);await refresh()}
+   return
+ }
+ const a={op:'update',id:item.id,rev:item.rev,[k]:k==='priority'?Number(value):value||null};
  try{await execute([a])}catch(error){fault(error);await refresh()}
 });
 desk.ondragover=e=>{if(e.target.closest('[data-lane]'))e.preventDefault()};
@@ -553,6 +682,7 @@ function checkCalendar(){
  const old=app.s.today;
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:app.s.zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts().map(x=>[x.type,x.value]));
  const day=[parts.year,parts.month,parts.day].join('-');
+ if(app.v.name==='tasks'&&old===day)advanceTaskTimes(app,desk);
  if(isFolio(app.v)&&old===day&&app.v.folio?.now&&!dlg.open&&
     !document.querySelector(':is(#folio,#panorama) :is(input,select,textarea):focus')&&
     app.v.folio.now.slice(0,16)!==new Date().toISOString().slice(0,16)){refresh().catch(fault);return}

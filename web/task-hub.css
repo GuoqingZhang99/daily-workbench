@@ -1,0 +1,347 @@
+/* The outer shell keeps its own navigation. This container follows the space
+   that remains after the rail, preview and assistant have taken their share. */
+body[data-screen=tasks] .main:has(.tk-hub){background:var(--wb-base);min-height:100dvh}
+body[data-screen=tasks] main:has(.tk-hub){padding-block:17px 48px}
+.tk-hub {
+  --tk-fg:var(--wb-ink);--tk-dim:var(--wb-dim);--tk-bg:var(--wb-base);
+  --tk-line:var(--wb-rule,#e5e9f1);--tk-faint:var(--wb-soft);
+  --tk-accent:var(--wb-fg);--tk-soft:var(--wb-chosen);
+  --tk-late:var(--wb-urgent,#b63825);--tk-warm:var(--wb-warm,#9a5415);--tk-done:var(--wb-done,#1b735c);
+  --tk-hover:color-mix(in srgb,var(--tk-accent) 5%,var(--tk-bg));
+  container:tasks-area / inline-size;
+  min-width:0; color:var(--tk-fg);font-size:14px;line-height:1.45;
+  font-variant-numeric:tabular-nums;
+}
+.tk-hub :is(a,button,input,select,summary):focus-visible {
+  outline:2px solid var(--tk-accent);outline-offset:-1px;
+}
+.tk-hub .work-filters {position:relative;margin:0 0 10px;min-width:0}
+#modal .btn[data-batch-selected]:disabled {opacity:1;cursor:default;color:var(--wb-dim)}
+#modal .btn[data-batch-selected][aria-pressed=true] {background:var(--wb-chosen);color:var(--wb-fg)}
+#editor:has([data-batch-search]) .checklist {border-block:1px solid var(--wb-stroke);gap:0}
+#editor .checklist>.checklabel:has([name=picked]) {
+  flex:none;min-width:0;align-items:flex-start;gap:9px;
+  padding:7px 4px;border-bottom:1px solid var(--wb-rule,#edf0f6)
+}
+#editor .checklist>.checklabel:has([name=picked]):is(:hover,:focus-within){background:var(--wb-chosen)}
+#editor .checklist [name=picked] {flex:none;margin:2px 0 0;accent-color:var(--wb-solid)}
+#editor .checklist [name=picked]+span {min-width:0;line-height:1.55;overflow-wrap:anywhere}
+#editor .checklist [name=picked]+span small {color:var(--wb-dim);margin-inline-start:4px}
+.tk-top {
+  display:grid;gap:12px 14px;align-items:center;
+  grid-template-columns:auto auto 1fr minmax(136px,16%) auto auto;
+  grid-template-areas:"heading views search search actions create" "quick quick quick projects states filters" "details details details details details details";
+}
+.tk-top:not(:has([aria-expanded=true])){row-gap:0}
+.tk-top .tk-heading {grid-area:heading;display:flex;align-items:center;gap:10px}
+.tk-heading h1 {font-size:25px;letter-spacing:-.03em;color:var(--tk-fg);line-height:36px}
+.tk-heading .tk-total {color:var(--tk-dim);font-size:13px;white-space:nowrap}
+.tk-top .tk-views {
+  grid-area:views;display:flex;align-items:center;gap:2px;border-radius:8px;padding:3px;
+  background:var(--tk-faint);justify-self:start
+}
+.tk-hub .tk-views .tk-view {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  color:var(--tk-dim);height:28px;min-height:0;padding:0 10px;font-weight:500;
+  border:0;border-radius:6px;font-size:13px;line-height:1.1;background:transparent
+}
+.tk-hub .tk-views .tk-view[aria-pressed=true] {
+  background:var(--wb-panel);color:var(--tk-accent);font-weight:650;
+  box-shadow:0 1px 3px #1c21331a,inset 0 0 0 1px color-mix(in srgb,var(--tk-accent) 12%,transparent)
+}
+.tk-hub .tk-views .tk-view:hover {color:var(--tk-accent)}
+.tk-hub #query-tasks {
+  display:flex;grid-area:search;justify-self:end;
+  width:min(100%,clamp(200px,22cqi,340px));min-width:0;height:33px;margin:0;
+  align-items:center;border:1px solid var(--tk-line);border-radius:7px;
+  background:var(--tk-faint);padding:0 5px 0 1px;color:var(--tk-dim)
+}
+.tk-hub #query-tasks button {display:grid;place-items:center;flex:none;width:30px;height:28px;padding:0;color:var(--tk-dim)}
+.tk-hub #query-tasks input[type=search] {
+  width:100%;height:29px;min-width:0;background:transparent!important;padding:0 3px 0 0;font-size:13px;
+  box-shadow:none;border:none;color:var(--tk-fg);outline:none
+}
+.tk-hub #query-tasks:focus-within {border-color:var(--tk-accent);box-shadow:0 0 0 2px var(--tk-soft)}
+.tk-hub #query-tasks input::placeholder {color:var(--tk-dim)}
+.tk-actions {grid-area:actions;display:flex;gap:2px}
+.tk-hub .tk-actions .tk-minor,
+.tk-hub [data-task-filters] {
+  display:inline-flex;justify-content:center;align-items:center;gap:5px;
+  height:32px;min-height:0;border:0;border-radius:6px;background:transparent;
+  padding:0 7px;white-space:nowrap;color:var(--tk-dim);font-size:13px;font-weight:500
+}
+.tk-hub .tk-actions .tk-minor:hover,.tk-hub [data-task-filters]:is(:hover,[aria-expanded=true]) {
+  color:var(--tk-accent);background:var(--tk-soft)
+}
+.tk-top .tk-create {grid-area:create;justify-self:end;font-size:13px;gap:6px;height:34px;
+  min-height:0;border-radius:7px;padding:0 13px;box-shadow:none;white-space:nowrap}
+.tk-top [data-task-filters] {grid-area:filters;justify-self:end}
+.tk-top [data-task-filters] b {border-radius:5px;line-height:19px;min-width:19px;font-size:12px;
+  font-weight:600;background:var(--tk-soft);color:var(--tk-accent)}
+.tk-quick {grid-area:quick;display:flex;align-items:center;gap:clamp(10px,1.45cqi,22px);
+  align-self:stretch;min-width:0;min-height:40px;overflow-x:auto;scrollbar-width:thin}
+.tk-hub .tk-quick button {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  background:none;border:0;border-bottom:2px solid transparent;flex:none;
+  height:40px;font-size:14px;font-weight:500;white-space:nowrap;color:var(--tk-dim);padding:0 1px
+}
+.tk-quick small {min-width:17px;padding:0 4px;border-radius:5px;line-height:19px;
+  font-size:12px;color:var(--tk-dim);background:var(--tk-faint);font-weight:500}
+.tk-hub .tk-quick button:hover {color:var(--tk-accent)}
+.tk-quick button[aria-pressed=true]{border-bottom-color:var(--tk-accent);color:var(--tk-accent);font-weight:650}
+.tk-quick [aria-pressed=true] small {color:var(--tk-accent);background:var(--tk-soft)}
+.tk-quick [data-task-scope=late]:not([aria-pressed=true]) small {color:var(--tk-late)}
+.tk-choices {display:contents}
+.tk-choices label {display:flex;gap:8px;align-items:center;min-width:0;color:var(--tk-dim);font-size:13px}
+.tk-choices :is(.tk-project-filter,.tk-state-filter) span {display:none}
+.tk-top .tk-project-filter {grid-area:projects}
+.tk-top .tk-state-filter {grid-area:states}
+.tk-top .tk-state-filter select {width:100%}
+.tk-hub .tk-choices select {
+  min-width:0;max-width:100%;flex:1;font-weight:450;
+  height:31px;line-height:1.3;border:1px solid var(--tk-line);border-radius:6px;
+  padding:0 5px 0 8px;color:var(--tk-fg);background-color:var(--tk-bg);text-overflow:ellipsis
+}
+.tk-hub .tk-choices select:has(:checked:not([value=""],[value=all],[value=default])){
+  border-color:color-mix(in srgb,var(--tk-accent) 42%,var(--tk-line));color:var(--tk-accent)
+}
+.tk-hub .tk-choices option {color:var(--tk-fg);background:var(--tk-bg)}
+.tk-hub[data-expanded=false] .tk-choices .tk-details {display:none}
+.tk-details {grid-area:details;display:flex;gap:22px;align-items:center;background:var(--tk-faint);
+  padding:9px 12px;border-radius:7px;min-width:0}
+.tk-details :is(.tk-date-filter,.tk-group-filter,.tk-order-filter){flex:0 1 195px}
+.tk-hub[data-expanded=false] .tk-quick,.tk-hub[data-expanded=false] :is(.tk-project-filter,.tk-state-filter),
+.tk-hub[data-expanded=false] [data-task-filters] {margin-top:12px}
+.tk-conditions,.tk-saved {display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--tk-dim);margin-top:7px}
+.tk-conditions:empty {display:none}
+.tk-hub .tk-conditions .btn,.tk-hub .tk-chip,.tk-hub .tk-saved .btn {
+  display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;height:26px;min-height:0;
+  padding:0 7px;border:0;font-size:12px;border-radius:5px;background:var(--tk-faint);color:var(--tk-dim);font-weight:500
+}
+.tk-hub .tk-conditions .tk-chip {background:var(--tk-soft);color:var(--tk-accent)}
+.tk-hub .tk-chip span {max-width:28em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-hub .tk-conditions .tk-chip svg {flex:none;width:13px;height:13px}
+.tk-hub .tk-conditions .tk-reset {background:none}
+.tk-hub .tk-hint {font-size:12.5px;margin-right:3px;line-height:1.6}
+.tk-saved .tk-saved-pair {display:inline-flex;align-items:center;min-width:0;max-width:100%;background:var(--tk-faint);border-radius:5px}
+.tk-hub .tk-saved .tk-saved-pair [aria-pressed=true]{color:var(--tk-accent);background:var(--tk-soft)}
+.tk-hub .tk-saved .tk-saved-pair .icon {width:24px;padding-inline:5px}
+.tk-saved-pair .icon svg {width:13px;height:13px}
+.tk-hub :is(.tk-conditions,.tk-saved) button:hover {color:var(--tk-accent);box-shadow:inset 0 0 0 1px var(--tk-accent)}
+
+/* The list is for taking action. The table keeps its editable fields. */
+.tk-hub .tk-project,.tk-hub .tk-independent {
+  display:inline-flex;gap:7px;min-width:0;max-width:100%;align-items:center;
+  font-size:13px;font-weight:450;color:var(--tk-dim);text-decoration:none;line-height:1.45
+}
+.tk-project-name {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tk-project-dot {flex:none;width:8px;height:8px;border-radius:3px;background:#8162c5}
+.tk-project-dot[data-hue="1"]{background:#3a896d}
+.tk-project-dot[data-hue="2"]{background:#bc7d38}
+.tk-project-dot[data-hue="3"]{background:#5481c5}
+.tk-project-dot[data-hue="4"]{background:#b35c83}
+.tk-project-dot[data-hue="5"]{background:#557499}
+.tk-project-dot[data-hue="6"]{background:#938042}
+.tk-project-dot[data-hue="7"]{background:#649875}
+.tk-project-dot[data-hue="8"]{background:#9e73a9}
+.tk-project-dot[data-hue="9"]{background:#39919d}
+.tk-hub .tk-project:hover .tk-project-name,.tk-hub a.task-title:hover{color:var(--tk-accent);text-decoration:underline}
+.tk-marks {display:inline-flex;align-items:center;gap:3px;flex:none}
+.tk-marks:empty {display:none}
+.tk-marks :is(span,button) {display:inline-flex;align-items:center;gap:2px}
+.tk-important {color:var(--tk-late)}
+.tk-urgent {color:var(--tk-warm)}
+.tk-urgent svg {fill:color-mix(in srgb,var(--wb-warm,#efa541) 50%,transparent)}
+.tk-hub .tk-blocked {font-size:12px;line-height:20px;padding:0 4px;color:var(--tk-warm);
+  background:color-mix(in srgb,var(--tk-warm) 9%,var(--tk-bg));border-radius:4px}
+.tk-hub button.tk-stage.state-inline {
+  padding:3px 4px;display:inline-flex;align-items:center;justify-content:flex-start;
+  gap:6px;font-size:13px;white-space:nowrap;color:var(--tk-dim);
+  background:none;line-height:1.5;border:0;border-radius:5px;min-height:28px;justify-self:start
+}
+.tk-stage i {display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor}
+.tk-hub button.tk-stage[data-stage=doing],.tk-hub button.tk-stage[data-stage=done]{color:var(--tk-done)}
+.tk-hub button.tk-stage[data-stage=question]{color:var(--tk-warm)}
+.tk-hub button.tk-stage[data-stage=open] i{background:none;border:1px solid currentColor}
+.tk-hub .tk-row button.tk-stage:hover, .tk-hub .tk-board button.tk-stage:hover{
+  background:var(--tk-soft);color:var(--tk-accent)
+}
+.tk-hub .tk-due,.tk-hub .tk-estimate {color:var(--tk-dim);font-size:13px;white-space:nowrap}
+.tk-hub .tk-due {display:flex;min-width:0;max-width:100%}
+.tk-hub .tk-row .tk-due .ws-mark {flex-direction:column;align-items:flex-start;gap:0;line-height:1.25}
+.tk-hub .tk-row .tk-due .ws-deadline {white-space:normal}
+.tk-hub .tk-missing{color:var(--tk-dim)}
+.tk-results {min-width:0}
+.tk-hub .tk-row,.tk-columns {
+  display:grid;gap:10px;align-items:center;min-width:0;
+  grid-template-columns:21px minmax(0,1.75fr) minmax(0,1fr) 86px 113px 65px 98px 89px;
+  padding:0 9px
+}
+.tk-hub .tk-columns {
+  position:sticky;top:0;z-index:2;min-height:32px;
+  background:var(--tk-faint);color:var(--tk-dim);font-size:12.5px;font-weight:500
+}
+.tk-columns button{
+  display:flex;align-items:center;gap:3px;justify-self:start;white-space:nowrap;
+  padding:3px 0;color:inherit;font-size:inherit;line-height:20px;min-height:28px
+}
+.tk-columns button:first-of-type+button{margin-left:3px}
+.tk-columns button[aria-pressed=true],.tk-columns button:hover {color:var(--tk-accent)}
+.tk-columns button[aria-pressed=true]{font-weight:650}
+.tk-columns button:not([aria-pressed=true]) svg {opacity:.83}
+.tk-hub .task-row.tk-row {
+  position:relative;min-height:41px;background:transparent;color:var(--tk-fg);
+  border:0;border-bottom:1px solid var(--tk-line);margin:0;text-decoration:none;
+  border-radius:0;transition:background-color .12s
+}
+.tk-hub .task-row.tk-row:hover,.tk-hub .tk-row:focus-within {background:var(--tk-hover)}
+.tk-hub .task-row.tk-row.is-focusing {background:var(--tk-soft);box-shadow:inset 3px 0 var(--tk-accent)}
+.tk-check {
+  display:inline-grid;place-items:center;justify-self:center;border:1px solid color-mix(in srgb,var(--tk-dim) 67%,var(--tk-bg));
+  padding:0;width:17px;height:17px;min-height:0;border-radius:50%;color:var(--tk-dim);
+  position:relative;cursor:pointer;touch-action:manipulation
+}
+.tk-check::after {content:"";position:absolute;inset:-6px}
+.tk-row[data-stage=doing] .tk-check{border-color:var(--tk-accent);color:var(--tk-accent)}
+.tk-row[data-stage=doing] .tk-check::before {content:"";border-radius:50%;width:8px;height:8px;background:currentColor}
+.tk-row[data-stage=done] .tk-check{border-color:var(--tk-done);color:var(--tk-done)}
+.tk-check:hover{background:var(--tk-soft);border-color:var(--tk-accent);color:var(--tk-accent)}
+.tk-hub .tk-name {display:flex;align-items:center;gap:6px;min-width:0;line-height:1.4}
+.tk-hub .tk-name .task-title {min-width:0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;color:var(--tk-fg);font-size:14px;font-weight:500;text-decoration:none;padding:5px 0}
+.tk-hub .tk-row:is(.completed,[data-stage=cancelled]) .task-title {color:var(--tk-dim);text-decoration:line-through}
+.tk-hub .tk-row .tk-project {justify-self:start;text-decoration:none}
+.tk-timing {display:flex;align-items:center;min-width:0}
+.tk-hub .tk-timing .tk-appointment {
+  display:inline-flex;align-items:center;justify-content:flex-start;gap:3px;
+  padding:2px 3px;margin-left:-3px;color:var(--tk-fg);background:none;white-space:nowrap;
+  border:0;font-size:13px;line-height:1.3;min-height:26px;min-width:0;border-radius:5px;font-weight:500
+}
+.tk-hub .tk-timing .tk-new-slot {color:var(--tk-dim);font-size:12px;font-weight:400}
+.tk-hub .tk-timing .tk-appointment:hover {color:var(--tk-accent);background:var(--tk-soft)}
+.tk-row-actions {display:flex;gap:1px;justify-content:flex-end;align-items:center}
+.tk-hub .tk-row .tk-row-actions .icon {
+  width:28px;height:29px;min-height:0;margin:0;padding:3px;color:var(--tk-dim);background:none;border:0;border-radius:6px
+}
+.tk-hub .tk-row .tk-row-actions .icon svg{width:16px;height:16px}
+.tk-hub .tk-row .tk-row-actions .icon:hover,
+.tk-hub .tk-row.is-focusing .tk-timer {color:var(--tk-accent);background:var(--tk-soft)}
+.tk-hub .tk-empty {min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:8px;padding:24px;color:var(--tk-dim);border-block:1px solid var(--tk-line)}
+.tk-hub .tk-empty strong {font-weight:500}
+.tk-hub[data-pinned] .work-filters {
+  position:sticky;top:0;z-index:4;background:var(--tk-bg);box-shadow:0 9px var(--tk-bg)
+}
+.tk-hub[data-pinned] .tk-columns {top:var(--toolbar-height)}
+.tk-hub[data-pinned] .tk-row {scroll-margin-top:calc(var(--toolbar-height) + 34px)}
+.tk-hub .tk-group summary {display:flex;align-items:center;min-height:34px;
+  background:var(--tk-hover);font-size:13px;padding:3px 9px;gap:8px;font-weight:600;cursor:pointer}
+.tk-group summary::-webkit-details-marker {display:none}
+.tk-group:not([open]) summary svg {transform:rotate(-90deg)}
+.tk-group summary small {color:var(--tk-dim);font-size:12px;font-weight:500}
+@container tasks-area (max-width:1080px) {
+  .tk-top{grid-template-columns:auto auto 1fr 143px auto auto;column-gap:9px}
+  .tk-hub .tk-actions .tk-minor span{display:none}
+  .tk-hub .tk-actions .tk-minor{width:32px}
+  .tk-hub .tk-row,.tk-columns {
+    grid-template-columns:20px minmax(0,1.65fr) minmax(0,1fr) 78px 103px 55px 94px 85px;gap:7px
+  }
+}
+@container tasks-area (max-width:930px) {
+  .tk-top{grid-template-columns:auto auto 1fr auto auto;
+    grid-template-areas:"heading views search actions create" "quick quick quick quick filters" "details details details details details"}
+  .tk-top .tk-choices {grid-area:details;min-width:0;display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:9px;
+    background:var(--tk-faint);border-radius:8px}
+  .tk-top .tk-choices .tk-details {display:contents}
+  .tk-hub[data-expanded=false] .tk-choices {display:none}
+  .tk-top .tk-choices label {grid-area:auto;gap:5px}
+  .tk-top .tk-choices label span {display:inline}
+  .tk-hub .tk-views .tk-view svg {display:none}
+  .tk-hub .tk-row,.tk-columns {
+    grid-template-columns:20px minmax(0,1.6fr) minmax(0,.95fr) 73px 95px 91px 84px;gap:6px;padding-inline:6px
+  }
+  .tk-row .tk-estimate,.tk-columns>span:nth-child(6){display:none}
+  .tk-hub .tk-row .tk-timing .tk-appointment {white-space:normal;line-height:1.2;font-size:12px}
+}
+@container tasks-area (max-width:715px){
+  .tk-top{gap:7px;grid-template-columns:minmax(0,1fr) auto auto auto;
+    grid-template-areas:"heading views views create" "search search actions filters" "quick quick quick quick" "details details details details"}
+  .tk-hub .tk-top .tk-quick,.tk-hub .tk-top [data-task-filters] {margin:0}
+  .tk-hub .tk-top .tk-quick {display:flex;justify-content:space-between;gap:10px;padding-top:1px;min-height:34px}
+  .tk-hub .tk-quick button {height:34px;font-size:13px;gap:4px}
+  .tk-hub .tk-quick small {font-size:11.5px;padding:0 3px;min-width:16px}
+  .tk-hub .tk-top .tk-heading {gap:6px;white-space:nowrap}
+  .tk-heading h1 {font-size:22px;line-height:32px}
+  .tk-hub #query-tasks {width:100%;height:32px}
+  .tk-hub .tk-actions {justify-self:end}
+  .tk-hub .tk-top:not(:has([aria-expanded=true])) {row-gap:7px}
+  .tk-hub .tk-top .tk-choices {grid-template-columns:repeat(2,minmax(0,1fr));padding:6px}
+  .tk-hub .tk-top .tk-views {justify-self:end}
+  .tk-top .tk-create {padding-inline:8px;font-size:12px;gap:3px}
+  .tk-hub .tk-views .tk-view {padding:0 8px}
+  .tk-top [data-task-filters]{padding:0 6px}
+  .tk-hub .tk-columns{display:none}
+  .tk-hub .task-row.tk-row {
+    grid-template-columns:20px minmax(0,1fr) auto 86px;
+    grid-template-areas:"check name name ops" ". project stage time";
+    gap:0 7px;min-height:66px;padding:4px 2px 5px;border-bottom:1px solid var(--tk-line)
+  }
+  .tk-hub .tk-row .tk-check{grid-area:check}
+  .tk-hub .tk-row .tk-name{grid-area:name}
+  .tk-hub .tk-row .tk-name .task-title{font-size:14px}
+  .tk-hub .tk-row .tk-project{grid-area:project;max-width:100%;font-size:12px;gap:5px}
+  .tk-hub .tk-row .tk-project-dot{width:6px;height:6px}
+  .tk-hub .tk-row .tk-stage {grid-area:stage;font-size:12px;padding:1px 2px;min-height:25px}
+  .tk-hub .tk-row .tk-stage i {width:5px;height:5px}
+  .tk-hub .tk-row .tk-timing{grid-area:time;justify-content:flex-end;align-self:center;max-width:86px}
+  .tk-hub .tk-row .tk-timing .tk-appointment{margin:0;padding:1px 2px;font-size:12px;min-height:25px}
+  .tk-hub .tk-row .tk-row-actions{grid-area:ops}
+  .tk-hub .tk-row .tk-due {grid-area:due;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+  .tk-hub .tk-row .tk-due.tk-missing{display:none}
+  .tk-hub .tk-row:has(.tk-due:not(.tk-missing)){
+    grid-template-areas:"check name name name ops" ". project stage time due";
+    grid-template-columns:20px minmax(0,1fr) auto auto 86px
+  }
+  .tk-hub .tk-row .tk-due:not(.tk-missing){text-align:right;justify-content:flex-end}
+  .tk-hub .tk-row .tk-due .ws-mark{align-items:flex-end}
+  .tk-hub .tk-results{border-top:1px solid var(--tk-line)}
+}
+@container tasks-area (max-width:490px){
+  .tk-hub .tk-top .tk-quick {gap:5px}
+  .tk-hub .tk-quick button{font-size:12px;gap:2px}
+  .tk-hub .tk-quick small {font-size:11px;padding-inline:2px}
+  .tk-top .tk-create svg{width:15px}
+  .tk-hub .tk-views .tk-view {padding-inline:7px;font-size:12.5px}
+  .tk-hub .tk-top .tk-choices label{flex-direction:column;align-items:stretch;gap:3px}
+  .tk-hub .tk-top .tk-choices label span{font-size:12px}
+  .tk-choices select {width:100%;flex:none!important}
+  .tk-hub .tk-top .tk-heading .tk-total{font-size:12px}
+}
+@container tasks-area (max-width:364px){
+  .tk-hub .tk-top .tk-quick {gap:4px}
+  .tk-hub .tk-top .tk-quick button{font-size:12px;padding:0;gap:2px}
+  .tk-hub .tk-row:has(.tk-due:not(.tk-missing)){grid-template-columns:18px minmax(0,1fr) auto auto 74px;column-gap:4px}
+  .tk-top .tk-create {padding-inline:7px}
+  .tk-top .tk-views .tk-view{padding:0 6px}
+}
+@container tasks-area (max-width:325px) {
+  .tk-hub .tk-top .tk-quick button:not([aria-pressed=true]) small{display:none}
+  .tk-hub .tk-top .tk-total{font-size:11px}
+  .tk-hub .tk-top .tk-heading{gap:3px}
+  .tk-hub .tk-top .tk-heading h1{font-size:19px}
+  .tk-hub .tk-top .tk-create svg{display:none}
+  .tk-hub .tk-top .tk-views .tk-view{padding-inline:5px}
+  .tk-hub .tk-top .tk-quick{gap:4px}
+  .tk-hub .tk-top .tk-quick button{font-size:11.5px}
+  .tk-hub .tk-row .tk-stage i{display:none}
+  .tk-hub .tk-row .tk-name .task-title{font-size:13px}
+  .tk-hub .tk-row .tk-timing .tk-appointment{max-width:58px}
+}
+@container tasks-area (max-width:273px) {
+  .tk-hub .tk-top .tk-total {display:none}
+  .tk-hub .tk-top .tk-views .tk-view{padding-inline:3px}
+}
+@media (max-width:715px){
+  body[data-screen=tasks] main:has(.tk-hub){padding-block-start:12px}
+}

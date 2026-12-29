@@ -24,6 +24,21 @@ function mergePart(previous,patch,keys,affected,replace){
   return merged;
 }
 
+function mergeCompletedOn(previous={},dates,affected){
+  if(dates===undefined)return previous;
+  if(!dates||typeof dates!=='object'||Array.isArray(dates)||
+    Object.entries(dates).some(([id,day])=>!affected.has(id)||typeof day!=='string'||!/^\d{4}-\d\d-\d\d$/.test(day)))return null;
+  let result=previous;
+  for(const id of affected){
+    const day=dates[id];
+    if(previous[id]===day)continue;
+    if(result===previous)result={...previous};
+    if(day===undefined)delete result[id];
+    else result[id]=day;
+  }
+  return result;
+}
+
 export function applyChanges(state,payload){
   if(!state||state.deviceScope||payload?.mode!=='delta')return null;
   const {workspace,after,version,zone,today,demo,period,seq,pending,parts}=payload;
@@ -44,7 +59,9 @@ export function applyChanges(state,payload){
     history=seq===null?added:[...added,...history].slice(0,250);
   }else if(affected.size||Object.keys(parts).length||payload.history)return null;
 
-  const raw={version,workspace,zone,today,demo,pending,period,history};
+  const completedOn=mergeCompletedOn(state.completedOn,payload.completedOn,affected);
+  if(!completedOn)return null;
+  const raw={version,workspace,zone,today,demo,pending,period,history,completedOn};
   for(const [name,ops] of [['taskUpdates',['state','task-result']],['projectUpdates',['state','progress','backfill','milestone']]]){
     if(!Array.isArray(state[name]))return null;
     if(version>after&&(seq===null||payload.history.some(e=>ops.includes(e.op)))){

@@ -1,5 +1,6 @@
 import {I,h,shift,active} from './ui.js';
 import {canArrange} from './task-state.js';
+import {statusMark} from './work-status.js';
 import {projectAppointments} from './project-schedule.js';
 
 const short=day=>Number(day.slice(5,7))+'/'+Number(day.slice(8));
@@ -61,14 +62,14 @@ function track({item:{start,due},slots,step},axis){
   return `<div class="pdt-track" aria-hidden="true">${bar}${point(start,'start')}${point(due,step?'diamond':'due')}${booked}</div>`;
 }
 
-function dates({item,step,slots},p,dayLabel,today){
+function dates({item,step,slots},p,dayLabel,today,mark){
   const {start,due}=item;
   if(!start&&!due&&slots.length)return '';
   const title=[start&&'开始 '+start,due&&'截止 '+due].filter(Boolean).join('，');
-  const late=due&&due<today&&(step?!item.completed:active(item));
+  const late=!mark&&due&&due<today&&(step?!item.completed:active(item));
   const time=d=>`<time datetime="${d}" data-pdt-day="${d}"${late&&d===due?' class="pdt-late"':''}>${dayLabel(d)}</time>`;
   const text=start&&due?start===due?time(due)+' 当日':time(start)+' 至 '+time(due):
-    start?time(start)+' 开始':due?time(due)+(step?'':' 截止'):'设日期';
+    start?time(start)+' 开始':due?time(due)+(step||mark?'':' 截止'):'设日期';
   const canEdit=step?active(p)&&!item.completed:canArrange(item);
   if(!canEdit)return title?`<span title="${title}">${text}</span>`:'';
   const edit=step?`data-do="msedit" data-id="${h(p.id)}" data-step="${h(item.id)}"`:
@@ -88,6 +89,7 @@ function appointment({owner,slot,past},dayLabel){
 
 function renderRow(entry,p,s,axis,taskControls){
   const {item,row,step,slots}=entry;
+  const mark=row?statusMark(s,item,'due'):'';
   const dayLabel=day=>day.startsWith(s.today.slice(0,4))?short(day):day.slice(0,4)+'/'+short(day);
   const add=!step&&canArrange(item)?`<button type="button" class="pdt-add" data-do="schedule" data-id="${h(item.id)}"
     title="安排时段 · ${h(item.title)}" aria-label="安排时段 · ${h(item.title)}">${I('calendar',14)}安排</button>`:'';
@@ -107,7 +109,7 @@ function renderRow(entry,p,s,axis,taskControls){
   }
   return `<div ${attrs}><div class="pdt-heading">${heading}</div>
     <div class="pdt-plan">${axis?track(entry,axis):''}<div class="pdt-times">
-      ${dates(entry,p,dayLabel,s.today)}${slots.map(e=>appointment(e,dayLabel)).join('')}</div></div></div>`;
+      ${dates(entry,p,dayLabel,s.today,mark)}${mark}${slots.map(e=>appointment(e,dayLabel)).join('')}</div></div></div>`;
 }
 
 export function projectDates(s,p,graph,model,taskControls){

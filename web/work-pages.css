@@ -8,94 +8,6 @@ body:is([data-screen=tasks],[data-screen=projects],[data-screen=goals]) .page-he
 }
 body:is([data-screen=tasks],[data-screen=projects],[data-screen=goals]) .page-head p{margin-top:3px}
 
-/* All filters fit on a wide row. At smaller widths keep view choice and
-   filters together, with a second group for search and batch actions. */
-.work-filters{
-  container:task-filters / inline-size;
-  display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px;
-  margin-bottom:12px;
-}
-.work-filters :is(.tools,.task-tools,.saved-views){margin:0; min-width:0; gap:7px}
-.work-filters .task-tools{flex:1 1 610px}
-.work-filters :is(select,.seg,#query-tasks,.outline){height:36px; min-width:0; font-size:13px}
-.work-filters select{padding-block:5px}
-.work-filters #project-filter{width:clamp(140px,16cqi,240px); text-overflow:ellipsis}
-.work-filters #query-tasks{display:flex; max-width:100%}
-.work-filters #query-tasks input{flex:1; min-width:0}
-.work-filters .saved-views{flex-basis:100%; font-variant-numeric:tabular-nums}
-.work-filters [data-do=clearquery]{max-width:min(100%,32em); gap:5px}
-.work-filters [data-do=clearquery] svg{flex:none}
-.work-filters [data-do=clearquery] span{min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-@container task-filters (max-width:1100px){
-  .work-filters .tools{width:100%}
-  .work-filters #project-filter{width:clamp(155px,35cqi,320px)}
-}
-@container task-filters (max-width:670px){
-  .work-filters .task-tools{
-    display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
-  }
-  .work-filters #query-tasks{width:100%; grid-column:1/-1}
-  .work-filters .task-tools .grow{display:none}
-  .work-filters .task-tools :is(select,.btn){max-width:100%; padding-inline:6px}
-}
-@container task-filters (max-width:460px){
-  .work-filters :is(.tools,.task-tools){
-    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
-  }
-  .work-filters .seg{grid-column:1/-1}
-  .work-filters .seg button{flex:1}
-  .work-filters .tools :is(#project-filter,#state-filter){width:100%}
-}
-
-body[data-screen=tasks] main .task-row{padding-block:9px}
-body[data-screen=tasks] .task-row .task-meta{margin-top:0}
-body[data-screen=tasks] .task-row .due{font-variant-numeric:tabular-nums}
-body[data-screen=tasks] .board [data-lane]{
-  max-height:clamp(265px,62dvh,780px); overflow:auto; scrollbar-width:thin;
-  scroll-padding-top:44px;
-}
-body[data-screen=tasks] .board h3{
-  position:sticky; top:-12px; z-index:1; margin:-12px -12px 7px;
-  padding:10px 12px; background:inherit; border-bottom:1px solid var(--line);
-}
-/* Keep the edited task and column in view when its other fields scroll. */
-body[data-screen=tasks] .grid-scroll{
-  container:task-grid / inline-size; padding:0; max-height:clamp(280px,64dvh,850px);
-  scroll-padding-top:44px; scroll-padding-left:clamp(112px,36vw,190px);
-}
-.task-table :is(td,th){padding-block:8px}
-.task-table th{position:sticky; top:0; z-index:2}
-.task-table :is(th,td:nth-child(6)){white-space:nowrap}
-.task-table td:first-child{position:relative; padding-right:34px}
-.task-table td:first-child .peek-btn{
-  position:absolute; top:50%; right:4px; transform:translateY(-50%);
-}
-.task-table td:nth-child(-n+2) a{
-  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
-}
-@container task-grid (max-width:910px){
-  .task-table :is(th,td):first-child{
-    --pinned:clamp(112px,36cqi,190px);
-    position:sticky; left:0; min-width:var(--pinned); width:var(--pinned); max-width:var(--pinned);
-    box-shadow:1px 0 var(--line);
-  }
-  .task-table td:first-child{z-index:1; background:var(--wb-panel,var(--paper))}
-  .task-table th:first-child{z-index:3}
-}
-@media(min-width:760px){
-  /* Rows with no deadline or no action keep the same status column. */
-  body[data-screen=tasks] main .task-row{
-    display:grid; grid-template-columns:19px minmax(0,1fr) 7rem 27px 27px;
-    gap:0 9px;
-  }
-  body[data-screen=tasks] .task-row .grow{position:relative; padding-right:5.5em}
-  body[data-screen=tasks] .task-row .state-inline{
-    position:absolute; right:0; top:50%; transform:translateY(-50%); width:5em;
-  }
-  body[data-screen=tasks] .task-row .due{text-align:right}
-  body[data-screen=tasks] .task-row .peek-btn{grid-column:4; margin-inline:0}
-}
-
 /* Keep the project header and summaries compact in the actual pane, including
    when an inspector takes some of the available width. */
 body[data-screen=projects] main{
@@ -139,41 +51,13 @@ body[data-screen=projects] :is(.project-count,.project-columns,.sd-period,.sd-me
   .project-search{padding-inline:6px; gap:4px}
 }
 
-/* The summary, reasons and checklist share one markup in cards and rows.
-   The checklist gets the full width only when opened. */
-body[data-screen=projects] .cards{
-  gap:8px; grid-template-columns:repeat(auto-fill,minmax(min(100%,312px),1fr)); align-items:start;
-}
-body[data-screen=projects] .sd-project{
-  display:grid; grid-template-columns:35px minmax(0,1fr) auto;
-  align-items:center; border-radius:9px; border-color:var(--project-rule);
-}
-body[data-screen=projects] main .sd-project[data-project]{
-  --sd-fill:oklch(calc(.51 + var(--project-shade)) .12 var(--project-hue));
-  --sd-bg:color-mix(in srgb,var(--sd-fill) 12%,var(--wb-panel));
-  border-inline-start:3px solid var(--project-ink,var(--sd-fill));
-}
-/* Use the same hue at a higher lightness on dark panels. */
-:root[data-wb-surface=dark] [data-screen=projects] .sd-project[data-project]{
-  --project-ink:oklch(calc(.78 + var(--project-shade)) .125 var(--project-hue));
-}
-body[data-screen=projects] .sd-project a.project-card{
-  grid-area:1/2/2/-1; display:grid; grid-template-columns:minmax(0,1fr) auto;
-  gap:4px 7px; align-items:center; padding:9px 10px 6px 0; line-height:1.4; transform:none;
-}
-body[data-screen=projects] .sd-project a.project-card:focus-visible{outline-offset:-2px}
-body[data-screen=projects] .sd-project-title{gap:6px}
-body[data-screen=projects] .project-grip{
-  grid-area:1/1; align-self:start; justify-self:center; width:25px; height:25px;
-  margin-top:7px; padding:0; border-radius:5px; color:color-mix(in srgb,var(--sd-fill) 75%,var(--ink));
-}
-.project-grip svg{stroke-width:2.8; pointer-events:none}
-body[data-screen=projects] .sd-project-title strong{font-size:14px; font-weight:700; color:var(--wb-ink)}
-body[data-screen=projects] :is(.sd-project-title strong,.sd-next span,.sd-proof,.sd-project-result){
-  min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
-}
-body[data-screen=projects] .gantt-name .strong,
-body[data-screen=goals] .tree .data-row :is(.strong,.small){
+/* The timeline uses the compact dates, follow-up actions and grip. */
+.gantt-name .icon{width:27px;min-height:27px;height:27px;font-size:12px;gap:4px;margin:0;border-radius:5px;padding:4px}
+.gantt-name .sd-dates{color:var(--wb-muted,var(--wb-dim))}
+.gantt-name .sd-follow .sd-next{margin:0;padding:0;border:0;gap:5px;min-width:0}
+.gantt-name .project-grip{grid-area:1/1;justify-self:center;padding:0;border-radius:5px}
+.gantt-name .project-grip svg{stroke-width:2.8;pointer-events:none}
+body[data-screen=projects] .gantt-name .strong{
   display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
 }
 .sd-period{display:flex; flex-wrap:wrap; align-items:center; gap:1px 6px; font-size:12px; color:var(--wb-dim)}
@@ -187,15 +71,6 @@ body[data-screen=goals] .tree .data-row :is(.strong,.small){
 .sd-period .sd-state[data-state=paused]{color:var(--wb-fg)}
 .sd-period .sd-state[data-state=done]{color:var(--wb-done,#14664f)}
 .sd-period .sd-due.sd-late{color:var(--wb-urgent,#ae2924)}
-body[data-screen=projects] :is(.sd-metrics,.sd-outcome,.sd-next){grid-column:1/-1; min-width:0}
-body[data-screen=projects] .sd-metrics{gap:2px 7px; flex-wrap:wrap; margin:0}
-body[data-screen=projects] .sd-meter{flex:1 1 42px; height:4px}
-body[data-screen=projects] .sd-count{overflow-wrap:anywhere}
-body[data-screen=projects] .sd-project-result{margin:0; min-height:0; font-size:13px; line-height:1.45; color:var(--wb-ink)}
-body[data-screen=projects] .cards .sd-outcome:has(.sd-project-result:empty){display:none}
-body[data-screen=projects] :is(.sd-metrics,.sd-proof,.sd-dates){color:var(--wb-muted,var(--wb-dim))}
-body[data-screen=projects] .sd-proof{margin:0; line-height:1.5; font-size:12px}
-body[data-screen=projects] .sd-next{margin:0; padding:0; gap:5px; border:0}
 body[data-screen=projects] .sd-follow{
   grid-area:2/1/3/-1; display:flex; gap:3px 8px; flex-wrap:wrap; align-items:center;
   padding:0 8px 4px; justify-content:start;
@@ -210,124 +85,154 @@ body[data-screen=projects] .sd-follow .btn{
   color:var(--wb-fg); background:var(--wb-chosen); border-radius:5px;
 }
 body[data-screen=projects] .sd-follow .btn:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px currentColor}
-body[data-screen=projects] :is(.sd-items,.sd-project-actions){
-  grid-row:3; padding:2px 7px; border-top:1px solid var(--line); background:transparent;
-}
-body[data-screen=projects] .sd-project-actions{
-  grid-column:3; gap:1px; justify-content:flex-end;
-}
-body[data-screen=projects] .sd-project-actions .btn.text{font-weight:500; color:var(--wb-dim)}
-body[data-screen=projects] .sd-project-actions .btn.text:is(:hover,:focus-visible){color:var(--wb-fg)}
-body[data-screen=projects] .sd-project-actions :is(.btn,.icon),.gantt-name .icon{
-  font-size:12px; gap:4px; margin:0; border-radius:5px; padding:4px;
-  min-height:27px; height:27px;
-}
-body[data-screen=projects] .sd-project-actions .icon,.gantt-name .icon{width:27px}
-body[data-screen=projects] .sd-project-actions svg{height:15px; width:15px}
-body[data-screen=projects] .sd-items{grid-column:1/3; padding-left:11px; min-width:0}
-body[data-screen=projects] .sd-items summary{font-size:12px; line-height:27px; white-space:nowrap}
-body[data-screen=projects] .sd-items[open]{
-  grid-column:1/-1; grid-row:4; max-height:clamp(180px,35dvh,340px); overflow:auto; scrollbar-width:thin;
-}
-body[data-screen=projects] .sd-items[open]+.sd-project-actions{grid-column:1/-1}
-body[data-screen=projects] .sd-step{gap:7px; padding-block:4px}
-body[data-screen=projects] .sd-step a{overflow-wrap:anywhere; min-width:0}
-body[data-screen=projects] .sd-step small{flex:none}
-
-/* On a narrow pane keep the list flat and use the available rows for the
-   date and evidence. At desktop width align all seven columns. */
-.project-columns{display:none}
-body[data-screen=projects] .project-list .sd-project{
-  border:0; border-bottom:1px solid var(--project-rule); border-radius:0; box-shadow:none;
-}
-body[data-screen=projects] .project-list .sd-project:is(:hover,:focus-within){background:var(--wb-soft)}
-@container projects (max-width:839px){
-  body[data-screen=projects] .project-list .sd-project a.project-card{row-gap:2px; padding:6px 8px 1px 0}
-  body[data-screen=projects] .project-list :is(.sd-items,.sd-project-actions){border-top:0; padding-block:0}
-  body[data-screen=projects] .project-list .sd-outcome:has(.sd-project-result:empty){display:none}
-}
-@container projects (min-width:555px) and (max-width:839px){
-  body[data-screen=projects] .project-list .sd-project a.project-card{
-    grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:14px;
-  }
-  body[data-screen=projects] .project-list .sd-metrics{grid-area:2/1}
-  body[data-screen=projects] .project-list .sd-outcome{grid-area:1/2/3/3}
-  body[data-screen=projects] .project-list .sd-next{grid-area:3/2}
-}
-@container projects (min-width:840px){
-  .project-list{
-    --facts:minmax(0,.94fr) 86px 108px minmax(0,1.54fr) minmax(0,1fr);
-    --controls:34px 96px;
-  }
-  .project-columns,body[data-screen=projects] .project-list .sd-project{
-    display:grid; padding:3px 8px 3px 5px; column-gap:8px; grid-template-columns:22px minmax(0,1fr) var(--controls);
-  }
-  .project-columns{
-    grid-template-columns:22px var(--facts) var(--controls); padding-left:8px; background:var(--wb-soft);
-    color:var(--wb-dim); font-size:12px; line-height:1.4;
-  }
-  .project-columns span:first-child{grid-column:2}
-  .project-columns span:last-child{text-align:center}
-  body[data-screen=projects] .project-list .project-grip{align-self:center; margin:0; width:22px; height:24px}
-  body[data-screen=projects] .project-list .sd-project a.project-card{
-    grid-column:2; grid-template-columns:var(--facts); column-gap:8px; padding:0;
-  }
-  body[data-screen=projects] .project-list :is(.sd-metrics,.sd-outcome,.sd-next){grid-column:auto}
-  body[data-screen=projects] .project-list .sd-project-title strong{font-size:13px; font-weight:650}
-  .project-list .sd-period{display:grid; gap:1px}
-  .project-list .sd-next svg,.project-list .sd-items:not([open]) summary span{display:none}
-  body[data-screen=projects] .project-list .sd-next{font-weight:400}
-  body[data-screen=projects] .project-list .sd-count{order:-1; width:100%}
-  body[data-screen=projects] .project-list :is(.sd-items:not([open]),.sd-project-actions){
-    grid-row:1; padding:0; border:0;
-  }
-  body[data-screen=projects] .project-list .sd-project .sd-items:not([open]){grid-column:3; background:transparent}
-  body[data-screen=projects] .project-list .sd-project .sd-project-actions{grid-column:4; gap:0}
-  body[data-screen=projects] .project-list .sd-project-actions :is(.btn,.icon){width:24px}
-  .project-list .sd-project-actions .btn span{display:none}
-  body[data-screen=projects] .project-list .sd-follow{padding:2px 0 0 28px}
-}
-@container projects (max-width:345px){
-  body[data-screen=projects] .sd-project a.project-card{grid-template-columns:minmax(0,1fr)}
-  body[data-screen=projects] .sd-project-actions .btn span{display:none}
-  body[data-screen=projects] .sd-project-actions .btn{width:30px}
-}
 .gantt-name>div:first-child .strong{flex:1; overflow-wrap:anywhere}
 body[data-screen=projects] .gantt-name .sd-follow{padding:2px 0 0}
 body[data-screen=projects] .gantt-name{padding-block:7px; min-width:0}
 .gantt-name .sd-period{margin-top:2px}
 .gantt-name .sd-follow>span{white-space:normal}
-
-/* Keep bars to scale. A short span cannot contain its count, so put the
-   text on the side pointing towards the middle of the 35-day range. */
-.gantt-name .strong{min-width:0}
-.gantt-bar{
-  container:project-duration / inline-size;
-  overflow:visible; top:50%; transform:translateY(-50%);
-  font-variant-numeric:tabular-nums;
+body[data-screen=projects] .gantt-name .project-grip{
+  margin:0 4px 0 0;flex:none;align-self:center;width:20px;height:26px;color:var(--wb-dim);
+  display:inline-grid;place-items:center;background:transparent
 }
-.gantt-bar i{border-radius:inherit}
-.gantt-bar span{white-space:nowrap}
-@container project-duration (max-width:76px){
-  .gantt-bar span{position:absolute; padding:0; color:var(--ink)}
+body[data-screen=projects] .gantt-name .project-grip:hover{color:var(--wb-fg);background:var(--wb-chosen)}
+body[data-screen=projects] .sd-sort-basis{
+  min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--wb-fg);font-size:11.5px;line-height:1.5;font-weight:550;font-variant-numeric:tabular-nums
+}
+body[data-screen=projects] .sd-sort-basis:empty{display:none}
+
+/* Project timelines use a fixed colour key across palettes. Horizontal
+   distance encodes dates, and only the fill inside a bar encodes progress. */
+.panel.gantt{
+  --gantt-fill:#8bc7aa; --gantt-rest:#d9eee5; --gantt-text:#113d32;
+  --gantt-open:#e8a333; --gantt-done:#137456; --gantt-grid:var(--wb-rule,var(--line));
+  --gantt-paper:var(--wb-panel,var(--paper)); --gantt-muted:var(--wb-dim,var(--sub));
+  --gantt-column:clamp(225px,25%,320px); --gantt-cols:7;
+  padding:0;overflow:hidden;border-radius:10px;box-shadow:none;
+  background:var(--gantt-paper);font-variant-numeric:tabular-nums
+}
+:root[data-wb-surface=dark] .gantt{
+  --gantt-fill:#24604e; --gantt-rest:#203b35; --gantt-text:#effff8;
+  --gantt-open:#f4bb65; --gantt-done:#70d6ac; --gantt-grid:var(--wb-stroke)
+}
+.gantt[data-range=five]{--gantt-cols:5}
+.gantt-controls,.gantt-nav,.gantt-legend,.gantt-legend>span{display:flex;align-items:center}
+.gantt-controls{flex-wrap:wrap;gap:6px 14px;padding:10px 13px 6px}
+.gantt-controls h2{font-size:16px;line-height:1.4;color:var(--wb-ink);font-weight:650}
+.gantt-nav{gap:1px}
+.gantt-nav .btn{min-height:28px;height:28px;color:var(--gantt-muted);font-size:13px;padding:0 6px;border-radius:6px}
+.gantt-nav .icon{width:28px;padding:0}
+.gantt-nav .btn:hover,.gantt-days>.btn:hover{color:var(--wb-fg);background:var(--wb-chosen)}
+.gantt-nav svg{width:15px;height:15px}
+.gantt-controls .gantt-range{margin-left:auto;border-radius:7px;background:var(--wb-soft);padding:2px}
+.gantt-controls .gantt-range button{height:28px;min-height:28px;padding:3px 10px;border-radius:6px;color:var(--gantt-muted)}
+.gantt-controls .gantt-range .chosen{color:var(--wb-fg);background:var(--gantt-paper);font-weight:650}
+.gantt-legend{gap:5px 18px;flex-wrap:wrap;padding:2px 14px 10px;color:var(--gantt-muted);font-size:12.5px}
+.gantt-legend>span{gap:6px;white-space:nowrap}
+.gantt-legend small{margin-left:auto;font-size:12px}
+.gantt-legend i{display:inline-block;flex:none;width:16px;height:10px;border-radius:3px}
+.gantt-complete{background:var(--gantt-fill)}
+.gantt-left{background:var(--gantt-rest)}
+.gantt-legend :is(.gantt-complete,.gantt-left){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gantt-done) 22%,transparent)}
+.gantt-legend .gantt-diamond,.gantt-point::before{
+  width:10px;height:10px;transform:rotate(45deg);border-radius:2px;background:var(--gantt-open)
+}
+.gantt-legend .gantt-diamond{margin-inline:3px}
+.gantt-legend .passed,.gantt-point.passed::before{background:var(--gantt-done)}
+.gantt-scroll{max-height:max(320px,calc(100dvh - 168px));overflow:auto;scrollbar-width:thin}
+.gantt-scroll:focus-visible{outline:2px solid var(--wb-fg);outline-offset:-2px}
+.gantt[data-range=five] .gantt-body{min-width:670px}
+.gantt-row{
+  display:grid;grid-template-columns:var(--gantt-column) minmax(0,1fr);
+  border-bottom:1px solid var(--gantt-grid);align-items:stretch
+}
+.gantt-row:last-child{border-bottom:0}
+.gantt-name,.gantt-top>b{
+  position:sticky;left:0;z-index:2;min-width:0;padding:0 10px;background:var(--gantt-paper)
+}
+.gantt-name>div:first-child{display:flex;align-items:center;gap:2px;min-width:0}
+.gantt-name .strong{font-size:13px;line-height:1.5}
+.gantt-name span{font-size:12px}
+.gantt-top{
+  position:sticky;top:0;z-index:3;align-items:stretch;min-height:38px;background:var(--wb-soft);
+  border-top:1px solid var(--gantt-grid);color:var(--gantt-muted);font-size:12.5px
+}
+.gantt-top>b{display:flex;align-items:center;padding-left:14px;background:inherit;font-weight:550}
+.gantt-top>div{display:grid;grid-template-columns:repeat(var(--gantt-cols),minmax(0,1fr))}
+.gantt-top>div>time,.gantt-week{
+  display:flex;align-items:center;justify-content:center;gap:4px;box-shadow:inset 1px 0 var(--gantt-grid);
+  white-space:nowrap;line-height:1.35
+}
+.gantt-top time b{font-size:14px;font-weight:600;color:var(--wb-ink)}
+.gantt-top [aria-current=date]{background:var(--wb-chosen);color:var(--wb-fg);font-weight:600}
+.gantt-top [aria-current=date] b{color:inherit}
+.gantt-days{
+  position:relative;min-width:0;min-height:48px;display:flex;align-items:center;overflow:clip;
+  background:linear-gradient(90deg,var(--gantt-grid) 1px,transparent 1px) left top / calc(100% / var(--gantt-cols)) 100%,
+    linear-gradient(to right,transparent calc(500% / 7),color-mix(in srgb,var(--wb-soft) 55%,transparent) calc(500% / 7)) left top / 100% 100%
+}
+.gantt[data-range=five] .gantt-days{background-size:20% 100%,20% 100%}
+.gantt-days>.btn{margin:auto;font-size:12px;color:var(--gantt-muted);padding:3px 7px;min-height:28px}
+.gantt-days>.btn svg{width:14px;height:14px}
+.gantt-bar{
+  container:project-duration / inline-size;position:absolute;top:50%;transform:translateY(-50%);
+  height:26px;padding:0;border:0;display:flex;align-items:center;overflow:visible;border-radius:6px;
+  background:var(--gantt-rest);color:var(--gantt-text);font-variant-numeric:tabular-nums
+}
+.gantt-bar[data-from-before]{border-start-start-radius:1px;border-end-start-radius:1px}
+.gantt-bar[data-until-after]{border-start-end-radius:1px;border-end-end-radius:1px}
+.gantt-bar[data-boundary]{outline:1px dashed var(--gantt-done);outline-offset:-1px}
+.gantt-bar i{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--gantt-fill)}
+.gantt-bar span{position:relative;white-space:nowrap;padding-left:7px;font-size:12px;font-weight:600}
+.gantt-bar:is(:hover,:focus-visible){outline:2px solid var(--gantt-done);outline-offset:-2px}
+.gantt-days:has(.gantt-point){min-height:55px}
+.gantt-days:has(.gantt-point) .gantt-bar{margin-top:-8px}
+.gantt-point{
+  --hit:min(22px,100% / 7);
+  display:grid;place-items:center;position:absolute;bottom:calc(50% - 26px);
+  width:var(--hit);height:20px;margin-left:calc(var(--hit) / -2);
+  padding:0;border:0;background:none;z-index:1
+}
+.gantt[data-range=five] .gantt-point{--hit:min(22px,100% / 35)}
+.gantt-point::before{content:"";box-shadow:0 0 0 1px var(--gantt-paper)}
+.gantt-point:is(:hover,:focus-visible)::before{outline:2px solid var(--wb-ink);outline-offset:1px}
+@container project-duration (max-width:54px){
+  .gantt-bar span{position:absolute;padding:0;color:var(--wb-ink)}
   .gantt-bar[data-label-side=right] span{left:calc(100% + 5px)}
   .gantt-bar[data-label-side=left] span{right:calc(100% + 5px)}
 }
-
-/* Each goal and its descendants stay in one column. */
-body[data-screen=goals] main>.stack{
-  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,31rem),1fr));
-  gap:14px; align-items:start;
+@container project-duration (24px <= width <= 54px){
+  .gantt[data-range=week] .gantt-bar[data-short-count] span{
+    position:relative;inset:auto;width:100%;text-align:center;color:var(--gantt-text)
+  }
 }
-body[data-screen=goals] .tree .data-row{gap:8px; padding-block:8px; align-items:flex-start}
-body[data-screen=goals] .tree .data-row>svg{margin-top:3px}
-body[data-screen=goals] .tree .data-row .peek-btn{margin-block:-4px}
-body[data-screen=goals] .tree-children{padding:4px 0 0 14px}
-body[data-screen=goals] .tree-stats{margin:0 0 7px 26px; gap:5px; font-variant-numeric:tabular-nums}
-body[data-screen=goals] .tree-stats span{padding:2px 6px}
+@container projects (width < 880px){
+  .panel.gantt{--gantt-column:clamp(170px,30%,235px)}
+  .gantt-legend small{display:none}
+  .gantt-top>div>time{flex-direction:column;gap:0;padding-block:3px}
+  .gantt-top>div>time>span{font-size:11px}
+}
+@container projects (width < 590px){
+  .panel.gantt{--gantt-column:clamp(116px,38%,175px)}
+  .gantt-scroll{max-height:max(286px,calc(100dvh - 276px))}
+  .gantt-controls{gap:4px 7px;padding:8px}
+  .gantt-controls h2{flex-basis:100%;font-size:15px}
+  .gantt-controls .gantt-range button{font-size:12.5px;padding-inline:7px}
+  .gantt-legend{display:grid;grid-template-columns:repeat(2,max-content);gap:4px 15px;font-size:12px;padding:0 10px 8px}
+  .gantt-legend>span:nth-child(2){grid-row:2}
+  .gantt-top>b{padding-inline:8px;font-size:12px}
+  .gantt-top .gantt-prefix{display:none}
+  .gantt-top time b{font-size:12.5px}
+  .gantt-name{padding-inline:5px}
+  .gantt-name>div:first-child{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+  .gantt-name>div:first-child .strong{grid-area:1/1/2/-1}
+  .gantt-name>div:first-child .project-grip{grid-area:2/1;justify-self:start}
+  .gantt-name .sd-period{flex-wrap:wrap;gap:2px 4px}
+  body[data-screen=projects] .gantt-name .sd-follow{padding-inline:0}
+  .gantt-name .sd-follow .btn{white-space:normal;overflow-wrap:anywhere}
+}
 
-/* Detail headings always show the complete name. */
-body[data-screen=item] .backline:has(a:is([href="#projects"],[href="#tasks"],[href="#goals"]))+.page-head h1{
+body[data-screen=item] .backline:has(a:is([href="#projects"],[href="#tasks"],[href^="#goals"]))+.page-head h1{
   font-size:clamp(20px,2vw,26px);
 }
 @media(max-width:540px){
@@ -341,23 +246,19 @@ body[data-screen=item] .backline:has(a:is([href="#projects"],[href="#tasks"],[hr
   }
   body[data-screen=goals] .page-head h1{font-size:clamp(19px,6vw,22px)}
   body[data-screen=goals] .page-head .row button{padding-inline:6px}
-  body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]{
+  body[data-screen=item] .task-row[data-item]{
     display:grid; grid-template-columns:20px minmax(0,1fr) auto auto;
     align-items:start; gap:2px 6px;
   }
-  body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]>.round{margin-top:3px}
-  body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]>.icon{margin:-4px 0 0}
-  body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]>.due{
+  body[data-screen=item] .task-row[data-item]>.round{margin-top:3px}
+  body[data-screen=item] .task-row[data-item]>.icon{margin:-4px 0 0}
+  body[data-screen=item] .task-row[data-item]>.due{
     grid-area:2/2/3/-1; max-width:none; text-align:left;
   }
   body[data-screen=projects] .tools{gap:6px}
   body[data-screen=projects] .tools .seg{width:100%}
   body[data-screen=projects] .tools .grow{display:none}
   body[data-screen=projects] .tools .seg button{flex:1; padding-inline:5px}
-  body[data-screen=goals] .tree-children{padding-left:8px; margin-left:4px}
-  body[data-screen=goals] .tree-stats{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-left:0}
-  body[data-screen=goals] .tree-stats span{text-align:center}
-  body[data-screen=goals] .tree .data-row{gap:5px}
 }
 
 /* Project detail shares a narrow rail with the planner, while the main
@@ -527,11 +428,20 @@ body[data-screen=item] .project-detail .backline+.page-head h1{
   font-size:12px; color:var(--pd-sub)
 }
 .project-detail .pd-next-more summary{cursor:pointer; line-height:28px}
-.project-detail .pd-slot{grid-template-columns:8em minmax(0,1fr) auto 26px; font-size:12.5px}
+.project-detail .pd-slots{container:pd-slots/inline-size}
+.project-detail .pd-slot{grid-template-columns:6.5em minmax(0,1fr) auto 26px; font-size:12.5px}
+.project-detail .pd-slot-work{display:flex;align-items:center;min-width:0;gap:6px}
+.project-detail .pd-slot-work>.ws-mark{flex:none;max-width:100%}
 .project-detail .pd-slot-time,.project-detail .pd-slot small{white-space:nowrap}
 .project-detail .pd-slot .icon{width:26px; height:27px; min-height:27px; padding:0; color:var(--pd-sub)}
 .project-detail .pd-slot .icon svg{width:14px; height:14px}
 .project-detail .pd-slot-empty{margin:6px 0 0}
+@container pd-slots (width < 405px){
+  .project-detail .pd-slot:has(>.pd-slot-work){padding-block:3px}
+  .project-detail .pd-slot-work{display:contents}
+  .project-detail .pd-slot-work>.ws-mark{grid-area:2/2/3/4}
+  .project-detail .pd-slot:has(>.pd-slot-work)>.icon{grid-area:1/4/3/5}
+}
 .project-detail .pd-brief{display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 10px; font-size:12px}
 .project-detail .pd-brief span{color:var(--pd-sub)}
 .project-detail .pd-log{border-bottom:1px solid var(--pd-line)}
@@ -545,6 +455,7 @@ body[data-screen=item] .project-detail .backline+.page-head h1{
 .project-detail .pd-log>summary :is(svg,small){color:var(--pd-sub); font-weight:400; font-size:12px}
 .project-detail .pd-log[open]>summary svg{transform:rotate(90deg)}
 .project-detail .pd-slots-more>summary{color:var(--pd-fg); font-size:12px; font-weight:500}
+.project-detail .pd-slots-more>summary small{margin-inline-start:auto}
 .project-detail .pd-log>.panel>.phead:has(h2:only-child),.project-detail .pd-log>.panel>.phead h2{display:none}
 .project-detail .pd-log>.panel>.phead{min-height:0; border-bottom:0}
 .project-detail .pd-log .btn{font-size:12px}
@@ -611,27 +522,27 @@ body[data-screen=item] .project-detail .backline+.page-head h1{
 @container project-detail (max-width:310px){
   .project-detail .pd-controls .btn{gap:3px; padding:3px 5px}
   .project-detail .pd-controls .icon{padding:0}
-  .project-detail .pd-slot{font-size:12px;column-gap:4px;grid-template-columns:7.8em minmax(0,1fr) auto 26px}
+  .project-detail .pd-slot{font-size:12px;column-gap:4px}
   .project-detail .pd-meta{gap:3px 7px}
 }
 
-/* Project sorting uses the same pointer gesture for cards and list rows. */
+/* Keep timeline gestures on the row header, away from the date controls. */
 body[data-screen=projects] [data-project-grip]{
   cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
 }
 body[data-screen=projects] [data-project-grip]:is(:hover,:focus-visible){
   outline:1px solid currentColor; outline-offset:1px;
 }
-body[data-screen=projects] .sd-project.pointer-moving{opacity:.5}
-body[data-screen=projects] .sd-project[data-project-drop]{position:relative}
-body[data-screen=projects] .sd-project[data-project-drop]::after{
+body[data-screen=projects] [data-project].pointer-moving{opacity:.5}
+body[data-screen=projects] [data-project][data-project-drop]{position:relative}
+body[data-screen=projects] [data-project][data-project-drop]::after{
   position:absolute; inset:0; z-index:2; content:""; pointer-events:none;
   border:0 solid var(--wb-fg,var(--accent)); border-radius:inherit;
 }
 body[data-screen=projects] .sd-project[data-project-drop=left]::after{border-left-width:3px}
 body[data-screen=projects] .sd-project[data-project-drop=right]::after{border-right-width:3px}
-body[data-screen=projects] .sd-project[data-project-drop=top]::after{border-top-width:3px}
-body[data-screen=projects] .sd-project[data-project-drop=bottom]::after{border-bottom-width:3px}
+body[data-screen=projects] [data-project][data-project-drop=top]::after{border-top-width:3px}
+body[data-screen=projects] [data-project][data-project-drop=bottom]::after{border-bottom-width:3px}
 .item-load-notice{
   display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;
   margin-bottom:8px;padding:4px 10px;font-size:13px;
