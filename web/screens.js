@@ -337,20 +337,50 @@ function calendar(s,v){
 }
 function review(s,v){
   const r=v.report,unit=v.tab||'day', date=v.date;
-  const top=header('复盘','对照当初的计划，确认实际结果与下一步。','<a class="btn fx-soft" href="#periods">'+h(profile.reviewLabel)+'</a>'+dateNav(date===s.today,'review')+btn('review','写复盘','edit','primary'))+
+  const planned=unit!=='month'&&r?.baselineAt;
+  const top=header('复盘',planned?'对照原计划，查看完成情况并安排下一步。':'回顾实际完成的任务、项目和投入。','<a class="btn fx-soft" href="#periods">'+h(profile.reviewLabel)+'</a>'+dateNav(date===s.today,'review')+btn('review','写复盘','edit','primary'))+
     `<div class="tools">${toggle(unit,[['day','每日'],['week','每周'],['month','每月']])}<input type="date" id="date-jump" value="${date}" aria-label="复盘日期"></div>`;
   if(!r)return top+'<p>读取本期数据…</p>';
   const versions=s.reviews.filter(x=>x.first===r.first&&x.unit===unit);
-  const namesFor=arr=>arr.map(id=>ref(id,r.names[id],'chiplink')).join('')||'<span class="muted">暂无</span>';
-  const tot=r.original.length;
-  const history=versions.map(x=>`<details class="group"><summary>第 ${x.version} 版 · ${stamp(x.confirmed,s.zone)} · 当时完成 ${x.snapshot.actual.length} 项</summary>${mono(x.reflection)}<p>下一步 · ${h(x.followup||'尚未指定')}</p><p>当时验收：${(x.snapshot.completedProjects||[]).map(t=>h(t.title)).join('、')||'未记录'}</p><p>当时完成：${x.snapshot.actual.map(id=>h(x.snapshot.names[id])).join('、')||'无'}</p><p>原定：${x.snapshot.original.map(t=>h(t.title)).join('、')||'未设'}</p></details>`).join('');
-  return top+`<div class="stack"><section class="panel"><div class="phead"><h2>${fmt(r.first)}${r.first===r.last?'':' 至 '+fmt(r.last)}</h2>${pill('当前统计','green')}</div><div class="numbers">
-    ${[['实际完成',r.actual.length+' 项'],['验收项目',(r.completedProjects?.length||0)+' 个'],[unit==='month'?'本月进展':'原计划兑现',unit==='month'?r.progress.length+' 条':r.baselineAt?r.done.length+' / '+tot:'未确认'],['实际投入',r.minutes+' 分钟'],['阅读记录',r.readings+' 次']].map(([k,n])=>`<div><span>${k}</span><b>${n}</b></div>`).join('')}</div></section>
-    <div class="twins">${panel('计划与实际',`<div class="review-data">${r.baselineAt?'原定并完成'+namesFor(r.done)+'临时追加后完成'+namesFor(r.added)+'计划外完成'+namesFor(r.spontaneous)+'未兑现'+namesFor(r.missed):'<p>按发生日期统计。'+(unit==='month'?'月度不跨周重复汇总。':'本期未确认原计划。')+'</p>'+namesFor(r.actual)}</div>`)}
-    ${panel('项目结果与记录',(r.completedProjects||[]).map(p=>row(s.map.get(p.id),h(p.evidence),pill('已验收','green'))).join('')+r.progress.map(p=>row(s.map.get(p.project),h(p.result),'')).join('')+r.records.map(i=>row(i,labels[i.kind])).join('')||empty('没有已确认的进展或记录'))}</div>
-    ${unit!=='month'?panel('延续到下期',`<div class="row wrap"><div class="grow muted">本次尝试 ${r.attempts} 次 · 跟进反馈 ${r.followups} 次 · 计时 ${r.timerMinutes} 分钟 · 手动记录 ${r.manualMinutes} 分钟</div>${btn('carry','安排未完成事项','arrow','outline')}</div>`):''}
+  const totals=[['实际完成',r.actual.length+' 项']];
+  if(planned)totals.push(['原计划兑现',r.original.length?r.done.length+' / '+r.original.length:'无原定任务']);
+  if(unit==='month')totals.push(['本月进展',r.progress.length+' 条']);
+  totals.push(['验收项目',(r.completedProjects?.length||0)+' 个'],['实际投入',r.minutes+' 分钟'],['阅读记录',r.readings+' 次']);
+  const groups=[['done','原定并完成'],['added','追加后完成'],['spontaneous','计划外完成']];
+  const list=(key,label)=>r[key].length?`<div data-review-list="${key}"><strong>${label}</strong>
+    <div>${r[key].map(id=>ref(id,r.names[id],'chiplink')).join('')}</div></div>`:'';
+  const count=(key,label)=>{
+    const value=`<span>${label}</span><b>${r[key].length} 项</b>`;
+    if(key!=='missed'||!r[key].length)return `<div data-review-count="${key}">${value}</div>`;
+    return `<details data-section="review-${unit}-${r.first}">
+      <summary data-review-count="missed">${value}${I('down',16)}</summary>
+      ${list(key,'未兑现任务')}</details>`;
+  };
+  const comparison=planned?`<div class="rv-counts">
+    ${groups.map(([key,label])=>count(key,label)).join('')}${count('missed','未兑现')}</div>`:'';
+  const completed=planned?groups.map(([key,label])=>list(key,label)).join(''):list('actual','完成任务');
+  const context=planned?'原计划 '+r.original.length+' 项':unit==='month'?'按当月发生日期统计':'本期未确认原计划';
+  const history=versions.map(x=>{
+    const past=x.snapshot;
+    const original=unit!=='month'&&(past.baselineAt||past.original.length)
+      ?`<p>原定：${past.original.map(t=>h(t.title)).join('、')||'0 项'}</p>`:'';
+    return `<details class="group"><summary>第 ${x.version} 版 · ${stamp(x.confirmed,s.zone)} · 当时完成 ${past.actual.length} 项</summary>
+      ${mono(x.reflection)}<p>下一步 · ${h(x.followup||'尚未指定')}</p>
+      <p>当时验收：${(past.completedProjects||[]).map(t=>h(t.title)).join('、')||'未记录'}</p>
+      <p>当时完成：${past.actual.map(id=>h(past.names[id])).join('、')||'无'}</p>${original}</details>`;
+  }).join('');
+  return top+`<div class="stack rv-page"><section class="panel review-data">
+    <div class="phead"><h2>${fmt(r.first)}${r.first===r.last?'':' 至 '+fmt(r.last)}</h2>${pill('当前统计','green')}<span class="muted">${context}</span></div>
+    <div class="numbers">${totals.map(([k,n])=>`<div><span>${k}</span><b>${n}</b></div>`).join('')}</div>
+    ${comparison}
+    ${unit!=='month'?`<div class="rv-carry"><h3>延续到下期</h3>${btn('carry','安排未完成事项','arrow','outline')}
+      <span>尝试 ${r.attempts} 次 · 跟进反馈 ${r.followups} 次 · 计时 ${r.timerMinutes} 分钟 · 手动记录 ${r.manualMinutes} 分钟</span></div>`:''}
+    ${completed?`<div class="rv-completed">${completed}</div>`:''}
+    </section>
+    ${panel('项目结果与记录',(r.completedProjects||[]).map(p=>row(s.map.get(p.id),h(p.evidence),pill('已验收','green'))).join('')+r.progress.map(p=>row(s.map.get(p.project),h(p.result),'')).join('')+r.records.map(i=>row(i,labels[i.kind])).join('')||empty('没有已确认的进展或记录'))}
+    <div class="twins">
     ${panel('已确认的复盘',history||empty('保存后会保留当时的结果，之后改期不影响这份记录。'))}
-    ${panel('往期决定',s.reviews.filter(x=>x.unit===unit&&x.first<r.first).slice(0,6).map(x=>`<div class="data-row"><strong>${h(x.first)}</strong><p>${h(x.followup||x.reflection)}</p></div>`).join('')||empty('暂无往期复盘'))}</div>`
+    ${panel('往期决定',s.reviews.filter(x=>x.unit===unit&&x.first<r.first).slice(0,6).map(x=>`<div class="data-row"><strong>${h(x.first)}</strong><p>${h(x.followup||x.reflection)}</p></div>`).join('')||empty('暂无往期复盘'))}</div></div>`
 }
 const goalCaptions={'goals':'总览','goals/targets':'目标','goals/plans':'规划'};
 function backToGoals(v){
@@ -360,6 +390,9 @@ function backToGoals(v){
 function projectDetail(s,model,blocks,v){
   const {project:item,info,graph,updates,source,unavailable,linked,goal,plan}=model;
   const {id,details:d}=item,{fact,changed,done,list,planned}=info;
+  const stateLabel=h('更改状态 · 当前'+names[item.state]);
+  const projectState=item.archived?status(item):`<button type="button" class="pd-state" data-do="state" data-id="${h(id)}"
+    aria-haspopup="dialog" aria-label="${stateLabel}" title="${stateLabel}">${status(item)}</button>`;
   const date=day=>day.slice(0,4)===s.today.slice(0,4)?fmt(day):day.replaceAll('-','/');
   const dates=[item.start?'始于 '+date(item.start):'',item.due?'截止 '+date(item.due):''].filter(Boolean);
   const subtitle=`<div class="pd-meta">
@@ -376,6 +409,12 @@ function projectDetail(s,model,blocks,v){
     <progress aria-label="已完成任务" max="${list.length}" value="${done}"></progress>`:'';
   const expected=planned&&planned!==list.length?'<span class="pd-expected">预定 '+planned+' 项</span>':'';
   const metrics=counts||expected?'<div class="pd-counts">'+counts+expected+'</div>':'';
+  const running=s.busy?.target===id,occupied=s.busy&&!running;
+  const focus=active(item)?`<div class="pd-focus">
+    ${btn('timer',running?'结束专注 <span class="timer-time"></span>':'项目专注',running?'stop':'play','',id,
+      'aria-describedby="pd-focus-note"'+(running?' aria-label="结束专注" aria-haspopup="dialog"':occupied?' disabled':''))}
+    <span class="pd-focus-note" id="pd-focus-note">记录未归到具体任务的时间${occupied?'<span>另有活动正在计时，请先结束当前计时</span>':''}</span>
+  </div>`:'';
   const summary=`<div class="pd-brief">
     ${d.criterion?'<span>验收标准</span><div>'+h(d.criterion)+'</div>':''}
     ${d.summary?'<span>说明</span><div>'+h(d.summary)+'</div>':''}
@@ -495,9 +534,9 @@ function projectDetail(s,model,blocks,v){
   return `<article class="project-detail">
     <div class="backline">${v.goalReturn?backToGoals(v)+' / ':''}<a href="#projects">${I('left',14)}项目列表</a>${goal?' / '+ref(goal.id,goal.title):''}${plan?' / '+ref(plan.id,plan.title):''}</div>
     <header class="page-head">
-      <div class="pd-heading"><h1>${h(item.title)}</h1>${status(item)}${d.phase?pill(d.phase):''}</div>
+      <div class="pd-heading"><h1>${h(item.title)}</h1>${projectState}${d.phase?pill(d.phase):''}</div>
       ${controls}
-      <div class="pd-overview">${subtitle}${metrics}</div>
+      <div class="pd-overview">${subtitle}${metrics}${focus}</div>
     </header>
     <div class="pd-grid">
       <div class="pd-main">

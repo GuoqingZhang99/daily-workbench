@@ -33,13 +33,33 @@ export function workspaceMinute(s,now=new Date()){
   return minute(clock.format(now));
 }
 export const endsAt=slot=>minute(slot.time)+slot.minutes;
+
+// Daily membership is independent of the wall clock and the currently open
+// calendar date. A task can be booked twice, and a book can occupy a slot.
+// Preserve every appointment for the agenda, but count the task IDs once.
+export function dayTaskScope(s,date=s.today){
+  const planned=new Set(),booked=new Set(),slots=[];
+  for(const c of s.commitments){
+    if(!c.active||c.unit!=='day'||c.first!==date)continue;
+    const owner=s.map.get(c.target);
+    if(visible(owner)&&owner.kind==='task')planned.add(c.target);
+  }
+  for(const slot of s.activeSlots){
+    if(slot.day!==date||slot.google||slot.private)continue;
+    const owner=s.map.get(slot.target);
+    if(!visible(owner)||owner.state==='cancelled')continue;
+    slots.push(slot);
+    if(owner.kind==='task'&&active(owner))booked.add(slot.target);
+  }
+  return {planned,booked,slots};
+}
+
 function schedule(s,now){
   const first=monday(s.today),end=shift(first,7);
-  const planned=new Set(),weekly=new Set(),booked=new Set(),bookedWeek=new Set(),next=new Map();
+  const {planned,booked}=dayTaskScope(s);
+  const weekly=new Set(),bookedWeek=new Set(),next=new Map();
   for(const c of s.commitments){
-    if(!c.active)continue;
-    if(c.unit==='day'&&c.first===s.today)planned.add(c.target);
-    if(c.unit==='week'&&c.first===first)weekly.add(c.target);
+    if(c.active&&c.unit==='week'&&c.first===first)weekly.add(c.target);
   }
   const at=workspaceMinute(s,now);
   for(const slot of s.activeSlots){
@@ -49,7 +69,6 @@ function schedule(s,now){
     // An elapsed appointment still counts as scheduled, even if the task
     // remains open. Only the next-slot column looks at the current minute.
     if(slot.day>=first&&slot.day<end)bookedWeek.add(slot.target);
-    if(slot.day===s.today)booked.add(slot.target);
     if(slot.day<s.today||slot.day===s.today&&endsAt(slot)<=at)continue;
     const prior=next.get(slot.target);
     if(!prior||slotOrder(slot,prior)<0)next.set(slot.target,slot);

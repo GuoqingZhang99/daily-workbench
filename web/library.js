@@ -166,11 +166,27 @@ function docStatus(doc){
 }
 const busyDoc=d=>d.loading||d.saving||!d.ready;
 const cannotSave=d=>busyDoc(d)||!dirty(d)||d.remote||d.blocked;
+function readerSummary(value,doc){
+  if(!value?.trim())return '';
+  // Compare with the saved version so that typing never rearranges the header.
+  const same=doc.ready&&formatText(value).trim()===doc.base.trim();
+  if(!same&&!/[\r\n]/.test(value)&&Array.from(value).length<48)
+    return `<p class="lib-summary"><span>摘要</span>${h(value)}</p>`;
+  const open=doc.expandedSummary===value;
+  const brief=same?'与已保存的原文相同':value.replace(/\s+/g,' ').trim();
+  return `<div class="lib-summary">
+    <button type="button" data-lib="summary" aria-controls="lib-summary-text" aria-expanded="${open}" aria-label="${open?'收起':'展开'}摘要">
+      <span>摘要</span><span class="lib-brief">${h(brief)}</span>
+      <span class="lib-summary-action">${open?'收起':'展开'}</span>${I('down',14)}
+    </button>
+    <p id="lib-summary-text" ${open?'':'hidden'}>${h(value)}</p>
+  </div>`;
+}
 function reader(s,w,i,doc){
   const sub=[sourceOf(i),i.details.on].filter(Boolean);
   const title=`<div class="lib-title"><div class="lib-meta">${I(kinds[i.kind],15)}<span>${labels[i.kind]}${sub.map(t=>' · <span>'+h(t)+'</span>').join('')}</span></div>
     <div>${iconBtn('edit','edit','编辑资料',i.id)}${iconBtn('chatitem','ai','与助手讨论已保存的记录',i.id)}<a class="btn icon" title="打开详情" aria-label="打开详情" href="#item/${h(i.id)}">${I('expand',16)}</a></div></div>
-    <h2>${h(i.title)}</h2>${i.details.summary?`<p class="lib-summary">${h(i.details.summary)}</p>`:''}`;
+    <h2>${h(i.title)}</h2>${readerSummary(i.details.summary,doc)}`;
   return `<section class="lib-reader" data-lib-editor="${h(i.id)}" aria-label="资料正文">
     <header>${title}${i.kind==='book'?book(s,i):''}${linkedItems(w,i)}</header>
     <div class="lib-editor-head">
@@ -192,7 +208,24 @@ function getDoc(w,i){
   return w.docs.get(i.id);
 }
 function keepPosition(ta,doc){
-  doc.start=ta.selectionStart;doc.end=ta.selectionEnd;doc.scroll=ta.scrollTop;
+  // Release the temporary end space once the last page is out of view.
+  if(ta.style.paddingBottom&&(!ta.scrollTop||ta.scrollHeight-ta.clientHeight-ta.scrollTop>=parseFloat(ta.style.paddingBottom)))ta.style.paddingBottom='';
+  doc.padding=ta.style.paddingBottom;
+  doc.start=ta.selectionStart;doc.end=ta.selectionEnd;doc.direction=ta.selectionDirection;doc.scroll=ta.scrollTop;
+}
+function toggleSummary(el,button,ta,doc,value){
+  const full=el.querySelector('#lib-summary-text'),open=full.hidden;
+  // Measure before the resize. For a short text scrollHeight can become the
+  // new viewport height and cease to tell us where the last line ends.
+  const scroll=ta.scrollTop,end=ta.scrollHeight-parseFloat(getComputedStyle(ta).paddingBottom);
+  doc.expandedSummary=open?value:null;
+  full.hidden=!open;
+  button.setAttribute('aria-expanded',String(open));
+  button.setAttribute('aria-label',open?'收起摘要':'展开摘要');
+  button.querySelector('.lib-summary-action').textContent=open?'收起':'展开';
+  ta.style.paddingBottom='';
+  if(ta.scrollTop<scroll)ta.style.paddingBottom=scroll+ta.clientHeight-end+'px';
+  ta.scrollTop=scroll;
 }
 function capture(w,el){
   if(!el)return;
@@ -438,7 +471,8 @@ function restorePosition(w,el,d){
     // Recheck its bounds once the excerpt or read error has rendered.
     w.revealCurrent=!d.ready&&!d.error;
   }
-  ta.value=d.text;ta.setSelectionRange(d.start,d.end);ta.scrollTop=d.scroll;
+  ta.value=d.text;ta.setSelectionRange(d.start,d.end,d.direction);
+  ta.style.paddingBottom=d.padding||'';ta.scrollTop=d.scroll;
   if(w.focus==='text')ta.focus({preventScroll:true});
   if(w.focus==='query'){q.focus({preventScroll:true});q.setSelectionRange(w.caret,w.caret)}
   w.focus='';
@@ -457,6 +491,9 @@ function bindLibrary(app,root){
   const {s}=app,w=workspace(s),i=s.map.get(w.id),d=w.docs.get(w.id);
   w.key=s.workspace;
   const ta=el.querySelector('[data-lib-text]');
+  const toggle=el.querySelector('[data-lib=summary]');
+  // Pointer users can keep typing in the live editor. Keyboard focus stays on the button.
+  if(toggle)toggle.onmousedown=e=>{if(e.button===0&&document.activeElement===ta)e.preventDefault()};
   const stream=()=>el.querySelector('.lib-stream');
   const reset=()=>{if(stream())stream().scrollTop=0;w.scroll=0;w.offset=0;w.limit=pageSize;redraw(app,w)};
   const reveal=()=>{
@@ -489,6 +526,7 @@ function bindLibrary(app,root){
     if(type==='open'){
       w.id=id;redraw(app,w);reveal();return;
     }
+    if(type==='summary')return toggleSummary(el,toggle,ta,d,i.details.summary);
     if(type==='top'){el.querySelector('.lib-source').scrollIntoView({block:'start'});return}
     if(type==='save')return saveDoc(app,w,d);
     if(type==='reset-body')return resetBody(app,w,d);
@@ -556,10 +594,14 @@ function bindLibrary(app,root){
     run({lib:'insert',libId:e.dataTransfer.getData(mime)}).catch(fail);
   };
 }
-if(typeof window!=='undefined')window.addEventListener('beforeunload',e=>{
-  if([...workspaces.values()].some(w=>[...w.docs.values()].some(pending))){
-    e.preventDefault();e.returnValue=true;
-  }
-});
+// Loading a saved note populates the editor programmatically. The document
+// model also owns drafts on other cards, even if the editor is not mounted.
+if(typeof window!=='undefined'){
+  const unsaved=()=>[...workspaces.values()].some(w=>[...w.docs.values()].some(pending));
+  window.addEventListener('desk:check-drafts',e=>{if(unsaved())e.preventDefault()});
+  window.addEventListener('beforeunload',e=>{
+    if(unsaved()){e.preventDefault();e.returnValue=true}
+  });
+}
 
 export {library,bindLibrary,libraryIndex,libraryGroups,receive,makeLink,insertText};

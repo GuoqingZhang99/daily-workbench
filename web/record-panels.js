@@ -29,14 +29,14 @@ function materials(s,{id,kind,parent,archived,state}){
 
 function operations(s,item){
   const {id,kind,details,archived}=item,task=kind==='task',open=active(item);
-  // The goal and plan headings already expose status and source controls.
-  // Archived and private records still use the plain detail layout.
+  // Goal and plan headings include status and metrics. Projects keep
+  // metrics here, with status and focus time beside the project title.
   const inHeading=(kind==='goal'||kind==='plan')&&!archived&&!details.private;
   const timer=s.busy?.target===id;
-  return panel('操作',`<div class="action-list">${!inHeading&&['goal','plan','project'].includes(kind)?btn('insight','查看指标来源','bars','',id):''}${!inHeading&&!archived&&!['feedback','note','life'].includes(kind)?btn('state','更改状态','circle','',id):''}
+  return panel('操作',`<div class="action-list">${!inHeading&&['goal','plan','project'].includes(kind)?btn('insight','查看指标来源','bars','',id):''}${!inHeading&&!archived&&!['project','feedback','note','life'].includes(kind)?btn('state','更改状态','circle','',id):''}
     ${task&&open?btn('focusnote','写过程笔记','note','',id):''}
     ${task&&item.parent&&open?btn('setnext','设为项目下一步','arrow','',id):''}
-    ${open?btn('timer',timer?'结束计时':'开始计时',timer?'stop':'play','',id):''}
+    ${open&&kind!=='project'?btn('timer',timer?'结束计时':'开始计时',timer?'stop':'play','',id):''}
     ${!details.private&&kind!=='feedback'&&(kind!=='life'||profile.lifeRecord)?'<a class="btn fx-soft" href="#record/'+h(id)+'">'+I('stack',16)+h(profile.recordLabel)+'</a>':''}
     ${!archived&&!details.private?btn('chatitem','与助手讨论这项内容','ai','',id):''}
     ${btn('archive',archived?'恢复记录':'归档','project','',id)}${task?btn('trashtask','移到回收站','back','danger',id):''}</div>`);
@@ -49,7 +49,9 @@ export function recordPanels(s,item){
   const {id,kind}=item;
   const acts=s.activities.filter(a=>(a.target===id||a.project===id)&&
     (kind!=='project'||!s.map.get(a.target)?.details.private));
-  const activity=panel('实际活动',acts.map(a=>`<div class="journey"><span>${h(a.day)} · ${actionNames[a.kind]} ${a.minutes?a.minutes+' 分钟':''}</span><div>${h(a.note||titleOf(s,a.target))}</div></div>`).join('')||
+  const actionName=a=>kind==='project'&&a.kind==='timer'?
+    (a.target===id?'项目专注':'任务专注'):actionNames[a.kind];
+  const activity=panel('实际活动',acts.map(a=>`<div class="journey"><span>${h(a.day)} · ${actionName(a)} ${a.minutes?a.minutes+' 分钟':''}</span><div>${h(a.note||titleOf(s,a.target))}</div></div>`).join('')||
     empty('没有活动记录'),btn('attempt','记录尝试','plus','text',id));
   const recent=s.history.filter(e=>e.target===id).slice(0,8).map(e=>{
     const description=e.op==='link'?'已增加关联':e.op==='unlink'?'已解除关联':e.description;

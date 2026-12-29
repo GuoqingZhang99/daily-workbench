@@ -146,8 +146,7 @@
   .cal-slot .btn.icon{width:31px;min-width:0}
 }
 
-/* Weekly overview. The time axis is shared across the seven columns.
-   Earlier and later events extend the scrollable canvas, never the data. */
+/* The seven columns share a single scrollable 24-hour canvas. */
 .calendar:is(.week,.wg-single).wg-grid{
   --wg-rule:var(--line);--wg-soft:color-mix(in srgb,var(--line) 58%,var(--paper));
   --wg-count:7;--wg-axis:60px;--wg-hour:clamp(32px,calc((77.5dvh - 125px)/14),76px);
@@ -212,7 +211,11 @@
   position:relative;z-index:1;white-space:nowrap;font:inherit;color:var(--wb-warm,#97511e);
   cursor:pointer;border-radius:6px;background:none;padding:3px 0;margin:-3px 0
 }
-.wg-grid .wg-due:is(:hover,:focus-visible,[aria-expanded=true]){
+.wg-grid .wg-meta [data-slot-list]{
+  position:relative;z-index:1;display:inline-flex;align-items:center;gap:inherit;padding:3px 0;margin:-3px 0;
+  font:inherit;word-spacing:inherit;background:none;color:var(--wg-accent);border-radius:5px;cursor:pointer
+}
+.wg-grid :is(.wg-due,[data-slot-list]):is(:hover,:focus-visible,[aria-expanded=true]){
   background:color-mix(in srgb,currentColor 12%,transparent);text-decoration:underline;text-underline-offset:2px
 }
 .wg-grid .wg-due-list{
@@ -237,6 +240,17 @@
 .wg-grid .wg-due-tasks :is(span:first-child,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:1}
 .wg-grid .wg-due-tasks .wg-stage{grid-area:1/2/3/3}
 .wg-grid .wg-due-tasks svg{grid-area:1/3/3/4;color:var(--wg-dim)}
+.wg-grid .wg-slot-list{--wg-width:min(364px,calc(100dvw - 20px))}
+.wg-grid .wg-slot-rows{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px 5px}
+.wg-grid .wg-slot-rows .wg-slot-row{
+  display:grid;grid-template-columns:76px minmax(0,1fr) 14px;gap:6px;align-items:baseline;
+  width:100%;height:auto;padding:7px 6px;line-height:1.4;font-size:13px;text-align:left;white-space:normal;
+  color:var(--ink);overflow-wrap:anywhere
+}
+.wg-grid .wg-slot-row+.wg-slot-row{border-top:1px solid var(--wg-soft)}
+.wg-grid .wg-slot-row small{display:block;margin-top:1px}
+.wg-grid .wg-slot-row :is(time,svg){font-size:11.5px;color:var(--wg-dim);white-space:nowrap}
+.wg-grid .wg-slot-row svg{align-self:center}
 .wg-grid .wg-gutter,.wg-grid .wg-bars>button{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   font-size:11px;line-height:1.4;color:var(--wg-accent)
@@ -270,6 +284,13 @@
 }
 .wg-grid .wg-pool button span{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wg-grid .wg-pool small{font-size:10px}
+.wg-grid.week .wg-pool>div{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));max-height:clamp(68px,16dvh,150px);
+  overscroll-behavior:contain;scrollbar-gutter:stable;align-items:stretch
+}
+.wg-grid.week .wg-pool button{min-width:0;justify-content:flex-start;touch-action:pan-y}
+.wg-grid.week .wg-pool button span{flex:1;max-width:none;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.wg-grid.week .wg-pool button :is(svg,small){flex:none}
 .wg-grid [data-wg-tone]{--wg-tone:var(--wg-lilac)}
 .wg-grid [data-wg-tone=pine]{--wg-tone:var(--wg-pine)}
 .wg-grid [data-wg-tone=apricot]{--wg-tone:var(--wg-apricot)}
@@ -351,12 +372,18 @@
 }
 .wg-grid .wg-blank{position:absolute;inset:0;width:100%;height:100%;padding:0;cursor:crosshair;border-radius:0}
 .wg-grid .wg-col .wg-event{
-  display:block;position:absolute;min-width:0;min-height:1px;padding:1px 3px 1px 2px;
+  display:block;position:absolute;min-width:0;min-height:20px;padding:1px 3px 1px 2px;
   overflow:hidden;background:none;text-align:left;line-height:1.24;font-size:12px;z-index:1;
   border:0;border-radius:0;container:slot / size;color:var(--wg-tone);font-variant-numeric:tabular-nums
 }
 .wg-grid .wg-event[draggable=true]{cursor:grab;touch-action:pan-y}
 .wg-grid .wg-event[data-wg-google]{cursor:default}
+.wg-grid .wg-col .wg-event[hidden]{display:none}
+.wg-grid:is(.week,.wg-single) .wg-packed .wg-ink{
+  flex-direction:row;align-items:center;gap:3px;justify-content:space-between;cursor:pointer;
+  padding:0 3px
+}
+.wg-grid:is(.week,.wg-single) .wg-packed small{font-size:11px;flex:none;font-weight:650}
 .wg-grid .wg-ink{
   display:flex;flex-direction:column;justify-content:center;min-width:0;min-height:0;height:100%;
   padding:0 6px;border-inline-start:3px solid var(--wg-tone);border-radius:5px;overflow:hidden;
@@ -367,6 +394,15 @@
 .wg-grid .wg-event strong,.wg-grid .wg-event time{font-weight:550;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .wg-grid .wg-event time{font-size:10.5px;font-weight:450}
 .wg-grid .wg-event strong svg{vertical-align:-2px;margin-right:4px}
+/* The light label can occupy extra space. Its solid line always follows the
+   real start and duration, including 23:59 when the label sits above it. */
+.wg-grid .wg-padded .wg-ink{border-inline-start-color:transparent}
+.wg-grid .wg-padded::before{
+  content:'';position:absolute;left:2px;top:var(--wg-real-top);height:var(--wg-real-height);
+  width:3px;border-radius:2px;background:var(--wg-tone);pointer-events:none
+}
+.wg-grid.wg-single .wg-padded::before{left:3px}
+.wg-grid.week .wg-padded time{display:none}
 .wg-grid .wg-done{--wg-tone:var(--wg-dim)}
 .wg-grid .wg-done strong{text-decoration:line-through}
 .wg-grid .wg-free .wg-ink{background:var(--paper);outline:1px dashed var(--wg-tone);outline-offset:-1px}
@@ -384,10 +420,6 @@
 @container slot (width<115px) and (height<30px){
   .wg-grid .wg-event time{display:none}
 }
-@container slot (height<13px){
-  .wg-grid .wg-event .wg-text{display:none}
-  .wg-grid .wg-event .wg-ink{background:var(--wg-tone)}
-}
 .wg-grid .wg-hover{
   position:absolute;left:2px;right:2px;pointer-events:none;z-index:3;
   font-size:11px;padding:2px 5px;background:var(--wb-chosen,#e8edff);
@@ -404,6 +436,11 @@
 @media(max-width:789px){
   .calendar:is(.week,.wg-single).wg-grid{--wg-axis:46px;--wg-count:3;--wg-hour:clamp(31px,calc((100dvh - 349px)/14),65px)}
   .wg-grid .wg-row .wg-outside{display:none}
+  /* Reserve the count row even on empty days. The centre of each taller
+     mobile heading still selects its date, above the independent counts. */
+  .wg-grid.week .wg-head:has(.wg-meta) .cal-day:not(.wg-outside){
+    display:grid;grid-template-rows:max-content 14px;align-content:center;justify-items:center
+  }
   .wg-grid .wg-short{display:flex}
   .wg-gutter .wg-short button{display:flex;align-items:center;justify-content:center;width:21px}
   .wg-grid .wg-gutter button,.wg-grid .wg-gutter [data-wg-action=pool]{padding:0;font-size:10.5px}
@@ -416,6 +453,66 @@
 }
 @media(max-width:560px){
   .wg-grid .wg-due-list{left:0;right:0;margin-inline:auto}
+}
+/* Density only changes the pixels per minute. The date, project and all-day
+   rows remain outside the scrollport and line up with its visible columns. */
+.calendar.week.wg-grid[data-wg-density=relaxed]{--wg-hour:120px}
+.calendar.week.wg-grid[data-wg-density=compact]{--wg-hour:72px}
+.wg-grid.week .wg-scroll{
+  max-height:max(280px,calc(100dvh - var(--wg-before,210px) - 72px));
+  scrollbar-gutter:stable;overflow-anchor:none;overscroll-behavior-y:contain;
+  scrollbar-color:color-mix(in srgb,var(--wg-dim) 55%,transparent) transparent
+}
+.wg-grid.week .wg-density{
+  position:relative;display:flex;align-items:center;width:min(52px,100%);line-height:1.3
+}
+.wg-grid.week .wg-density select{
+  appearance:none;width:100%;min-width:0;padding:3px 15px 3px 5px;min-height:23px;
+  color:var(--wg-accent);font-size:11px;font-weight:550;cursor:pointer;line-height:1.3;
+  background:transparent;border:0;border-radius:5px;box-shadow:none
+}
+.wg-grid.week .wg-density select:hover{background:var(--wg-pick)}
+.wg-grid.week .wg-density select:focus-visible{outline:2px solid var(--wg-accent);outline-offset:-2px}
+.wg-grid.week .wg-density svg{position:absolute;right:4px;pointer-events:none}
+.wg-grid.week .wg-density option{color:var(--wb-ink,var(--ink));background:var(--wb-panel,var(--paper))}
+/* Keep one title line even for a one-minute slot. Add time and more lines
+   only when the available space accommodates them. */
+.wg-grid.week .wg-event .wg-text{min-height:0}
+.wg-grid.week .wg-event strong{line-height:13.5px}
+@container slot (height>=27px){
+  .wg-grid.week .wg-event .wg-text{flex-direction:column;align-items:stretch;gap:1px}
+  .wg-grid.week .wg-event strong{
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+    white-space:normal;overflow-wrap:anywhere
+  }
+}
+@container slot (height>=27px) and (height<42px){
+  .wg-grid.week .wg-event time{display:none}
+}
+@container slot (width<104px) and (height>=37px) and (height<42px){
+  .wg-grid.week .wg-event strong{-webkit-line-clamp:3;line-height:12px}
+}
+@container slot (width<76px){
+  .wg-grid.week .wg-event .wg-end{display:none}
+}
+@container slot (width<42px){
+  .wg-grid.week .wg-event time{display:none}
+}
+@container slot (height>=52px){
+  .wg-grid.week .wg-event .wg-ink{justify-content:flex-start;padding-top:3px}
+}
+@container slot (height>=57px){
+  .wg-grid.week .wg-event strong{-webkit-line-clamp:3}
+}
+@container slot (height>=73px){
+  .wg-grid.week .wg-event .wg-ink{padding-top:5px}
+  .wg-grid.week .wg-event strong{-webkit-line-clamp:4}
+}
+@container slot (height>=87px){
+  .wg-grid.week .wg-event strong{-webkit-line-clamp:5}
+}
+@container slot (height>=115px){
+  .wg-grid.week .wg-event strong{-webkit-line-clamp:7}
 }
 /* Day uses the same lane coordinates as the weekly grid, across all 24 hours. */
 .wg-single.day.wg-grid{
@@ -492,15 +589,10 @@
 @container slot (width < 132px){
   .wg-single.day .wg-detail time{display:none}
 }
-@container slot (height < 17px){
-  .wg-single.day .wg-event:not(.wg-free) .wg-ink{background:color-mix(in srgb,var(--wg-tone) 12%,var(--paper))}
-  .wg-single.day .wg-detail strong,.wg-single.day .wg-detail time,
-  .wg-single.day .wg-detail small,.wg-single.day .wg-detail .wg-owner{font-size:10px;line-height:1}
-  .wg-single.day .wg-edit svg{width:11px;height:11px}
-}
-@container slot (height < 10px){
-  .wg-single.day .wg-event:not(.wg-free) .wg-ink{background:var(--wg-tone)}
-  .wg-single.day .wg-detail>*,.wg-single.day .wg-edit{display:none}
+@container slot (width<50px){
+  .wg-grid .wg-event .wg-ink,.wg-single.day .wg-event .wg-detail{padding-inline:1px}
+  .wg-grid .wg-event strong,.wg-single.day .wg-detail strong{font-size:11px;text-overflow:clip}
+  .wg-grid .wg-event strong svg{display:none}
 }
 @media(max-width:789px){
   .wg-single.day .wg-scroll{max-height:max(300px,calc(100dvh - 306px))}

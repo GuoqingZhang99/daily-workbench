@@ -15,7 +15,7 @@ function section(s,v){
   return v.name;
 }
 
-export async function mountWorkspacePane(route){
+export async function mountWorkspacePane(route,refresh){
   let mode=new URLSearchParams(location.search).get('layout');
   if(!layoutById.has(mode)||location.search!=='?layout='+mode)throw Error('请从工作台打开完整页面。');
   if(!entrySection(location.hash.slice(1)))history.replaceState(null,'','#tasks');
@@ -40,6 +40,7 @@ export async function mountWorkspacePane(route){
     if(event.source!==window.parent||event.origin!==location.origin)return;
     const data=event.data;
     if(data?.type==='desk:theme'&&messageFields(data,'palette','mode'))return applyFrameTheme(data);
+    if(ready&&data?.type==='desk:refresh'&&messageFields(data)&&window.frameElement?.getClientRects().length)return refresh?.();
     if(!ready||data?.type!=='desk:open'||!messageFields(data,'route','mode')||!pages.has(data.route)||!layoutById.has(data.mode))return;
     requested=true;
     if(data.mode===mode&&data.route===last&&location.hash==='#'+last&&!document.querySelector('dialog[open]')){
@@ -61,7 +62,16 @@ export async function mountWorkspacePane(route){
   return {
     dataBacked:window.parent.document.documentElement.hasAttribute('data-live-desk'),
     get mode(){return mode},
-    rendered(s,v){publish(section(s,v),v.name==='item'&&v.goalReturn)},
+    takeCalendarView(){
+      const frame=window.frameElement,value=frame.calendarStart;
+      delete frame.calendarStart;
+      return value;
+    },
+    rendered(s,v){
+      if(v.name==='calendar')window.frameElement?.dispatchEvent(new CustomEvent('desk:calendar-date',
+        {detail:{today:s.today,date:v.date}}));
+      publish(section(s,v),v.name==='item'&&v.goalReturn);
+    },
     unavailable(){
       const page=entrySection(location.hash.slice(1));
       if(page)send({type:'desk:unavailable',route:page});

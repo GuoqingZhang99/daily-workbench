@@ -135,7 +135,7 @@ function putDraft(doc,previous){
   if(start!=null)field.setSelectionRange(start,end);
 }
 
-export async function openWorkbench({notify,openPage,onCompleted}){
+export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
   const endpoint=apiRoot(),example=isExample();
   let csrf,workspace,state,writing=0,queue=Promise.resolve(),busyRead,latest=-1;
   let release,releaseReady=false,reconnecting=false;
@@ -168,6 +168,13 @@ export async function openWorkbench({notify,openPage,onCompleted}){
   function selected(f){
     const day=f.hooks?.day?.();
     return validDay(day)?day:state.today;
+  }
+  let lastDay='';
+  function announceDay(f){
+    const today=state.today,date=f?selected(f):initialDay||today;
+    if(lastDay===today+date)return;
+    lastDay=today+date;
+    window.dispatchEvent(new CustomEvent('desk:home-date',{detail:{today,date}}));
   }
   function projection(f){
     const model=deskModel(state,{day:selected(f),calendar});
@@ -244,7 +251,9 @@ export async function openWorkbench({notify,openPage,onCompleted}){
     const fresh=await api('/state?desk=1');
     if(fresh.workspace!==workspace||!!fresh.example!==example)throw Error('工作区已变化，请刷新。');
     if(state&&fresh.version<state.version)return;
+    const dayChanged=state?.today!==fresh.today;
     state=fresh;redraw(source);
+    if(dayChanged)announceDay([...frames.values()].find(f=>f.hooks&&f.frame.classList.contains('show')));
   }
   async function update(){
     if(busyRead||writing)return busyRead;
@@ -352,7 +361,10 @@ export async function openWorkbench({notify,openPage,onCompleted}){
     const next=take(f.data),before=f.before,timer=f.pendingTimer;
     f.pendingTimer=null;
     const date=selected(f);
-    if(date!==f.day&&visible(f))refreshCalendar(date).catch(e=>notify(e.message));
+    if(visible(f)){
+      announceDay(f);
+      if(date!==f.day)refreshCalendar(date).catch(e=>notify(e.message));
+    }
     if(!timer&&equal(next,before)){
       if(f.stale||f.day!==date)paint(f,{external:f.stale});
       return;
@@ -475,7 +487,14 @@ export async function openWorkbench({notify,openPage,onCompleted}){
       },
       openPage,
       attach(hooks){
-        f.hooks=hooks;f.day=selected(f);f.before=take(d);
+        f.hooks=hooks;
+        if(initialDay&&frame.classList.contains('show')){
+          const changed=initialDay!==selected(f);
+          if(changed)hooks.setDay?.(initialDay);
+          initialDay='';
+          if(changed)paint(f,{force:true});
+        }
+        f.day=selected(f);f.before=take(d);
         f.doc.addEventListener('click',event=>{
           const button=event.target.closest?.('button[data-open-project]');
           if(!button||button.form||!hooks.closeProject)return;
@@ -503,7 +522,10 @@ export async function openWorkbench({notify,openPage,onCompleted}){
         for(const event of ['change','click','submit','drop','pointerup','pointercancel','keydown','focusout','close']){
           f.doc.addEventListener(event,()=>{win.setTimeout(()=>schedule(f),0)},true);
         }
-        if(visible(f))refreshCalendar(selected(f)).catch(e=>notify(e.message));
+        if(visible(f)){
+          announceDay(f);
+          refreshCalendar(selected(f)).catch(e=>notify(e.message));
+        }
       }
     };
     Object.defineProperty(d,'live',{value:live});
@@ -514,6 +536,7 @@ export async function openWorkbench({notify,openPage,onCompleted}){
   }
   function foreground(){
     for(const f of frames.values())if(visible(f)&&f.hooks){
+      announceDay(f);
       schedule(f);
       if(calendarDate!==selected(f))refreshCalendar(selected(f)).catch(e=>notify(e.message));
     }

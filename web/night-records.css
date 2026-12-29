@@ -71,6 +71,69 @@
 }
 .review-data .chiplink:hover,:is(.page-head,.action-list) .btn.fx-soft:hover{text-decoration:underline;text-underline-offset:3px}
 
+/* Workbench review, shared by daylight and night palettes. Keep the four
+   counts aligned and let the disclosed task list use the entire panel. */
+.rv-page{gap:14px}
+.rv-page .twins{align-items:start;gap:14px}
+.rv-page .empty{align-items:start;text-align:left;padding:2px 0}
+.rv-page .review-data{
+  container-type:inline-size;grid-template-columns:minmax(0,1fr);gap:14px;
+  font-variant-numeric:tabular-nums
+}
+.rv-page .phead,.rv-page .numbers{margin:0}
+.rv-page .phead{gap:6px 10px}
+.rv-page .panel:not(.review-data) .phead{margin-bottom:8px}
+.rv-page .numbers{align-items:baseline}
+.rv-page .numbers div{min-width:0}
+.rv-page .numbers b{font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.rv-page .numbers div:first-child b,.rv-page .numbers:has(+.rv-counts) div:nth-child(2) b{
+  font-size:23px;color:var(--accent)
+}
+.rv-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.rv-counts details{display:contents}
+.rv-counts details::details-content{grid-column:1/-1}
+.rv-counts details:not([open]) [data-review-list]{display:none}
+.rv-counts [data-review-count]{
+  display:flex;align-items:center;gap:5px;padding:9px 12px;
+  color:var(--wb-ink);background:var(--wb-soft);border-radius:8px;line-height:1.45
+}
+.rv-counts b{margin-left:auto;font-size:16px;overflow-wrap:anywhere}
+.rv-counts summary[data-review-count]{
+  color:var(--wb-warm,color-mix(in srgb,var(--bad) 80%,var(--ink)));
+  background:var(--wb-caution,var(--sand));font-weight:600
+}
+.rv-counts summary::-webkit-details-marker{display:none}
+.rv-counts summary:hover{box-shadow:inset 0 0 0 1px currentColor}
+.rv-counts summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.rv-counts details[open] svg{transform:rotate(180deg)}
+.rv-carry{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.rv-carry h3{font-size:13px}
+.rv-carry span{font-size:12px;color:var(--sub);margin-left:auto}
+.rv-carry .btn{min-height:34px;padding:6px 10px;color:var(--accent)}
+.rv-completed{border-top:1px solid var(--line);padding-top:7px}
+.rv-page [data-review-list]{
+  display:grid;grid-column:1/-1;grid-template-columns:6.5em minmax(0,1fr);gap:6px;
+  align-items:baseline;padding-top:6px
+}
+.rv-page [data-review-list]>div{display:flex;gap:6px;flex-wrap:wrap}
+.rv-page .chiplink{margin:0;max-width:100%;padding:5px 9px;font-size:13px}
+@container (max-width:650px){
+  .rv-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rv-carry span{flex-basis:100%;margin-left:0}
+  .rv-page .numbers{gap:10px}
+}
+@container (max-width:460px){
+  .rv-page .numbers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+  .rv-page .numbers div{grid-column:span 2}
+  .rv-page .numbers div:nth-child(-n+2),.rv-page .numbers:has(div:nth-child(4):last-child) div{grid-column:span 3}
+  .rv-page .numbers b{font-size:15px}
+  .rv-page [data-review-list]{grid-template-columns:minmax(0,1fr)}
+  .rv-completed [data-review-list]+[data-review-list]{padding-top:12px}
+  .rv-counts [data-review-count]{padding:9px 7px;font-size:12px}
+  .rv-counts b{font-size:14px}
+  .rv-carry .btn{margin-left:auto}
+}
+
 /* The assistant's expandable change log inherits a light preformatted block
    from the original desk, independently of the surrounding proposal card. */
 #chat .proposal details summary,#chat .ai-change-values :is(del,svg),

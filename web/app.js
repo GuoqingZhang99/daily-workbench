@@ -91,7 +91,13 @@ const session=singleSession(async()=>{
   token=j.csrf;workspaceId=j.workspace;
   if(!workspacePane&&j.demo===false&&location.pathname==='/workspace-pane.html'&&window.parent!==window){
     const {mountWorkspacePane}=await import('./workspace-pane.js');
-    workspacePane=await mountWorkspacePane(route);
+    workspacePane=await mountWorkspacePane(route,async()=>{
+      if(!app.s||document.querySelector('dialog[open]')||desk.querySelector('textarea:focus,input:focus,[contenteditable=true]:focus'))return;
+      try{
+        await refresh();
+        if(app.v.name==='calendar')await refreshCalendar(true);
+      }catch(error){fault(error)}
+    });
   }
 });
 async function api(path,method='GET',data,retry=true){
@@ -159,6 +165,10 @@ function route(){
     views.set(goalPage(app.v.id),{goalQuery,goalFilter,goalSelected,goalParent,goalExpanded,goalFoldSession,
       listMode,singleOrigin,savedList,listReading,planPosition,
       scroll:window.scrollY,goalReading:captureGoalReading(desk,app.v)});
+  }else if(origin==='review'||origin==='panorama'&&!originView.id){
+    // Remember the list we left, never a cached report or a record in the shell URL.
+    views.set(origin,{itemId,date:originView.date,tab:originView.tab,pnFocus:originView.pnFocus,slot:originView.pnSourceSlot,
+      section:desk.querySelector('.rv-counts details[open]')?.dataset.section,scroll:window.scrollY});
   }else if(app.v.name)views.set(app.v.name,{project:app.v.project,filter:app.v.filter,tab:app.v.tab,
     sort:app.v.sort,scroll:window.scrollY,query:app.v.query,limit:app.v.limit,
     window:app.v.window,view:app.v.view,projectView:app.v.projectView,projectQuery:app.v.projectQuery,
@@ -203,7 +213,17 @@ function route(){
     app.v.returnDate=selected===app.s?.today?undefined:selected;
     app.v.date=app.s?.today;
   }
-  if(name==='calendar')app.v.checkOnEntry=true;
+  if(name==='calendar'){
+    Object.assign(app.v,workspacePane?.takeCalendarView());
+    const minute=app.v.initialMinute;
+    if(Number.isInteger(minute)){
+      const first=monday(app.v.date);
+      if(tab==='planner')app.v.planScroll={week:first,minute};
+      else if(tab!=='day')app.v.weekScroll={[first]:minute};
+      if(tab!=='day')delete app.v.initialMinute;
+    }
+    app.v.checkOnEntry=true;
+  }
   if(name==='calendar'&&id==='project')app.v.requestedProject=location.hash.split('/')[2];
   if(name==='calendar'&&id==='day'&&location.hash.split('/').length===3){
     const requested=location.hash.split('/')[2];
@@ -228,6 +248,13 @@ function route(){
   }
   const previous=views.get(app.v.name);
   if(previous&&(name==='tasks'||origin==='item'&&['projects','records','feedback'].includes(name)))Object.assign(app.v,previous);
+  const resumeList=origin==='item'&&originView.id&&originView.id===previous?.itemId&&
+    (name==='review'||name==='panorama'&&!id);
+  if(resumeList){
+    app.v.date=previous.date;
+    if(name==='review')app.v.tab=previous.tab;
+    else app.v.pnFocus=previous.pnFocus;
+  }
   closeMobileRail();
   if(dlg.open)dlg.close();
   if(name==='settings'||window.innerWidth<950&&name!=='assistant')app.ai.close();
@@ -241,6 +268,18 @@ function route(){
   else if(name==='item')desk.innerHTML='<p class="loading" role="status">正在打开记录…</p>';
   return refresh(cached?current:null).then(()=>{
     if(current!==app.v)return;
+    if(resumeList){
+      const section=previous.section&&desk.querySelector('details[data-section="'+CSS.escape(previous.section)+'"]');
+      if(section)section.open=true;
+      window.scrollTo(0,previous.scroll);
+      const owner=name==='review'?'.review-data':previous.slot?
+        '#pn-slots [data-pn-slot="'+CSS.escape(previous.slot)+'"]':'#pn-tasks';
+      const link=desk.querySelector(owner+' a[href="#item/'+CSS.escape(originView.id)+'"]');
+      if(link?.getClientRects().length){
+        link.focus({preventScroll:true});
+        link.scrollIntoView({block:'nearest'});
+      }
+    }
     if(current.scroll)window.scrollTo(0,current.scroll);
     if(name==='goals')restoreGoalReading(desk,current.goalReading);
     if(name==='goals'&&jump?.section&&current.goalSelected===jump.goalSelected){
@@ -417,14 +456,15 @@ function redrawCalendar(){
  const quick='#quick input[name=title]',q=desk.querySelector(quick),prior=q?.value;
  const field=desk.querySelector('main input:focus,main select:focus,main textarea:focus,main [contenteditable=true]:focus');
  const label=field?.getAttribute('aria-label');
- const selector=field&&field===q?quick:field?.id?'#'+CSS.escape(field.id):
+ const selector=field&&field===q?quick:field?.matches('.pl-window-form input[name]')?
+   '.pl-window-form input[name="'+CSS.escape(field.name)+'"]':field?.id?'#'+CSS.escape(field.id):
    label?'main '+field.localName+'[aria-label="'+CSS.escape(label)+'"]':'';
  if(field&&(!selector||field.isContentEditable)){
    const current=app.v;
    field.addEventListener('blur',()=>setTimeout(()=>{if(current===app.v)redrawCalendar()},75),{once:true});
    return;
  }
- const start=field?.selectionStart,end=field?.selectionEnd;
+ const start=field?.selectionStart,end=field?.selectionEnd,direction=field?.selectionDirection;
  const sections=[...desk.querySelectorAll('details[data-section]')].map(el=>[el.dataset.section,el.open]);
  render();
  const open=new Map(sections);
@@ -435,11 +475,26 @@ function redrawCalendar(){
  if(restored){
    restored.value=field.value;
    restored.focus({preventScroll:true});
-   if(start!=null)restored.setSelectionRange(start,end);
+   if(start!=null)restored.setSelectionRange(start,end,direction);
  }
 }
 let releaseGoalPage,releaseProjectOrder,releasePriority;
+const pendingPlannerRenders=new WeakSet();
 function render(){
+ // The data has already been refreshed. Preserve the browser's native drag
+ // target until the drop has opened its preview against the latest state.
+ const dragging=app.v.name==='calendar'&&app.v.tab==='planner'&&desk.querySelector('[data-plan-root].pl-dragging');
+ if(dragging){
+   if(!pendingPlannerRenders.has(dragging)){
+     pendingPlannerRenders.add(dragging);
+     const view=app.v;
+     dragging.addEventListener('planner:dragend',()=>queueMicrotask(()=>{
+       pendingPlannerRenders.delete(dragging);
+       if(dragging.isConnected&&view===app.v)redrawCalendar();
+     }),{once:true});
+   }
+   return;
+ }
  releaseGoalPage?.();releaseGoalPage=null;
  releaseProjectOrder?.();releaseProjectOrder=null;
  releasePriority?.();releasePriority=null;
@@ -451,6 +506,7 @@ function render(){
  const owner=oldTasks?.closest('[data-gp-current]');
  const goalReading=v.name==='goals'?captureGoalReading(desk,v):null;
  const field=document.activeElement;
+ const plannerField=v.name==='calendar'&&v.tab==='planner'&&field?.matches('.pl-window-form input,.pl-query input')?field:null;
  const goalFocus=v.name==='goals'&&field?.id==='gp-query'?{start:field.selectionStart,end:field.selectionEnd}:null;
  syncLook(s);
  const project=v.name==='item'&&s.map.get(v.id)?.kind==='project'?projectModel(s,v.id):undefined;
@@ -465,7 +521,18 @@ function render(){
  if(v.name==='settings')bindSettingsPage(app,desk);
  document.body.dataset.screen=v.name;
  if(v.name==='calendar'){
-   if(v.tab==='planner')bindPlanner(app,desk);
+   if(v.tab==='planner'){
+     bindPlanner(app,desk);
+     if(plannerField){
+       const next=plannerField.matches('.pl-query input')?desk.querySelector('.pl-query input'):
+         desk.querySelector('.pl-window-form')?.elements.namedItem(plannerField.name);
+       if(next){
+         next.focus({preventScroll:true});
+         if(plannerField.selectionStart!=null)
+           next.setSelectionRange(plannerField.selectionStart,plannerField.selectionEnd,plannerField.selectionDirection);
+       }
+     }
+   }
    else{
      bindCalendarSummary(app,desk);
      if(!v.tab||v.tab==='week'||v.tab==='day')bindWeeklyGrid(app,desk);
@@ -680,7 +747,7 @@ function checkCalendar(){
  if(app.offline){session().then(()=>{connect();return refresh()}).catch(fault);return}
  if(document.hidden||!app.s||example)return;
  const old=app.s.today;
- const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:app.s.zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts().map(x=>[x.type,x.value]));
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:app.s.zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
  const day=[parts.year,parts.month,parts.day].join('-');
  if(app.v.name==='tasks'&&old===day)advanceTaskTimes(app,desk);
  if(isFolio(app.v)&&old===day&&app.v.folio?.now&&!dlg.open&&
@@ -692,6 +759,7 @@ function checkCalendar(){
  }
 }
 window.addEventListener('focus',checkCalendar);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkCalendar()});
 function clockTick(){
  const timers=desk.querySelectorAll('.timer-time');
  if(!timers.length||!app.s?.busy)return;
@@ -699,7 +767,12 @@ function clockTick(){
  for(const el of timers)el.textContent=[Math.floor(seconds/3600),Math.floor(seconds%3600/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
 setInterval(clockTick,1000);
-setInterval(checkCalendar,60000);
+// Align workspace day changes with the minute used by the planner clock,
+// rather than waiting until the second on which the tab was first opened.
+function scheduleCalendarCheck(){
+ setTimeout(()=>{scheduleCalendarCheck();checkCalendar()},60000-Date.now()%60000);
+}
+scheduleCalendarCheck();
 if(location.pathname==='/workspace-pane.html'&&window.parent===window){
   location.replace('/'+location.hash);
 }else{

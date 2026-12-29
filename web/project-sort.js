@@ -1,5 +1,5 @@
 export const projectSortDefaults=Object.freeze({
-  active:Object.freeze({key:'due',desc:false}),
+  active:Object.freeze({key:'start',desc:false}),
   need:Object.freeze({key:'follow',desc:false}),
   done:Object.freeze({key:'accepted',desc:true}),
   all:Object.freeze({key:'manual',desc:false})

@@ -489,6 +489,12 @@ if(type==='decide'){
        area('实际结果或卡点','note','',4,type==='read'?'':'required'),o=>save([{op:'activity',id,type:mode,...o}]),'保存',false,i.kind==='project'?'attempt':'');return
    }
    if(type==='timer'){
+     if(s.busy?.target===id&&i.kind==='project'){
+       return show('结束项目专注',projectCaption(i)+
+         brief('这段时间计入项目的实际活动和复盘，不会改变任务或项目状态。')+
+         area('本次做了什么（可选）','note','',3),
+         o=>save([{op:'activity',type:'stop',id,note:o.note}]),'保存并结束',false,'attempt');
+     }
      if(s.busy?.target===id)return show('结束计时',mono(i.details.private?'私密反馈':i.title)+area('这段时间完成了什么','note','',3)+
        (i.kind==='task'?box('同时将这项任务标记为完成','finish')+brief('结束和完成一起保存。不会重复建任务，也不会改动原日程或期限。'):''),
        o=>save([{op:'activity',type:'stop',id,note:o.note},...(o.finish?[{op:'state',id,rev:i.rev,state:'done'}]:[])]),'结束计时');

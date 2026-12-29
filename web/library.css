@@ -59,14 +59,28 @@
 .lib-locate{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 6px;padding:3px 12px;flex:none;border-bottom:1px solid var(--lib-rule);font-size:12px;color:var(--lib-muted)}
 .lib-locate .lib-act{margin-left:auto;padding-inline:3px}
 .lib-reader{padding:21px clamp(18px,3cqw,40px) 0;background:white}
-.lib-reader>header{max-height:42%;overflow:auto;scrollbar-width:thin;flex:none;padding:0 0 13px}
+.lib-reader>header{display:flex;flex-direction:column;max-height:42%;overflow:auto;scrollbar-width:thin;flex:none;padding:0 0 13px}
+.lib-reader>header>*{flex:none}
+.lib-reader>header:has([data-lib=summary][aria-expanded=true]){max-height:58%;flex-shrink:1}
 .lib-title,.lib-title>div,.lib-book,.lib-links,.lib-linked,.lib-linked a,.lib-editor-head,.lib-footer,.lib-alert,.lib-pair{display:flex;align-items:center;gap:6px;min-width:0}
 .lib-title{justify-content:space-between;gap:12px;margin-bottom:5px}
 .lib-title>div:last-child{gap:0;flex:none}
 .lib-meta{color:var(--lib-muted);font-size:12px;overflow-wrap:anywhere}
 .lib-meta span span{display:inline-block;max-width:100%}
 .lib-reader h2{font-family:"Segoe UI Variable","Microsoft YaHei UI",sans-serif;font-size:clamp(20px,2.2cqw,25px);font-weight:650;line-height:1.42;letter-spacing:.15px}
-.lib-summary{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;color:#536760;margin-top:8px;line-height:1.7}
+.lib-summary{min-width:0;font-size:13.5px;color:#536760;margin-top:7px;line-height:1.7}
+p.lib-summary,.lib-summary p{white-space:pre-wrap;overflow-wrap:anywhere}
+p.lib-summary>span,.lib-summary button>span:first-child{font-size:12px;color:var(--lib-muted);margin-right:9px}
+div.lib-summary{display:flex;flex-direction:column;flex-shrink:1;min-height:29px}
+div.lib-summary:has([aria-expanded=true]){min-height:96px}
+.lib-summary button{display:flex;align-items:center;flex:none;width:100%;min-height:29px;padding:0;text-align:left;border-radius:5px}
+.lib-summary button:hover{background:var(--wb-chosen,#e6f1ec)}
+.lib-summary .lib-brief{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.lib-summary-action,.lib-summary button svg{flex:none;color:var(--lib-green)}
+.lib-summary-action{font-size:12px;margin-left:9px}
+.lib-summary button[aria-expanded=true] .lib-brief{visibility:hidden}
+.lib-summary button[aria-expanded=true] svg{transform:rotate(180deg)}
+.lib-summary p{padding:3px 0;overflow:auto;scrollbar-width:thin}
 .lib-links{flex-wrap:wrap;margin-top:13px;gap:6px}
 .lib-links>.lib-act{border:1px dashed #cdd9d3;min-height:27px}
 .lib-links>.lib-folio{border-style:solid;border-color:#e0e8ed;color:#496578}
@@ -113,6 +127,8 @@
   .lib-stream{max-height:clamp(180px,33dvh,320px);overscroll-behavior:auto}
   .lib-reader{height:auto;min-height:510px;padding:13px 16px 0;scroll-margin-top:6px}
   .lib-reader>header{max-height:38dvh}
+  .lib-reader>header:has([data-lib=summary][aria-expanded=true]){max-height:max(280px,52dvh)}
+  div.lib-summary,.lib-summary button{min-height:34px}
   .lib-reader>[data-lib-text]{min-height:clamp(228px,40dvh,490px);font-size:16px}
   .lib-top{display:inline-flex}
   .lib-shortcut{display:none}

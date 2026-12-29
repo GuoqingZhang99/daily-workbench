@@ -1,4 +1,28 @@
 #review-toggle{display:flex;flex:none;align-items:center;gap:5px;padding-inline:7px;color:#44556c;background:white;border:1px solid #dce1ed;font-size:12px}
+#desk-view-switch{
+  display:inline-flex;flex:none;align-items:center;gap:5px;border-radius:7px;padding:4px 8px;
+  font-size:12px;font-weight:550;color:var(--wb-fg,#403bc4);background:var(--wb-chosen,#e9ebff)
+}
+#desk-view-switch:hover{box-shadow:inset 0 0 0 1px var(--wb-accent,#5452c0)}
+@media(min-width:451px) and (max-width:975px){
+  :root:not([data-apple-shell]) body>header:has(#desk-view-switch) #review-toggle span{display:none}
+  :root:not([data-apple-shell]) body>header:has(#desk-view-switch) .clock:not(button){display:none}
+  :root:not([data-apple-shell]) body>header #desk-view-switch{padding-inline:5px;font-size:11px}
+}
+@media(min-width:451px) and (max-width:800px){
+  :root:not([data-apple-shell]) body>header:has(#desk-view-switch) nav a:not([aria-current]) span{display:none}
+}
+@media(min-width:451px) and (max-width:600px){
+  :root:not([data-apple-shell]) body>header:has(#desk-view-switch) nav a[aria-current] span{display:none}
+  :root:not([data-apple-shell]) body>header:has(#desk-view-switch) nav a{min-width:16px;flex:1;padding-inline:2px}
+  :root:not([data-apple-shell]) body>header #desk-view-switch svg{display:none}
+}
+@media(max-width:450px){
+  :root:not([data-apple-shell]) body>header:has(#desk-view-switch) .clock:not(button){display:none}
+  :root:not([data-apple-shell]) body>header #desk-view-switch{grid-area:2/1;padding-inline:2px;gap:3px;font-size:11px}
+  body>header:has(#desk-view-switch):has(#desk-workspace-switch){grid-template-columns:1.12fr .94fr .52fr 1.22fr 1fr}
+  body>header:has(#desk-view-switch) #desk-workspace-switch{grid-area:2/2;font-size:10px;gap:2px;padding-inline:0}
+}
 #review-toggle:hover,#review-toggle[aria-expanded=true]{background:#e2f0ea;color:#225c4d;border-color:#d4e4dd}
 #review-rail,#review-dismiss{position:fixed;top:var(--review-top);bottom:0;left:0;z-index:2}
 #review-rail[hidden],#review-dismiss[hidden]{display:none}
@@ -11,6 +35,86 @@
 #review-rail a svg{flex:none}
 #review-edit{color:#2f665a;justify-content:flex-start;padding-inline:12px;width:100%;gap:9px;margin-top:6px}
 #review-edit:hover{background:#e3eee9}
+/* Shared miniature calendar. Keep the month outside the scrolling links. */
+#review-rail:has(>.apple-month):not([hidden]){
+  display:flex;flex-direction:column;overscroll-behavior:contain;
+  scrollbar-width:thin;overflow-x:hidden;
+}
+#review-rail:has(>.apple-month)>.review-title{flex:none}
+#review-rail>.review-scroll{
+  display:flex;flex-direction:column;flex:1 1 auto;min-height:66px;
+  overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--wb-dim,#597771) 32%,transparent) transparent;
+  scroll-padding-block:4px;padding-bottom:2px;
+}
+#review-rail>.review-scroll>*{flex:none}
+#review-rail .apple-month{
+  --month-ink:var(--wb-ink,#213936);--month-dim:var(--wb-dim,#52695e);
+  --month-mid:var(--month-ink);--month-today:#d9313c;
+  --month-accent:var(--wb-fg,#145e50);--month-band:var(--wb-chosen,#d8ede4);
+  --month-rule:var(--wb-stroke,#d9e4de);--month-size:26px;
+  align-self:center;flex:none;width:calc(100% - 10px);max-width:204px;
+  padding:6px 0 11px;border-bottom:1px solid var(--month-rule);
+  font-variant-numeric:tabular-nums;
+}
+:root #review-rail .apple-month .apple-month-title{
+  display:flex;align-items:center;gap:1px;padding:0 2px;margin-bottom:6px;
+}
+:root #review-rail .apple-month .apple-month-title strong{
+  font-size:13px;font-weight:620;color:var(--month-ink);white-space:nowrap;margin-right:auto;
+}
+:root #review-rail .apple-month .apple-month-title button{
+  border-radius:12px;min-width:22px;height:24px;padding:0 3px;
+  background:transparent;color:var(--month-mid);font-size:11.5px;
+}
+:root #review-rail .apple-month .apple-month-title button:first-of-type svg{transform:rotate(180deg)}
+:root #review-rail .apple-month .apple-month-title button:nth-of-type(2){color:var(--month-accent)}
+:root #review-rail .apple-month .apple-month-title button:disabled{opacity:.45;cursor:default}
+#review-rail .apple-month-days,#review-rail .apple-month-row{
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+  align-items:center;justify-items:center;text-align:center;
+}
+#review-rail .apple-month-days{row-gap:3px}
+#review-rail .apple-month-row{grid-column:1/-1;width:100%;border-radius:18px}
+#review-rail .apple-week-band{background:var(--month-band)}
+#review-rail .apple-month-days>span{color:var(--month-dim);font-size:11px;padding-bottom:2px}
+:root #review-rail .apple-month .apple-month-days button{
+  color:var(--month-ink);background:transparent;box-sizing:border-box;
+  border:none;border-radius:50%;padding:0;width:min(100%,var(--month-size));
+  height:auto;min-width:0;aspect-ratio:1;font-size:12px;line-height:1;
+}
+:root #review-rail .apple-month .apple-month-days button.apple-outside{color:var(--month-dim)}
+:root #review-rail .apple-month .apple-month-days button.apple-this-week{color:var(--month-accent)}
+:root #review-rail .apple-month .apple-month-days button[aria-pressed=true]{
+  font-weight:620;box-shadow:inset 0 0 0 1.5px var(--month-accent);
+}
+:root #review-rail .apple-month .apple-month-days button[aria-current=date]{
+  color:white;background:var(--month-today);font-weight:650;box-shadow:none;
+}
+:root #review-rail .apple-month button:enabled:hover{
+  outline:1px solid var(--month-accent);outline-offset:-1px;
+}
+:root #review-rail .apple-month button:focus-visible{
+  outline:2px solid var(--month-ink);outline-offset:0;
+}
+@media(max-height:875px){
+  #review-rail .apple-month{--month-size:24px;padding-block:3px 8px}
+  #review-rail .apple-month-days{row-gap:2px}
+}
+@media(max-height:680px){
+  #review-rail .apple-month{--month-size:22px;padding-block:1px 6px}
+  #review-rail .apple-month-days{row-gap:1px}
+  :root #review-rail .apple-month .apple-month-title{margin-bottom:2px}
+  #review-rail>.review-scroll>p{margin-block:6px}
+}
+@media(max-height:450px){
+  #review-rail:has(>.apple-month):not([hidden]){padding-block:5px}
+  #review-rail>.review-scroll{min-height:36px}
+  #review-rail>.review-scroll>p{display:none}
+  #review-rail .apple-month{--month-size:20px}
+  #review-rail .apple-month-days{row-gap:0}
+  #review-rail:has(>.apple-month)>.review-title{min-height:25px;padding-block:3px}
+}
 #review-theme{flex:none;width:28px;padding:0;background:#fff;border:1px solid #dce1ed;color:#475b78}
 #review-theme[hidden]{display:none}
 #review-theme:hover{background:#e9ecfb;color:#424dc6}

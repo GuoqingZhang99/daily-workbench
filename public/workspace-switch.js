@@ -74,7 +74,117 @@ export function trialControl(mode,index){
   return trialControls.get(mode)?.[index];
 }
 
-export function mountWorkspace({rail,activeLayout}){
+export function calendarDay(value){
+  return typeof value==='string'&&/^(19|20|21)\d\d-\d\d-\d\d$/.test(value)&&
+    Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+}
+function unfinished(doc,replacePane=false){
+  if(!doc)return false;
+  // Full page changes use the library's own beforeunload guard. Replacing
+  // one iframe does not fire it, so ask the same model about ALL its drafts.
+  if(replacePane&&doc.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-drafts',{cancelable:true})))return true;
+  if(doc.querySelector('dialog[open] form,.inline-form,[contenteditable=true]:focus'))return true;
+  if([...doc.querySelectorAll('.pl-window-form input[data-applied]')].some(el=>el.value!==el.dataset.applied))return true;
+  return [...doc.querySelectorAll('textarea:not([data-lib-text]),input[name=title],input[name=quick],input[name=t]')]
+    .some(el=>!el.readOnly&&!el.closest('dialog:not([open])')&&el.value!==el.defaultValue);
+}
+function calendarRoute(key){
+  return key==='calendar'||key==='calendar/planner';
+}
+// The optional companion renderer runs on the same loopback host. The two
+// origins cannot share session storage. Carry only bounded view coordinates
+// in a one-use fragment, then restore the ordinary bookmark before loading.
+export function readViewPosition(fragment){
+  const [key,coords,extra]=fragment.split('~');
+  if(extra!==undefined||!coords||coords.length>90)return;
+  const [layout,rail,day,minute,mode,density,full,home,from,until,other]=coords.split(',');
+  if(other!==undefined||!layoutById.has(layout)||(!workspaceBookmark(key)&&key!==layout)||
+     !['','1','0'].includes(rail)||day&&!calendarDay(day)||
+     minute&&(!/^\d{1,4}$/.test(minute)||Number(minute)>1440)||
+     !['','day','week','agenda'].includes(mode)||!['','relaxed','compact'].includes(density)||
+     !['1','0'].includes(full)||home&&!calendarDay(home))return;
+  if((from||until)&&(!/^\d{1,4}$/.test(from)||!/^\d{1,4}$/.test(until)||
+     Number(from)>=Number(until)||Number(until)>1440))return;
+  const calendar=calendarRoute(entrySection(key))&&day?{date:day}:null;
+  if(calendar){
+    if(density)calendar.calendarDensity=density;
+    if(minute)calendar.initialMinute=Number(minute);
+    if(key==='calendar/planner'){
+      calendar.planMode=mode||'week';
+      calendar.planAllDay=full==='1';
+      if(from)calendar.planWindow={start:Number(from),end:Number(until)};
+    }
+  }
+  return {key,layout,rail,calendar,home:home||''};
+}
+export let initialLayoutDay='';
+async function viewReady(){
+  try{
+    const result=await fetch('/?view-check=1',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500)});
+    if(!result.ok)return false;
+    if(result.headers.get('content-type')?.startsWith('application/json'))return (await result.json()).ready===true;
+    // A desk already running during the upgrade serves its normal HTML.
+    return (await result.text()).includes('data-live-desk');
+  }catch{return false}
+}
+function mountViewSwitch({rail,activeLayout,currentPane,currentDay}){
+  const ports=profile.viewPorts,root=document.documentElement;
+  if(!ports||!root.hasAttribute('data-live-desk')||root.hasAttribute('data-example-desk')||
+     location.protocol!=='http:'||location.hostname!=='127.0.0.1')return;
+  const apple=root.hasAttribute('data-ap-shared');
+  if(Number(location.port)!==(apple?ports.apple:ports.regular))return;
+  const target=apple?ports.regular:ports.apple,overlay=matchMedia('(max-width:950px)');
+  const initial=readViewPosition(location.hash.slice(1));
+  if(initial){
+    history.replaceState({deskLayout:initial.layout},'','#'+initial.key);
+    initialLayoutDay=initial.home;
+    if(initial.rail&&!overlay.matches&&rail.hidden===(initial.rail==='1'))document.getElementById('review-toggle').click();
+    root.dataset.arrivedFromView='';
+  }
+  const button=document.createElement('button'),name=apple?profile.viewNames.regular:profile.viewNames.apple;
+  button.type='button';button.id='desk-view-switch';
+  button.setAttribute('aria-label','切换到'+name);
+  button.title='切换到'+name+' · 共用当前工作区数据';
+  button.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg><span></span>';
+  button.lastElementChild.textContent=name;
+  document.querySelector('body>header .clock').before(button);
+  button.onclick=async()=>{
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      if(!await viewReady()){
+        const notice=document.createElement('div');
+        notice.className='trial-notice';notice.setAttribute('role','status');
+        notice.textContent=name+'暂未连接，已保留当前页面。请检查本机服务后重试。';
+        document.querySelector('.trial-notice:not(.completion-offer)')?.remove();
+        document.body.append(notice);setTimeout(()=>notice.remove(),5500);
+        return;
+      }
+      if([...document.querySelectorAll('iframe')].some(f=>unfinished(f.contentDocument))&&
+         !window.confirm('还有未保存的编辑。放弃这些编辑并切换界面吗？'))return;
+      await window.workbench?.flush();
+      const layout=activeLayout(),key=workspaceBookmark(location.hash.slice(1))||layout;
+      const page=calendarRoute(entrySection(key))?currentPane()?.contentDocument:null;
+      const date=page?.querySelector('#date-jump')?.value;
+      const grid=page?.querySelector('.wg-plot,.pl-grid');
+      const start=Number(grid?.dataset.wgStart??grid?.dataset.plStart);
+      const end=Number(grid?.dataset.wgEnd??grid?.dataset.plEnd);
+      const pad=grid?.closest('.wg-grid.week')?grid.offsetTop:0;
+      const minute=grid?.clientHeight?Math.round(start+Math.max(0,grid.parentElement.scrollTop-pad)*(end-start)/grid.clientHeight):'';
+      const planner=page?.querySelector('[data-plan-root]');
+      const density=planner?.dataset.planDensity??page?.querySelector('[data-wg-action=density]')?.value;
+      const coords=[layout,overlay.matches?'':Number(!rail.hidden),date,minute,planner?.dataset.plView,
+        density,Number(planner?.dataset.planAllDay==='true'),currentDay(),planner?.dataset.windowStart,planner?.dataset.windowEnd].join(',');
+      const destination=new URL('/',location.origin);
+      destination.port=String(target);
+      destination.hash=key+'~'+coords;
+      if(!readViewPosition(destination.hash.slice(1)))destination.hash=key;
+      location.assign(destination.href);
+    }finally{button.disabled=false}
+  };
+  return initial?.calendar;
+}
+export function mountWorkspace({rail,activeLayout,month}){
   const supported=document.documentElement.hasAttribute('data-workspace-pane');
   const example=document.documentElement.hasAttribute('data-example-desk');
   const library=example?'示例库':'个人库';
@@ -96,7 +206,13 @@ export function mountWorkspace({rail,activeLayout}){
   view.innerHTML='<div id="workspace-status" role="status"><span></span><button type="button" id="workspace-retry">重试</button></div>';
   document.body.append(view);
   const status=view.querySelector('#workspace-status'),retry=view.querySelector('button');
-  let pane,ready=false,route='',pending='',initial='',timeout,focus;
+  let pane,ready=false,route='',pending='',initial='',timeout,focus,calendarStart;
+  let homeDay;
+  calendarStart=mountViewSwitch({rail,activeLayout,currentPane:()=>pane,currentDay:()=>homeDay?.date});
+  window.addEventListener('desk:home-date',event=>{
+    homeDay=event.detail;
+    if(!calendarRoute(route))month?.update(homeDay);
+  });
   function address(bookmark=''){
     if(!document.documentElement.hasAttribute('data-live-desk'))return;
     if(!bookmark&&!workspaceBookmark(location.hash.slice(1)))return;
@@ -131,6 +247,7 @@ export function mountWorkspace({rail,activeLayout}){
     document.title=document.querySelector('body > iframe.show')?.title||
       (document.documentElement.hasAttribute('data-live-desk')?'日常工作台':'试用排版')+' · '+layoutById.get(activeLayout()).name;
     document.body.classList.remove('workspace-active');
+    if(homeDay)month?.update(homeDay);
     window.dispatchEvent(new Event('desk:show-home'));
     sync();
     if(restore&&focus?.isConnected){
@@ -153,6 +270,13 @@ export function mountWorkspace({rail,activeLayout}){
     pane?.remove();
     pane=document.createElement('iframe');
     pane.id='workspace-pane';pane.title=library+' · '+pages.get(route);
+    // Keep the target day in this tab only. A calendar selection is a view
+    // change, never an edit or part of a shareable sidebar bookmark.
+    if(calendarRoute(route)&&calendarStart)pane.calendarStart=calendarStart;
+    calendarStart=null;
+    pane.addEventListener('desk:calendar-date',event=>{
+      if(event.currentTarget===pane&&!view.hidden)month?.update(event.detail);
+    });
     pane.referrerPolicy='no-referrer';
     // Restoring overlapping slots requires confirmation. Reference links
     // may open a separate tab, but the pane cannot replace the workbench.
@@ -179,6 +303,7 @@ export function mountWorkspace({rail,activeLayout}){
     if(!section)return;
     if(!route)focus=document.querySelector('body > iframe.show')?.returnFocus;
     route=section;
+    if(!calendarRoute(route)&&homeDay)month?.update(homeDay);
     address(workspaceBookmark(key)||section);
     view.hidden=false;
     if(!home.isConnected)(again||calendar).after(home);
@@ -219,13 +344,7 @@ export function mountWorkspace({rail,activeLayout}){
   const changeLibrary=document.getElementById('desk-workspace-switch');
   async function switchTo(section){
     if(!changeLibrary||changeLibrary.disabled)return;
-    const editing=[...document.querySelectorAll('iframe')].some(frame=>{
-      const doc=frame.contentDocument;
-      if(!doc)return false;
-      if(doc.querySelector('dialog[open] form,.inline-form,[contenteditable=true]:focus'))return true;
-      return [...doc.querySelectorAll('textarea,input[name=title],input[name=quick],input[name=t]')]
-        .some(el=>el.value.trim()&&el.value!==el.defaultValue);
-    });
+    const editing=[...document.querySelectorAll('iframe')].some(frame=>unfinished(frame.contentDocument));
     if(editing&&!window.confirm('还有未提交的输入，切换工作区会放弃草稿。继续切换吗？'))return;
     changeLibrary.disabled=true;
     try{
@@ -277,6 +396,24 @@ export function mountWorkspace({rail,activeLayout}){
   function dismissNarrow(){
     if(!rail.hidden&&matchMedia('(max-width:950px)').matches)document.getElementById('review-toggle')?.click();
   }
+  rail.addEventListener('desk:pick-date',event=>{
+    const day=event.detail;
+    if(!calendarDay(day))return;
+    const doc=pane?.contentDocument;
+    const jump=calendarRoute(route)&&!pending&&doc?.querySelector('#date-jump');
+    if(unfinished(doc,!jump)){
+      if(!window.confirm('日历或当前页面还有未保存的编辑。放弃这些编辑并切换日期吗？'))return;
+      for(const dialog of doc.querySelectorAll('dialog[open]'))dialog.close();
+    }
+    dismissNarrow();
+    if(jump){
+      jump.value=day;
+      jump.dispatchEvent(new Event('change',{bubbles:true}));
+      return;
+    }
+    calendarStart={date:day};
+    open('calendar/month');
+  });
   rail.addEventListener('click',event=>{
     const a=event.target.closest('a[href]');
     if(!a)return;

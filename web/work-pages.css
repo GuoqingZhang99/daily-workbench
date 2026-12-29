@@ -289,10 +289,47 @@ body[data-screen=item] .project-detail .backline+.page-head h1{
 .project-detail .pd-heading{gap:4px 9px}
 .project-detail .pd-heading h1{min-width:0; margin:0; overflow-wrap:anywhere}
 .project-detail .pd-heading .pill{font-size:11.5px; padding:2px 7px; white-space:normal; overflow-wrap:anywhere}
+.project-detail .pd-state{
+  display:inline-flex; align-items:center; flex:none; min-height:32px; padding:0; border-radius:7px;
+}
+.project-detail .pd-state .pill{
+  min-height:28px; padding:2px 9px; gap:7px; font-size:12px; font-weight:600;
+  border:1px solid color-mix(in srgb,currentColor 20%,transparent);
+}
+.project-detail .pd-state .pill::after{
+  content:""; width:6px; height:6px; margin:-3px 1px 0 0;
+  border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg);
+}
+.project-detail .pd-state:is(:hover,:focus-visible) .pill{border-color:currentColor}
+.project-detail .pd-state:focus-visible{outline:2px solid var(--pd-fg); outline-offset:2px}
+@media (pointer:coarse){
+  .project-detail .pd-state{min-height:40px}
+  .project-detail .pd-state .pill{min-height:32px; padding-inline:11px}
+}
 .project-detail .pd-overview{gap:4px 18px; color:var(--pd-sub); font-size:12px}
 .project-detail .pd-overview:not(:has(span)){display:none}
 .project-detail .pd-meta{gap:2px 12px}
 .project-detail .pd-meta:not(:has(span)){display:none}
+.project-detail .pd-focus{display:flex; align-items:center; flex-wrap:wrap; gap:3px 9px; min-width:0}
+.project-detail .pd-focus .btn{
+  min-height:30px; gap:5px; padding:4px 9px; border-radius:6px; font-size:12px;
+  background:var(--wb-chosen); color:var(--pd-fg);
+}
+.project-detail .pd-focus .btn>svg{width:14px; height:14px}
+.project-detail .pd-focus .btn:enabled:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px currentColor}
+.project-detail .pd-focus .btn:disabled{color:var(--pd-sub); background:var(--pd-soft); cursor:not-allowed; opacity:1}
+.project-detail .pd-focus-note span{display:block; color:var(--pd-ink)}
+@container project-detail (min-width:661px){
+  .project-detail .page-head:has(.pd-focus) .pd-controls{grid-row:1}
+  .project-detail .pd-overview:has(.pd-focus){grid-column:1/-1}
+  .project-detail :is(.pd-counts,.pd-meta:has(span))+.pd-focus{
+    border-inline-start:1px solid var(--pd-line); padding-inline-start:16px;
+  }
+}
+@container project-detail (max-width:660px){
+  .project-detail .pd-focus{flex-basis:100%}
+  .project-detail .pd-focus .btn{min-height:34px}
+}
 .project-detail .pd-controls{gap:6px; justify-content:flex-end; grid-column:2; grid-row:1 / span 2}
 .project-detail .pd-controls .btn{
   gap:5px; min-height:32px; height:32px; padding:4px 10px; font-size:13px; border-radius:6px;
@@ -518,6 +555,10 @@ body[data-screen=item] .project-detail .backline+.page-head h1{
   .project-detail .pd-controls{grid-row:3; grid-column:1}
   .project-detail .pd-grid{gap:10px}
   .project-detail .pd-grid .panel>.phead{min-height:30px}
+}
+@container project-detail (max-width:340px){
+  .project-detail .page-head{row-gap:3px}
+  .project-detail .pd-counts progress{width:14cqi}
 }
 @container project-detail (max-width:310px){
   .project-detail .pd-controls .btn{gap:3px; padding:3px 5px}

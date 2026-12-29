@@ -15,12 +15,12 @@ function modelRequest(data){
   return {provider,allowExternal:false};
 }
 
-export function deskServer({root,port,host,store,ai,connectGoogle=true,calendarLayer,extensions}={}){
+export function deskServer({root,port,host,store,ai,connectGoogle=true,calendarLayer,extensions,viewReady}={}){
   return createDeskHttp({host,port,release,open(){
     const s=store||new Store(root,{extensions,port:0});
     try{
       if(store&&extensions&&!s.extension)s.extension=extensions(s);
-      return {store:s,folio:s.extension,includeFolioLog:true,ai,modelRequest,connections:true,
+      return {store:s,folio:s.extension,includeFolioLog:true,ai,modelRequest,connections:true,viewReady,
         calendar:calendarLayer||new CalendarLayer(s,{enabled:connectGoogle}),
         listening:actualPort=>ensureManagedView(s.bodies.root,actualPort)};
     }catch(error){

@@ -1,0 +1,426 @@
+/* Scoped to the Apple shell. Pane and home layouts keep their own CSS. */
+:root[data-apple-shell] {
+  --apple-rail:196px;
+  --apple-glass:rgb(249 251 255 / .78);
+  --apple-rail-glass:rgb(245 248 253 / .59);
+  --apple-backing:#e1eaf8;
+  --apple-ink:#1c1d23;
+  --apple-mid:#3d424d;
+  --apple-dim:#606879;
+  --apple-edge:rgb(40 48 80 / .108);
+  --apple-rim:rgb(255 255 255 / .80);
+  --apple-fill:#e9edf5;
+  --apple-selected:#fff;
+  --apple-hover:rgb(21 37 71 / .06);
+  --apple-blue:#0860c4;
+  --apple-accent:var(--apple-blue);
+  --apple-wash:#cfe4ff;
+  --apple-now:#dc343c;
+  --apple-shadow:0 1px 2px #15233b12,0 2px 7px #15233b0a;
+}
+:root[data-apple-shell][data-wb-surface=dark] {
+  --apple-glass:rgb(36 37 44 / .84);
+  --apple-rail-glass:rgb(33 36 45 / .70);
+  --apple-backing:#202b3d;
+  --apple-ink:#f6f6fa;
+  --apple-mid:#d9dce5;
+  --apple-dim:#aeb4c3;
+  --apple-edge:#e6ebff1d;
+  --apple-rim:#ffffff12;
+  --apple-fill:#30313b;
+  --apple-selected:#44464f;
+  --apple-hover:#edefff13;
+  --apple-blue:#80bcff;
+  --apple-wash:#214978;
+  --apple-now:#db343e;
+  --apple-shadow:0 1px 2px #0004,0 2px 8px #0002;
+}
+:root[data-apple-shell][data-wb-palette]:not([data-wb-palette=original]) {
+  --apple-accent:var(--wb-fg);
+  --apple-wash:color-mix(in srgb,var(--wb-fg) 14%,var(--wb-panel));
+}
+:root[data-apple-shell] body {
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;
+  font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+  background:var(--apple-backing);
+  color:var(--apple-ink);
+}
+:root[data-apple-shell] body>header {
+  display:flex;
+  position:relative;
+  flex:none;
+  align-items:center;
+  justify-content:flex-start;
+  width:100%;
+  height:50px;
+  min-height:50px;
+  padding:0 16px;
+  gap:4px;
+  background:var(--apple-glass)!important;
+  color:var(--apple-ink);
+  border:0;
+  box-shadow:inset 0 -1px var(--apple-edge),inset 0 1px var(--apple-rim);
+  -webkit-backdrop-filter:blur(32px) saturate(170%);
+  backdrop-filter:blur(32px) saturate(170%);
+  z-index:4;
+}
+:root[data-apple-shell] body>header button[hidden] {display:none}
+:root[data-apple-shell] body>header :is(#review-toggle,#review-theme,#apple-surface,#live-calendar,#again,#review-home,#review-desk) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  height:32px;
+  min-width:32px;
+  padding:0;
+  gap:6px;
+  font-size:13px;
+  line-height:1.2;
+  color:var(--apple-mid);
+  background:transparent;
+  border:0;
+  box-shadow:none;
+  border-radius:20px;
+}
+:root[data-apple-shell] body>header :is(#review-toggle,#review-theme,#apple-surface,#live-calendar,#again,#review-home,#review-desk)[hidden] {display:none}
+:root[data-apple-shell] body>header #review-desk {
+  order:-2;
+  font-size:16px;
+  font-weight:630;
+  color:var(--apple-ink);
+  letter-spacing:-.25px;
+  gap:10px;
+  padding:0 6px 0 3px;
+  border-radius:8px;
+}
+:root[data-apple-shell] #review-desk svg {color:var(--apple-accent)}
+:root[data-apple-shell] body>header #review-toggle {order:-1;margin-inline:3px 8px}
+:root[data-apple-shell] #apple-chrome button#review-toggle[aria-expanded] {
+  color:var(--apple-mid)!important;
+  background:transparent!important;
+}
+:root[data-apple-shell] body>header :is(#review-theme,#apple-surface,#again,#review-toggle) {width:32px}
+:root[data-apple-shell] body>header :is(#again,#review-toggle) span,
+:root[data-apple-shell] body>header :is(#again,#review-home)::before {display:none;content:none}
+:root[data-apple-shell] body>header #review-toggle svg,
+:root[data-apple-shell] body>header #review-theme svg {width:18px;height:18px}
+:root[data-apple-shell] body>header .clock {
+  display:inline-flex;
+  grid-area:auto;
+  width:auto;
+  height:22px;
+  flex:none;
+  gap:6px;
+  justify-content:flex-start;
+  align-items:center;
+  font-size:12px;
+  color:var(--apple-dim);
+  font-weight:450;
+  white-space:nowrap;
+  margin-right:auto;
+}
+:root[data-apple-shell] body>header .clock i {
+  display:block;
+  width:6px;height:6px;
+  background:var(--apple-accent);
+  border-radius:50%;
+}
+:root[data-apple-shell] body>header .clock span {display:inline}
+:root[data-apple-shell][data-ap-shared] #apple-chrome .clock {
+  font-weight:600;
+  color:#04644d;
+}
+:root[data-apple-shell][data-ap-shared][data-wb-surface=dark] #apple-chrome .clock {color:#75dec4}
+:root[data-apple-shell][data-ap-shared] #apple-chrome .clock i {background:currentColor}
+:root[data-apple-shell] body>header nav {
+  position:absolute;
+  left:50%;
+  top:50%;
+  transform:translate(-50%,-50%);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:2px;
+  overflow:auto;
+  scrollbar-width:none;
+  max-width:calc(100% - 524px);
+  width:max-content;
+  padding:3px;
+  border:1px solid var(--apple-edge);
+  background:var(--apple-fill);
+  border-radius:24px;
+  box-shadow:0 1px 0 var(--apple-rim);
+}
+:root[data-apple-shell] body>header nav a {
+  flex:1 0 auto;
+  min-width:0;
+  max-width:none;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:6px;
+  font-size:13px;
+  color:var(--apple-mid);
+  padding:0 clamp(8px,calc(1.85vw - 11px),18px);
+  height:29px;
+  border-radius:20px;
+}
+:root[data-apple-shell] body>header nav a small {
+  opacity:1;
+  font-size:11px;
+  font-weight:450;
+  color:var(--apple-dim);
+}
+:root[data-apple-shell] body>header nav a span {display:inline}
+:root[data-apple-shell] body>header nav a:hover {background:var(--apple-hover);color:var(--apple-ink)}
+:root[data-apple-shell] #apple-chrome nav[aria-label] a[aria-current] {
+  font-weight:620;
+  color:var(--apple-accent)!important;
+  background:var(--apple-selected)!important;
+  box-shadow:var(--apple-shadow),0 0 0 .5px var(--apple-edge),inset 0 1px 0 var(--apple-rim);
+}
+:root[data-apple-shell] #apple-chrome nav[aria-label] a[aria-current] small {
+  color:inherit!important;
+  background:transparent!important;
+}
+:root[data-apple-shell] #apple-chrome #live-calendar {
+  color:var(--apple-mid)!important;
+  background:transparent!important;
+  padding:0 8px;
+}
+:root[data-apple-shell] #apple-chrome #live-calendar:is([aria-current],[data-apple-section]) {color:var(--apple-accent)!important}
+:root[data-apple-shell] #apple-chrome #review-theme {
+  color:var(--apple-mid);
+  background:transparent;
+}
+:root[data-apple-shell] body>header #review-home {
+  order:3;
+  background:var(--apple-selected);
+  color:var(--apple-ink);
+  font-weight:500;
+  padding:0 12px 0 10px;
+  margin-left:5px;
+  box-shadow:0 0 0 .5px var(--apple-edge),var(--apple-shadow);
+}
+:root[data-apple-shell] body>header #review-home svg {transform:rotate(180deg)}
+:root[data-apple-shell] #apple-chrome :is(#review-toggle,#review-theme,#apple-surface,#live-calendar,#review-home,#again,#review-desk):enabled:hover {
+  color:var(--apple-accent)!important;
+  background:var(--apple-hover)!important;
+}
+:root[data-apple-shell] body>header #again:disabled {opacity:.46}
+:root[data-apple-shell] body>header :is(a,button):focus-visible,
+:root[data-apple-shell] #review-rail :is(a,button):focus-visible {
+  outline:2px solid var(--apple-accent);
+  outline-offset:-2px;
+}
+
+:root[data-apple-shell] #review-rail:not([hidden]) {
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  width:min(var(--apple-rail),82vw);
+  padding:17px 11px 10px;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--apple-dim) 35%,transparent) transparent;
+  background:var(--apple-rail-glass)!important;
+  color:var(--apple-ink);
+  border-right:1px solid var(--apple-edge)!important;
+  box-shadow:inset -1px 0 var(--apple-rim);
+  -webkit-backdrop-filter:blur(32px) saturate(165%);
+  backdrop-filter:blur(32px) saturate(165%);
+}
+:root[data-apple-shell] #review-rail>:not(.review-scroll) {flex:none}
+:root[data-apple-shell] #review-rail p {
+  color:var(--apple-dim);margin:0 10px 7px;font-size:12px;line-height:18px;font-weight:600;
+}
+:root[data-apple-shell] #review-rail .review-links {display:grid;gap:2px;grid-template-columns:minmax(0,1fr)}
+:root[data-apple-shell] #review-rail :is(a,#review-edit) {
+  display:flex;justify-content:flex-start;align-items:center;
+  padding:0 11px;
+  gap:11px;
+  min-width:0;
+  min-height:35px;
+  line-height:1.4;
+  border-radius:10px;
+  color:var(--apple-ink);
+  font-size:14px;
+  font-weight:400;
+  background:transparent;
+  box-shadow:none;
+}
+:root[data-apple-shell] #review-rail :is(a,#review-edit) svg {
+  flex:none;width:17px;height:17px;color:var(--apple-accent);
+}
+:root[data-apple-shell] #review-rail :is(a,#review-edit):hover {background:var(--apple-hover);color:var(--apple-ink)}
+:root[data-apple-shell] #review-rail :is(a,#review-edit):is([aria-current=page],[data-apple-section]) {
+  color:var(--apple-accent);
+  background:var(--apple-wash);
+  font-weight:630;
+  box-shadow:none;
+}
+:root[data-apple-shell] #review-rail #review-edit {
+  color:var(--apple-dim);font-size:13px;margin:7px 0 10px;
+}
+:root[data-apple-shell] #review-rail #review-edit svg {color:var(--apple-dim);width:16px;height:16px}
+:root[data-apple-shell] #review-rail footer {
+  margin:auto 6px 0;
+  padding:12px 3px 5px;
+  font-size:11.5px;
+  line-height:1.6;
+  color:var(--apple-dim);
+  border-top:1px solid var(--apple-edge);
+}
+:root[data-apple-shell] #review-rail .apple-month {
+  --month-ink:var(--apple-ink);--month-mid:var(--apple-mid);--month-dim:var(--apple-dim);
+  --month-accent:var(--apple-accent);--month-band:var(--apple-wash);
+  --month-today:var(--apple-now);--month-rule:var(--apple-edge);
+  width:calc(100% - 6px);
+  padding-top:0;
+  margin-bottom:12px;
+}
+:root[data-apple-shell] #review-dismiss {background:#1017283d}
+:root[data-apple-shell] #workspace-status {background:var(--wb-base);color:var(--apple-mid)}
+:root[data-apple-shell] .trial-notice {border-radius:14px;box-shadow:0 5px 26px #10172829}
+:root[data-apple-shell] :is(#wb-picker,.rail-editor) {border-radius:18px}
+:root[data-apple-shell] #wb-picker {--wb-stroke:var(--apple-edge)}
+
+@media(min-width:951px){
+  :root[data-apple-shell] body.review-open>:is(iframe.show,#workspace-view) {
+    margin-left:var(--apple-rail);
+    width:calc(100% - var(--apple-rail));
+  }
+}
+@media(max-height:875px){
+  :root[data-apple-shell] #review-rail:not([hidden]) {padding-top:12px}
+  :root[data-apple-shell] #review-rail :is(a,#review-edit) {min-height:32px}
+  :root[data-apple-shell] #review-rail .review-links {gap:1px}
+  :root[data-apple-shell] #review-rail .apple-month {margin-bottom:9px}
+}
+@media(max-height:450px){
+  :root[data-apple-shell] #review-rail:not([hidden]) {padding-block:4px}
+  :root[data-apple-shell] #review-rail .apple-month {margin-bottom:4px}
+}
+@media(max-width:1199px){
+  :root[data-apple-shell] body>header {height:48px;min-height:48px;padding:0 12px;gap:3px}
+  :root[data-apple-shell] #apple-chrome #live-calendar {width:32px;padding:0}
+  :root[data-apple-shell] body>header #live-calendar span {display:none}
+  :root[data-apple-shell] body>header nav {max-width:calc(100% - 484px)}
+  :root[data-apple-shell] body>header nav a {padding-inline:clamp(7px,calc(2.5vw - 18px),12px)}
+}
+@media(max-width:1050px){
+  :root[data-apple-shell] body>header {padding:0 9px}
+  :root[data-apple-shell] body>header nav {max-width:calc(100% - 461px)}
+  :root[data-apple-shell] body>header nav a {padding-inline:13px}
+  :root[data-apple-shell] body>header nav a small {display:none}
+  :root[data-apple-shell] body>header #review-home {margin-left:2px;padding-inline:8px}
+  :root[data-apple-shell] body>header #review-toggle {margin-inline:1px 5px}
+}
+@media(max-width:950px){
+  :root[data-apple-shell] #review-rail:not([hidden]) {
+    --apple-rail:235px;
+    background:color-mix(in srgb,var(--apple-glass) 28%,var(--wb-base) 72%)!important;
+    box-shadow:8px 8px 28px #0f162628;
+  }
+  :root[data-apple-shell] body>header #review-desk span {display:none}
+  :root[data-apple-shell] body>header #review-desk {padding:0;width:32px}
+  :root[data-apple-shell] body>header nav {max-width:calc(100% - 430px)}
+  :root[data-apple-shell] body>header nav a {padding-inline:clamp(6px,calc(4vw - 24px),14px)}
+  :root[data-apple-shell] body>header #review-toggle {order:-3}
+}
+@media(max-width:900px){
+  :root[data-apple-shell] body>header #review-home span {display:none}
+  :root[data-apple-shell] body>header #review-home {padding:0;width:32px}
+  :root[data-apple-shell] body>header nav {max-width:calc(100% - 380px)}
+  :root[data-apple-shell] body>header nav a {font-size:12px;padding-inline:clamp(4px,calc(4vw - 23px),10px)}
+}
+@media(max-width:675px){
+  :root[data-apple-shell] body>header {
+    height:85px;min-height:85px;
+    padding:3px 10px 4px;
+    display:flex;
+    align-items:flex-start;
+    gap:4px;
+  }
+  :root[data-apple-shell] body>header .clock {height:36px}
+  :root[data-apple-shell] body>header :is(#review-toggle,#review-theme,#apple-surface,#live-calendar,#review-home,#again,#review-desk) {min-height:36px;width:36px}
+  :root[data-apple-shell] body>header nav {
+    width:calc(100% - 20px);
+    max-width:none;
+    transform:translateX(-50%);
+    top:auto;bottom:6px;
+    padding:2px;
+    gap:0;
+  }
+  :root[data-apple-shell] body>header nav a {height:30px;padding:0 4px;flex:1 0 auto}
+  :root[data-apple-shell] body>header #review-desk {width:auto;padding:0 3px}
+  :root[data-apple-shell] body>header #review-desk span {display:inline}
+  :root[data-apple-shell] body>header #review-toggle {margin-inline:0}
+  :root[data-apple-shell] body>header #review-home {margin-left:0}
+  :root[data-apple-shell] body>header #review-home svg {width:18px;height:18px}
+}
+@media(max-width:465px){
+  :root[data-apple-shell] body>header #review-desk span {display:none}
+  :root[data-apple-shell] body>header #review-desk {padding:0;width:35px}
+  :root[data-apple-shell] body>header .clock {font-size:11px}
+}
+@media(min-width:340px) and (max-width:465px),(min-width:676px) and (max-width:950px){
+  :root[data-apple-shell][data-ap-shared] #apple-chrome #review-desk {
+    width:auto;padding:0 2px;font-size:14px;
+  }
+  :root[data-apple-shell][data-ap-shared] #apple-chrome #review-desk svg {display:none}
+  :root[data-apple-shell][data-ap-shared] #apple-chrome #review-desk span {display:inline}
+}
+@media(min-width:371px) and (max-width:399px){
+  :root[data-apple-shell][data-ap-shared] body>header {gap:2px;padding-inline:6px}
+}
+@media(max-width:370px){
+  :root[data-apple-shell] body>header {padding-inline:5px;gap:2px}
+  :root[data-apple-shell] body>header :is(#review-toggle,#review-theme,#apple-surface,#live-calendar,#review-home,#again,#review-desk) {min-width:31px;width:31px}
+  :root[data-apple-shell] body>header nav {width:calc(100% - 10px)}
+  :root[data-apple-shell] body>header nav a {font-size:11.5px;padding-inline:2px}
+}
+@media(max-width:299px){
+  :root[data-apple-shell] body>header {padding-inline:3px;gap:1px}
+  :root[data-apple-shell] body>header .clock i {display:none}
+  :root[data-apple-shell] body>header :is(#review-toggle,#review-theme,#apple-surface,#live-calendar,#review-home,#again,#review-desk) {min-width:30px;width:30px}
+}
+:root[data-apple-shell] #apple-chrome #desk-view-switch{
+  display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 8px;gap:4px;
+  background:var(--apple-selected);color:var(--apple-accent);box-shadow:0 0 0 .5px var(--apple-edge),var(--apple-shadow);
+  border-radius:18px;white-space:nowrap;font-size:12px;font-weight:560
+}
+:root[data-apple-shell] #apple-chrome #desk-view-switch:hover{background:var(--apple-wash)}
+:root[data-apple-shell] #apple-chrome:has(#desk-view-switch) .clock{margin-left:4px}
+@media(min-width:676px){
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) #review-desk{width:32px;min-width:32px;padding:0}
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) #review-desk svg{display:block}
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) #review-desk span{display:none}
+}
+@media(min-width:676px) and (max-width:1100px),(max-width:535px){
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) .clock{display:flex;width:7px;gap:0}
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) .clock span{display:none}
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) .clock i{display:block}
+}
+@media(max-width:675px){
+  :root[data-apple-shell] #apple-chrome #desk-view-switch{margin-top:3px}
+}
+@media(max-width:465px){
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) #review-desk{width:31px;min-width:31px;padding:0}
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) #review-desk svg{display:block}
+  :root[data-apple-shell] #apple-chrome:has(#desk-view-switch) #review-desk span{display:none}
+}
+@media(max-width:355px){
+  :root[data-apple-shell] #apple-chrome #desk-view-switch{padding-inline:6px;font-size:11px}
+  :root[data-apple-shell] #apple-chrome #desk-view-switch svg{display:none}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  :root[data-apple-shell] body>header,:root[data-apple-shell] #review-rail:not([hidden]) {
+    background:var(--wb-panel)!important;
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+}

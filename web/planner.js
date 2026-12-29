@@ -1,6 +1,7 @@
 import {I,h,active,shift,monday,fmt,week,labels,names,option,ref,priorities,projectInfo} from './ui.js';
 import {renderSchedulePicker} from './schedule-picker.js';
 import {stageLabel} from './task-state.js';
+import {workspaceMinute} from './task-scope.js';
 import {bindPointerDrag} from './drag-pointer.js';
 
 const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
@@ -37,8 +38,9 @@ function outsideCalendar(s,day){
   const calendar=s.plannerCalendar;
   return !!calendar&&(day<calendar.start||day>=calendar.end);
 }
-// Projects estimate the number of tasks. Only task estimates are minutes.
-export const estimate=i=>i?.kind==='task'&&i.details?.estimate>0&&i.details.estimate<=1440?i.details.estimate:0;
+// Work estimates may span several days. A single appointment may not.
+const workMinutes=i=>i?.kind==='task'&&Number.isInteger(i.details?.estimate)&&i.details.estimate>0?i.details.estimate:0;
+export const estimate=i=>i?.details?.estimate<=1440?workMinutes(i):0;
 const owner=(s,i)=>i?.kind==='project'?i.title:i?.parent?s.map.get(i.parent)?.title||'未分配':i?.kind==='task'?'独立任务':labels[i?.kind];
 const interval=(a,b)=>Math.max(0,Math.min(a.end,b.end)-Math.max(a.start,b.start));
 const asSpan=x=>({start:mins(x.time),end:mins(x.time)+x.minutes});
@@ -52,14 +54,9 @@ const windowOf=v=>{
   return Number.isInteger(w?.start)&&Number.isInteger(w?.end)&&w.start>=0&&w.start<w.end&&w.end<=1440?w:defaultWindow;
 };
 
-function currentMinute(zone) {
-  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hourCycle:'h23',hour:'2-digit',minute:'2-digit'}).formatToParts();
-  const get=k=>Number(parts.find(x=>x.type===k).value);
-  return get('hour')*60+get('minute');
-}
 function suggestion(s,day,minutes,skip,w=defaultWindow) {
   if(day<s.today)return null;
-  const now=day===s.today?currentMinute(s.zone):0;
+  const now=day===s.today?workspaceMinute(s):0;
   return suggestSlot(occupied(s),day,minutes,Math.max(now,w.start),w.end,skip);
 }
 
@@ -71,7 +68,7 @@ export function measureDay(slots){
 
 // Restrict only the capacity estimate, never the underlying calendar. Edges
 // with the same timestamp are consolidated before deciding if a gap exists.
-export function measureWindow(slots,{start,end}=defaultWindow){
+export function measureWindow(slots,{start,end}=defaultWindow,gaps){
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||start>=end||end>1440)throw Error('可用时间范围无效。');
   const edges=[];
   for(const x of slots){
@@ -86,7 +83,10 @@ export function measureWindow(slots,{start,end}=defaultWindow){
   for(let i=0;i<edges.length;){
     const point=edges[i][0];
     if(depth>0)busy+=point-at;
-    else longest=Math.max(longest,point-at);
+    else if(point>at){
+      longest=Math.max(longest,point-at);
+      gaps?.push({start:at,end:point});
+    }
     if(depth>1&&point>at){
       overlap+=point-at;
       const last=clashes.at(-1);
@@ -112,6 +112,53 @@ export function packDay(slots,stop=1440){
     if(block.start<lastEnd){block.conflict=true;latest.conflict=true}
     if(block.end>lastEnd){lastEnd=block.end;latest=block}
   }
+  return assignTracks(blocks);
+}
+
+// Repack the already time-sorted blocks for the rendered scale. Only the
+// label rectangles change. Real endpoints and conflict flags stay intact.
+export function layoutTimedLabels(blocks,{start=0,end=1440,hour,minHeight=20,preferredHeight=minHeight}){
+  const minimum=Math.min(end-start,minHeight*60/hour);
+  const labels=blocks.map(block=>{
+    const top=Math.max(start,Math.min(block.start,end-minimum));
+    return {...block,top,bottom:Math.min(end,Math.max(block.end,top+minimum))};
+  });
+  assignTracks(labels);
+  // A second line may use empty space, never displace a neighbour or create
+  // a new lane. At midnight extend upwards only if that space is free.
+  if(preferredHeight>minHeight){
+    const desired=preferredHeight*60/hour;
+    let previous=start;
+    for(const [i,b] of labels.entries()){
+      if(b.width===1&&b.end-b.start<30&&b.bottom-b.top<desired){
+        const top=Math.min(b.start,end-desired);
+        if(top>=previous&&top+desired<=(labels[i+1]?.top??end)){
+          b.top=top;b.bottom=top+desired;
+        }
+      }
+      previous=Math.max(previous,b.bottom);
+    }
+  }
+  return labels;
+}
+
+// A group ends at the first label whose top no longer intersects the group.
+// Keep indices into the actual slots so a narrow presentation retains IDs.
+export function crowdedLabelGroups(labels,columnWidth,minWidth=24){
+  const groups=[];
+  for(let first=0;first<labels.length;){
+    const {top,width}=labels[first];
+    let last=first,bottom=labels[first].bottom;
+    while(last+1<labels.length&&labels[last+1].top<bottom){
+      bottom=Math.max(bottom,labels[++last].bottom);
+    }
+    if(width>1&&columnWidth/width<minWidth)groups.push({first,last,top,bottom});
+    first=last+1;
+  }
+  return groups;
+}
+
+function assignTracks(blocks){
   const lanes=[];
   let after=-1,first=0;
   function seal(until){
@@ -134,7 +181,7 @@ export function weekModel(s,date,full=false,window=defaultWindow,scope='week'){
   const single=scope==='day';
   const first=single?date:monday(date),last=single?date:shift(first,6);
   const days=Array.from({length:single?1:7},(_,j)=>({day:shift(first,j),slots:[],committed:new Set(),reminders:[]}));
-  const lookup=new Map(days.map(d=>[d.day,d])),booked=new Map(),planned=new Set();
+  const lookup=new Map(days.map(d=>[d.day,d])),booked=new Map(),planned=new Set(),weekPlanned=new Set();
   let start=full?0:Math.min(480,Math.floor(window.start/60)*60);
   let end=full?1440:Math.max(1200,Math.ceil(window.end/60)*60);
   for(const x of s.plannerCalendar?.visible??localSlots(s)){
@@ -151,6 +198,7 @@ export function weekModel(s,date,full=false,window=defaultWindow,scope='week'){
   for(const c of s.commitments){
     if(!c.active||!lookup.has(c.first))continue;
     planned.add(c.target);
+    if(c.unit==='week'&&c.first===first)weekPlanned.add(c.target);
     if(c.unit==='day')lookup.get(c.first).committed.add(c.target);
   }
   const deps=new Map();
@@ -166,7 +214,8 @@ export function weekModel(s,date,full=false,window=defaultWindow,scope='week'){
     d.slots.sort(order);
     const measured=measureWindow(d.slots,{start:0,end:1440});
     d.busy=measured.busy;d.overlap=measured.overlap;d.clashes=measured.clashes;
-    d.window=measureWindow(d.slots,window);
+    d.gaps=[];
+    d.window=measureWindow(d.slots,window,d.gaps);
     inWindow+=d.window.busy;free+=d.window.free;
     d.googleCount=d.slots.filter(x=>x.google).length;
     d.allDay=d.slots.filter(x=>x.allDay).map(x=>({x,conflict:x.busy&&d.overlap>0}));
@@ -187,8 +236,43 @@ export function weekModel(s,date,full=false,window=defaultWindow,scope='week'){
   // ID and creation order, independent of project titles and translations.
   const tones=new Map([...(s.byKind.project||[])].sort((a,b)=>String(a.created).localeCompare(String(b.created))||a.id.localeCompare(b.id))
     .map((p,i)=>[p.id,['pine','blue','apricot','lilac'][i%4]]));
-  return {first,last,start,end,days,lookup,planned,deps,tasks,count,googleCount,busy,overlap,overdue,booked,tones,window,
+  return {first,last,start,end,days,lookup,planned,weekPlanned,deps,tasks,count,googleCount,busy,overlap,overdue,booked,tones,window,
     inWindow,free,total:free+inWindow};
+}
+
+// Clip the same free intervals used for whole-week totals. Keep real minute
+// boundaries here; the 15-minute snap applies only to automatic suggestions.
+export function plannerCapacity(s,m,minute=workspaceMinute(s)){
+  const period=m.last<s.today?'past':m.first>s.today?'future':'current';
+  const remaining=new Map();
+  let free=0,longest=0,gap=null;
+  for(const d of m.days){
+    let available=0;
+    if(d.day>=s.today)for(const span of d.gaps){
+      const start=d.day===s.today?Math.max(minute,span.start):span.start;
+      const length=span.end-start;
+      if(length<=0)continue;
+      available+=length;
+      if(length>longest){
+        longest=length;
+        gap={day:d.day,start,end:span.end};
+      }
+    }
+    remaining.set(d.day,available);
+    free+=available;
+  }
+  // The general drawer also includes daily plans and unscheduled backlog.
+  // Only weekly commitments enter this comparison, once per unbooked task.
+  const tasks=period==='past'?[]:m.tasks.filter(t=>m.weekPlanned.has(t.id));
+  let minutes=0,unknown=0;
+  const split=[];
+  for(const task of tasks){
+    const amount=workMinutes(task);
+    if(!amount)unknown++;
+    minutes+=amount;
+    if(amount>longest)split.push(task);
+  }
+  return {period,minute,free,longest,gap,remaining,tasks,minutes,unknown,balance:free-minutes,split};
 }
 
 export function inspectSlot(s,candidate,existing=null,window=defaultWindow){
@@ -239,7 +323,10 @@ const googleName=x=>x.title.startsWith('Google 日历')?x.title:'Google 日历 �
 const itemName=(s,x)=>x.google?googleName(x):s.map.get(x.target)?.title||'未知安排';
 const countLabel=(local,google)=>google?'本地 '+local+' 段 · Google '+google+' 段':local+' 段';
 const googleStatus=x=>x.busy?'忙碌':'空闲';
-const poolLabel=t=>t.details.estimate>1440?'待拆分':estimate(t)?duration(estimate(t)):'未估时';
+function poolLabel(t){
+  const n=workMinutes(t);
+  return n?duration(n)+(n>1440?' · 待拆分':''):'未估时';
+}
 
 const tone=(m,t)=>{
   if(m.color==='priority')return ['neutral','pine','blue','apricot'][t?.priority||0]||'neutral';
@@ -258,6 +345,7 @@ const statusFor=(t,s)=>{
 };
 const weekView=(s,v)=>{
   const model=weekModel(s,v.date,!!v.planAllDay,windowOf(v));
+  if(viewMode(v)!=='day')model.capacity=plannerCapacity(s,model);
   model.color=v.planColor==='priority'?'priority':'project';
   model.reminderLimit=v.planReminderLimit||{};
   return model;
@@ -271,32 +359,45 @@ function poolRow(s,m,t,booked){
     <strong>${e(t.title)}</strong>
     <span class="pl-marks">${priority(t)}${statusFor(t,s)}
       ${blocked?'<span class="pl-hot">有前置</span>':t.state==='waiting'?'<span>等待</span>':''}
-      ${m.planned.has(t.id)?'<span class="pl-tag">已选计划</span>':''}
+      ${m.planned.has(t.id)?'<span class="pl-tag">'+(m.weekPlanned.has(t.id)?'周计划':'日计划')+'</span>':''}
       <span class="pl-est">${note}</span>
     </span>
   </button>`;
+}
+function emptyWeek(s,m){
+  if(!m.weekPlanned.size)return '周计划还没有任务';
+  return [...m.weekPlanned].some(id=>active(s.map.get(id)))?'周计划中的待办已有时段':'周计划中的任务都已结束';
+}
+function emptyPool(s,m,scope,query){
+  if(query)return '没有匹配的任务。';
+  if(scope==='week')return emptyWeek(s,m)+'。';
+  if(scope==='planned')return '日周计划中没有待排任务。';
+  if(scope==='due')return '没有本周末前到期的待排任务。';
+  if(scope==='overdue')return '没有逾期任务。';
+  return s.byKind.task.some(active)?'所有待办本周都已有时段。':'还没有待办任务。';
 }
 function taskCards(s,v,m){
   const query=(v.planQuery||'').trim().toLocaleLowerCase();
   const inOverdue=v.planScope==='overdue';
   const available=(inOverdue?m.overdue:m.tasks).filter(t=>{
     if(v.planScope==='planned'&&!m.planned.has(t.id))return false;
+    if(v.planScope==='week'&&!m.weekPlanned.has(t.id))return false;
     if(v.planScope==='due'&&(!t.due||t.due>m.last))return false;
     return (t.title+' '+owner(s,t)).toLocaleLowerCase().includes(query);
   });
   let minutes=0,unknown=0,booked=0;
   const grouped=new Map();
   for(const t of available){
-    const placed=m.booked.has(t.id);
+    const placed=m.booked.has(t.id),amount=workMinutes(t);
     if(placed)booked++;
-    else if(estimate(t))minutes+=t.details.estimate;
+    else if(amount)minutes+=amount;
     else unknown++;
     const label=inOverdue?(placed?'已排时段':'仍待安排'):
-      t.due&&t.due<s.today?'已逾期':t.due===s.today?'今天到期':m.planned.has(t.id)?'本周计划':'其他待排';
+      t.due&&t.due<s.today?'已逾期':t.due===s.today?'今天到期':m.weekPlanned.has(t.id)?'周计划':m.planned.has(t.id)?'日计划':'其他待排';
     if(!grouped.has(label))grouped.set(label,[]);
     grouped.get(label).push(t);
   }
-  const order=inOverdue?['仍待安排','已排时段']:['已逾期','今天到期','本周计划','其他待排'];
+  const order=inOverdue?['仍待安排','已排时段']:['已逾期','今天到期','周计划','日计划','其他待排'];
   const limit=v.planLimit||36;
   let seen=0;
   const cards=order.map(name=>{
@@ -308,7 +409,7 @@ function taskCards(s,v,m){
       ${slice.map(t=>poolRow(s,m,t,m.booked.get(t.id))).join('')}`;
   }).join('');
   return `<div class="pl-pool-summary" aria-live="polite">${available.length} 项${minutes?' · 预计 '+duration(minutes):''}${unknown?' · '+unknown+' 项待估':''}${booked?' · 已排 '+booked+' 项':''}</div>
-    <div class="pl-cards">${cards||'<p class="pl-empty">'+(query?'没有匹配的任务。':inOverdue?'没有逾期任务。':'本周没有匹配的待排任务。')+'</p>'}
+    <div class="pl-cards">${cards||'<p class="pl-empty">'+emptyPool(s,m,v.planScope,query)+'</p>'}
     ${available.length>limit?'<button type="button" class="btn text" data-plan="more">显示更多</button>':''}</div>`;
 }
 function drawer(s,v,m){
@@ -317,11 +418,12 @@ function drawer(s,v,m){
   const tab=(key,label,n,selected)=>`<button type="button" data-plan="pool-tab" data-pl-scope="${key}" aria-pressed="${selected}">${label}<b>${n}</b></button>`;
   return `<aside class="pl-pool" id="plan-pool" aria-label="待排与逾期" ${v.planFolded?'hidden':''}>
     <div class="pl-bar"><h2>任务抽屉</h2><button type="button" class="pl-link pl-right" data-plan="create">${icon('plus')}新任务</button></div>
-    <div class="pl-pool-tabs">${tab('all','本周待排',m.tasks.length,!overdue)}${tab('overdue','逾期',m.overdue.length,overdue)}</div>
+    <div class="pl-pool-tabs">${tab('all','本周无时段',m.tasks.length,!overdue)}${tab('overdue','逾期',m.overdue.length,overdue)}</div>
     <div class="pl-filters">
       <label class="pl-query">${icon('search')}<input aria-label="搜索待排任务" type="search" placeholder="任务或项目" value="${e(v.planQuery)}" maxlength="160"></label>
       <select aria-label="筛选待排任务" class="pl-scope">
         ${option('all','全部待排',v.planScope)}
+        ${option('week','周计划未排时段',v.planScope)}
         ${option('planned','已选日周计划',v.planScope)}
         ${option('due','本周末前到期 · '+due,v.planScope)}
         ${option('overdue','已逾期 · '+m.overdue.length,v.planScope)}
@@ -330,16 +432,19 @@ function drawer(s,v,m){
     <div class="pl-results">${taskCards(s,v,m)}</div>
   </aside>`;
 }
+function plannerRect(m,{top,bottom,lane=0,width=1}){
+  const span=m.end-m.start;
+  return `--top:${(top-m.start)/span*100}%;--tall:${(bottom-top)/span*100}%;--left:${lane/width*100}%;--width:${100/width}%`;
+}
 function slotBlock(s,b,m){
   const x=b.x,item=s.map.get(x.target),canMove=enabled(item);
   const flags=[b.conflict?'pl-collision':'',!canMove?'pl-past':'',x.minutes<56?'pl-short':''].join(' ');
   const info=[b.conflict?'时间重叠':'',range(x),itemName(s,x),owner(s,item),item?.priority?priorities[item.priority]+'优先级':''].filter(Boolean).join(' · ');
-  const top=(b.top-m.start)/(m.end-m.start)*100,height=(b.bottom-b.top)/(m.end-m.start)*100;
-  const position=`--top:${top}%;--tall:${height}%;--left:${b.lane/b.width*100}%;--width:${100/b.width}%`;
+  const position=plannerRect(m,b);
   if(x.google){
     const label=e(info+' · '+googleStatus(x)+' · 只读');
     return `<div class="pl-block pl-google ${b.conflict?'pl-collision':''} ${x.minutes<56?'pl-short':''}" data-pl-tone="google" style="${position}" role="note" aria-label="${label}" title="${label}">
-      <span class="pl-slot-name">${icon('lock',12)} ${e(googleName(x))}</span>
+      <span class="pl-slot-name">${icon('lock',12)} ${e(googleName(x).replace(/^Google 日历 · (?=\S)/,''))}</span>
       ${x.minutes>=36?'<small>'+range(x)+' · '+googleStatus(x)+'</small>':''}</div>`;
   }
   return `<button type="button" class="pl-block ${flags}" ${paint(m,item)} style="${position}" draggable="${canMove}" data-plan="edit" data-pl-id="${e(x.id)}" title="${e(info)}" aria-label="${e(week(x.day)+' '+info)}">
@@ -352,16 +457,25 @@ function slotBlock(s,b,m){
 function meter(used,total){
   return `<span class="pl-meter" aria-hidden="true"><i style="width:${Math.round(1000*used/total)/10}%"></i></span>`;
 }
-function dayHeading(s,v,d){
-  const caption=week(d.day)+' '+fmt(d.day)+'，占用 '+duration(d.busy)+'，窗口内余 '+duration(d.window.free)+(d.overlap?'，重叠 '+duration(d.overlap):'');
+function dayReading(s,d,capacity){
+  const past=capacity&&d.day<s.today,free=capacity?.remaining.get(d.day)??d.window.free;
+  const hint=past?'窗口内已排 '+duration(d.window.busy):'可排 '+duration(free);
+  const caption=week(d.day)+' '+fmt(d.day)+'，占用 '+duration(d.busy)+'，'+hint+(d.overlap?'，重叠 '+duration(d.overlap):'');
+  const short=n=>n%60?n+'分':n/60+'h';
+  const scheduled=d.window.busy?'占'+short(d.window.busy):'未占用';
+  const text=d.overlap?'重叠 '+d.overlap+'′':past?scheduled:free?'余'+short(free):'无空档';
+  return {caption,text};
+}
+function dayHeading(s,v,d,capacity){
+  const {caption,text}=dayReading(s,d,capacity);
   return `<button type="button" data-plan="date" data-pl-day="${d.day}" class="pl-day ${d.day===s.today?'pl-real':''}" aria-pressed="${d.day===v.date}" aria-label="${caption}" title="${caption}">
     <span>${week(d.day)}</span><b>${Number(d.day.slice(8))}</b>
-    <small class="${d.overlap?'pl-hot':''}">${d.overlap?'重叠 '+d.overlap+'′':d.window.free?'余 '+time(d.window.free):'已排满'}</small>
+    <small class="${d.overlap?'pl-hot':''}">${text}</small>
     ${meter(d.window.busy,d.window.total)}
   </button>`;
 }
 function strip(s,v,m){
-  return `<div class="pl-gridhead"><span>可用</span>${m.days.map(d=>dayHeading(s,v,d)).join('')}</div>`;
+  return `<div class="pl-gridhead"><span>时段</span>${m.days.map(d=>dayHeading(s,v,d,m.capacity)).join('')}</div>`;
 }
 function timeline(s,v,m){
   const hours=(m.end-m.start)/60;
@@ -373,8 +487,8 @@ function timeline(s,v,m){
   return `<div class="pl-gridbox">
     ${strip(s,v,m)}
     ${allDay}
-    <div class="pl-panel-scroll">
-      <div class="pl-grid" style="--hours:${hours};--pl-from:${percent(m.window.start)};--pl-to:${percent(m.window.end)}">
+    <div class="pl-panel-scroll" tabindex="0" role="region" aria-label="排期时间轴，可上下滚动查看日程">
+      <div class="pl-grid" data-pl-start="${m.start}" data-pl-end="${m.end}" style="--hours:${hours};--pl-from:${percent(m.window.start)};--pl-to:${percent(m.window.end)}">
         <div class="pl-axis">${Array.from({length:hours},(_,i)=>'<span>'+time(m.start+i*60)+'</span>').join('')}</div>
         ${days.map(d=>`<div class="pl-day-column ${d.day===v.date?'pl-focus':''}" data-pl-col="${d.day}">
           <button class="pl-place" type="button" data-plan="place" aria-label="在${fmt(d.day)}安排时段"></button>
@@ -437,28 +551,81 @@ function conflictPanel(s,v,m){
     </div>`).join('')}
   </div>`;
 }
+function dailyCapacity(d,win){
+  const {busy,free,total,longest}=d.window,outside=d.busy-busy;
+  return `<div class="pl-capacity" aria-label="当日可用时间">${win}
+    <span class="pl-cap-label">当日已排 <b>${duration(busy)}</b></span>
+    ${meter(busy,total)}<span class="pl-cap-free">空余 <b>${duration(free)}</b></span>
+    <span class="pl-muted">最长空档 ${duration(longest)}</span>
+    ${outside?'<span class="pl-muted">另有 '+duration(outside)+' 在范围外</span>':''}
+  </div>`;
+}
+function balanceText(c){
+  const label=c.balance<0?'超出':c.unknown?'扣除已估任务后剩余':'预计剩余';
+  return `${label} <b>${duration(Math.abs(c.balance))}</b>`;
+}
+function gapText(c){
+  const g=c.gap;
+  return g?'最长空档 '+week(g.day)+' '+windowText(g)+' · '+duration(c.longest):'已无可用空档';
+}
+function splitText(c){
+  return c.gap&&c.split.length?c.split.length+' 项超过最长空档，需拆分或改期':'';
+}
+function weeklyLoad(s,m){
+  const c=m.capacity;
+  if(c.tasks.length)return `<button type="button" class="pl-cap-load" data-plan="week-pool" aria-controls="plan-pool" title="查看周计划中还没有时段的任务">
+    周计划未排时段 ${c.tasks.length} 项${c.minutes?' <b>'+duration(c.minutes)+'</b>':''}${icon('right',13)}
+  </button>`;
+  const selectable=s.byKind.task.some(active);
+  return `<span>${emptyWeek(s,m)}</span>
+    <button type="button" class="pl-cap-load pl-link" data-plan="${selectable?'select-week':'create'}" aria-haspopup="dialog">
+      ${icon('plus',13)}${selectable?(m.weekPlanned.size?'调整周计划':'选择周计划'):'新建任务'}
+    </button>`;
+}
+function weeklyCapacity(s,v,m,win){
+  const c=m.capacity,past=c.period==='past',outside=m.busy-m.inWindow;
+  const total=`全周已排 <b>${duration(m.inWindow)}</b>`;
+  const main=past?`<span>此周已结束</span><span>${total}</span>`:`
+    <span class="pl-cap-free">${c.period==='current'?'本周可排':'全周可排'} <b>${duration(c.free)}</b></span>
+    ${weeklyLoad(s,m)}
+    ${c.unknown?'<span class="pl-cap-unknown">'+c.unknown+' 项待估</span>':''}
+    ${c.minutes?'<span class="pl-cap-balance'+(c.balance<0?' pl-hot':'')+'">'+balanceText(c)+'</span>':''}`;
+  const partial=s.plannerCalendar&&m.days.some(d=>outsideCalendar(s,d.day));
+  const localOnly=['loading','failed'].includes(v.google?.mode);
+  return `<div class="pl-capacity pl-cap-week" data-period="${c.period}" role="group" aria-label="周排期容量">
+    <div class="pl-cap-main">${main}</div>
+    ${past?'':`<div class="pl-cap-notes">
+      ${c.period==='current'?'<span>从'+week(s.today)+' <time class="pl-cap-now">'+time(c.minute)+'</time> 起</span>':''}
+      <span class="pl-cap-gap">${gapText(c)}</span>
+      <span class="pl-cap-split pl-hot">${splitText(c)}</span>
+      ${localOnly?'<span>仅按本地安排计算</span>':partial?'<span>部分日期仅计本地安排</span>':''}
+    </div>`}
+    ${win}
+    <details class="pl-cap-details" data-section="planner-capacity">
+      <summary>全周详情 ${icon('down',14)}</summary>
+      <div class="pl-cap-history">
+        <span>全周可用范围 <b>${duration(m.total)}</b></span>
+        <span>${total}</span>
+        <span>全周空余 <b>${duration(m.free)}</b></span>
+        ${outside?'<span>另有 '+duration(outside)+' 在范围外</span>':''}
+        <p>每天 ${windowText(m.window)}，含已过去的时间。重叠只计一次。${past?'':'待排预估只算已加入周计划且本周没有时段的未完成任务。'}</p>
+      </div>
+    </details>
+  </div>`;
+}
 function capacity(s,v,m,mode){
-  const d=m.lookup.get(v.date);
-  const {busy,free,total,longest}=mode==='day'?d.window:{...m,busy:m.inWindow};
-  const raw=mode==='day'?d.busy:m.busy;
-  const outside=raw-busy;
-  const label=mode==='day'?'当日':'全周';
-  const desc=label+' '+windowText(m.window)+' 内占用 '+duration(busy)+'，剩余 '+duration(free);
   const win=`<button type="button" class="pl-window-button" data-plan="window" aria-expanded="${!!v.planWindowOpen}" title="调整可用时间">
     ${icon('clock',14)}${windowText(m.window)} ${icon('settings',13)}</button>`;
-  return `<div class="pl-capacity" aria-label="${desc}">${win}
-    <span class="pl-cap-label">${label}已排 <b>${duration(busy)}</b></span>
-    ${meter(busy,total)}<span class="pl-cap-free">空余 <b>${duration(free)}</b></span>
-    ${longest!==undefined?'<span class="pl-muted">最长空档 '+duration(longest)+'</span>':''}
-    ${outside?'<span class="pl-muted">另有 '+duration(outside)+' 在范围外</span>':''}
-  </div>
-  ${v.planWindowOpen?`<form class="pl-window-form">
-    <label>每日从 <input type="time" required name="from" value="${time(m.window.start)}"></label>
-    <label>至 <input type="time" required name="until" value="${time(m.window.end===1440?0:m.window.end)}"></label>
+  const summary=mode==='day'?dailyCapacity(m.lookup.get(v.date),win):weeklyCapacity(s,v,m,win);
+  const from=v.planWindowDraft?.from??time(m.window.start);
+  const until=v.planWindowDraft?.until??time(m.window.end===1440?0:m.window.end);
+  return summary+(v.planWindowOpen?`<form class="pl-window-form">
+    <label>每日从 <input type="time" required name="from" data-applied="${time(m.window.start)}" value="${e(from)}"></label>
+    <label>至 <input type="time" required name="until" data-applied="${time(m.window.end%1440)}" value="${e(until)}"></label>
     <button type="submit" class="btn primary small-btn">应用</button>
     <button type="button" class="pl-link" data-plan="window-reset">恢复默认</button>
-    <p role="status">按本周七天的时间范围估算，包含已经过去的时段。重叠只计一次。结束 00:00 表示当天结束。仅影响本次页面的空档推荐与统计。</p>
-  </form>`:''}`;
+    <p role="status">每天使用同一范围，结束 00:00 表示当天结束。仅影响本次页面的空档推荐与统计。</p>
+  </form>`:'');
 }
 function scheduleHeader(s,v,m,mode){
   const d=m.lookup.get(v.date);
@@ -468,7 +635,7 @@ function scheduleHeader(s,v,m,mode){
   const tab=(key,label)=>`<button type="button" data-plan="mode" data-pl-mode="${key}" aria-pressed="${mode===key}">${label}</button>`;
   return `<div class="pl-bar pl-weektitle">
     <button type="button" class="pl-drawer-btn" data-plan="drawer" aria-controls="plan-pool" aria-expanded="${!v.planFolded}" title="${v.planFolded?'展开':'收起'}任务抽屉">
-      ${icon('menu',16)}<span>待排 ${m.tasks.length}</span>${m.overdue.length?'<small class="pl-hot">逾期 '+m.overdue.length+'</small>':''}
+      ${icon('menu',16)}<span>本周无时段 ${m.tasks.length}</span>${m.overdue.length?'<small class="pl-hot">逾期 '+m.overdue.length+'</small>':''}
     </button>
     <h2>${title}</h2>
     <span class="pl-muted">${countLabel(count,day?d.googleCount:m.googleCount)}</span>
@@ -481,10 +648,15 @@ export function planner(s,v){
   s=plannerContext(s,v.google);
   if(v.planFolded===undefined)v={...v,planFolded:!!globalThis.matchMedia?.('(max-width: 680px)').matches};
   const m=weekView(s,v),mode=viewMode(v),list=mode==='agenda';
+  const density=v.calendarDensity??calendarDensity(s);
+  const scale=list?'':`<label class="pl-color pl-density" title="调整每小时的显示高度"><span>密度</span>
+    <select aria-label="周视图密度" data-pl-density>${option('relaxed','舒展',density)}${option('compact','紧凑',density)}</select>
+  </label>`;
   const d=m.lookup.get(v.date);
   const content=list?`<div class="pl-list">${m.days.map(day=>dayAgenda(s,m,day,{list})).join('')}</div>`:
     timeline(s,v,m)+dayAgenda(s,m,d);
-  return `<section class="pl-shell" data-plan-root data-pl-view="${mode}" aria-label="周排期工作区">
+  return `<section class="pl-shell" data-plan-root data-pl-view="${mode}" data-plan-all-day="${!!v.planAllDay}" data-plan-density="${e(density)}"
+    data-window-start="${m.window.start}" data-window-end="${m.window.end}" aria-label="周排期工作区">
     ${scheduleHeader(s,v,m,mode)}
     <div class="pl-layout ${v.planFolded?'pl-folded':''}">
       ${drawer(s,v,m)}
@@ -494,12 +666,13 @@ export function planner(s,v){
         <div class="pl-legend">
           <span title="工作区时区">${e(s.zone)}</span>
           ${s.plannerCalendar?`<span class="pl-google-key">${icon('lock',13)} Google 日历只读${(mode==='day'?[d]:m.days).some(x=>outsideCalendar(s,x.day))?'，部分日期未读取':''}</span>`:''}
-          <span class="pl-hint">${list?'拖到另一天，可预览改期。':'拖放对齐 15 分钟，按住 Alt 精调至 5 分钟。'}</span>
+          <span class="pl-hint">${list?'拖到另一天，可预览改期。':'上下滚动查看日程。拖放对齐 15 分钟，按住 Alt 精调至 5 分钟。'}</span>
           <label class="pl-color pl-right">着色
             <select aria-label="排期着色" data-pl-color>
               ${option('project','项目',m.color)}${option('priority','优先级',m.color)}
             </select>
           </label>
+          ${scale}
           ${list?'':'<button type="button" class="pl-link" data-plan="range">'+(v.planAllDay?'聚焦日程':'显示全天')+'</button>'}
         </div>
         ${content}
@@ -530,7 +703,7 @@ function preview(s,m,item,form,prev,result,parallel=false){
   const warnings=[];
   if(outsideCalendar(s,form.day))warnings.push('所选日期未读取 Google 日历，仅检查本地日程。');
   const p=s.map.get(item.parent);
-  if(form.day<s.today||(form.day===s.today&&mins(form.time)<currentMinute(s.zone)))warnings.push('所选开始时间已过，请确认是否补记。');
+  if(form.day<s.today||(form.day===s.today&&mins(form.time)<workspaceMinute(s)))warnings.push('所选开始时间已过，请确认是否补记。');
   if(item.start&&form.day<item.start)warnings.push('早于开始日期 '+item.start);
   if(item.due&&form.day>item.due)warnings.push('超过原期限 '+item.due);
   if(p?.kind==='project'&&p.due&&form.day>p.due)warnings.push('超过项目期限 '+p.due);
@@ -618,7 +791,7 @@ function editSlot(app,s,v,m,{item=null,prev=null,anchor=null,date=prev?.day||v.d
   const update=()=>{
     const candidate=toValue(Object.fromEntries(new FormData(form)));
     const item=s.map.get(candidate.target),r=inspectSlot(s,candidate,prev,m.window);
-    const earliest=candidate.day<s.today?1440:candidate.day===s.today?currentMinute(s.zone):0;
+    const earliest=candidate.day<s.today?1440:candidate.day===s.today?workspaceMinute(s):0;
     renderSchedulePicker(input('time'),q('.pl-bar'),{
       slots:occupied(s).filter(x=>x.day===candidate.day&&x.id!==prev?.id),
       minutes:candidate.minutes,from:Math.max(earliest,m.window.start),until:m.window.end,
@@ -659,6 +832,156 @@ function editSlot(app,s,v,m,{item=null,prev=null,anchor=null,date=prev?.day||v.d
 }
 
 
+// Only share the readings needed by a presentation layer, never the editor,
+// the workspace or its write methods.
+function capacityReading(c){
+  return c&&{free:c.free,minutes:c.minutes,split:c.split.map(t=>t.id)};
+}
+// Keep the mounted drawer, drag targets, open details and any unsaved window
+// inputs intact. Only the current week's readings change on a minute boundary.
+function updateCapacity(root,s,m,minute){
+  if(minute===m.capacity.minute)return;
+  const c=plannerCapacity(s,m,minute),find=sel=>root.querySelector(sel);
+  find('.pl-cap-now').textContent=time(minute);
+  const changed=c.free!==m.capacity.free;
+  m.capacity=c;
+  if(!changed)return;
+  find('.pl-cap-free b').textContent=duration(c.free);
+  find('.pl-cap-gap').textContent=gapText(c);
+  find('.pl-cap-split').textContent=splitText(c);
+  const balance=find('.pl-cap-balance');
+  if(balance){
+    balance.classList.toggle('pl-hot',c.balance<0);
+    balance.innerHTML=balanceText(c);
+  }
+  const day=find('[data-pl-day="'+s.today+'"]');
+  if(day){
+    const {text,caption}=dayReading(s,m.lookup.get(s.today),c);
+    day.title=caption;day.setAttribute('aria-label',caption);
+    day.querySelector('small').textContent=text;
+  }
+  root.dispatchEvent(new CustomEvent('desk:planner-capacity',{detail:capacityReading(c)}));
+}
+
+// Use the rendered scale for hit areas, never for occupancy or saved times.
+// A small title can extend past the true stripe, including upwards at midnight.
+function plannerLabels(s,timeline,m){
+  const columns=[...timeline.querySelectorAll('[data-pl-col]')].map(col=>({
+    col,blocks:m.lookup.get(col.dataset.plCol).blocks,nodes:[...col.querySelectorAll('.pl-block')]
+  }));
+  return (hour,compact)=>{
+    for(const column of columns){
+      const {col,blocks,nodes}=column,pixels=col.clientWidth;
+      if(!pixels||column.hour===hour&&column.pixels===pixels)continue;
+      column.hour=hour;column.pixels=pixels;
+      const minHeight=Math.min(20,hour/2);
+      const labels=layoutTimedLabels(blocks,{start:m.start,end:m.end,hour,minHeight,
+        preferredHeight:compact?minHeight:32});
+      for(const group of col.querySelectorAll('.pl-packed'))group.remove();
+      labels.forEach((b,i)=>{
+        const node=nodes[i],extended=b.top<b.start||b.bottom>b.end;
+        node.hidden=false;
+        node.toggleAttribute('data-pl-shared',b.width>1);
+        node.toggleAttribute('data-pl-tight',pixels/b.width<48);
+        node.toggleAttribute('data-pl-extended',extended);
+        node.style.cssText=plannerRect(m,b);
+        if(extended){
+          node.style.setProperty('--pl-mark-top',(b.start-b.top)*hour/60+'px');
+          node.style.setProperty('--pl-mark-height',(b.end-b.start)*hour/60+'px');
+        }
+      });
+      // Below one readable character per lane, show the first name and
+      // remaining count. No appointment, edit target or time is discarded.
+      for(const group of crowdedLabelGroups(labels,pixels)){
+        const {first,last}=group,slot=labels[first],name=itemName(s,slot.x);
+        for(let i=first;i<=last;i++)nodes[i].hidden=true;
+        const button=document.createElement('button');
+        button.type='button';button.className='pl-block pl-packed';
+        button.dataset.plan='packed';button.dataset.plPacked=col.dataset.plCol;
+        button.dataset.plMinute=slot.start;
+        button.dataset.plTone=nodes[first].dataset.plTone;
+        button.style.cssText=plannerRect(m,group);
+        button.title=button.ariaLabel=name+' 等 '+(last-first+1)+' 段，查看当天日程';
+        button.innerHTML=`<strong>${e(name)}</strong><b>+${last-first}</b>`;
+        col.append(button);
+      }
+    }
+  };
+}
+
+// The scroll position belongs to a minute of the selected week. Retaining a
+// pixel offset would change that minute when switching density or opening a
+// panel, and repeated resizes would compound rounding errors.
+function bindPlannerTimeline(app,root,timeline,m){
+  const {s,v}=app,box=timeline.closest('.pl-gridbox');
+  const density=root.querySelector('[data-pl-density]');
+  const heading=box.querySelector('.pl-gridhead'),allDay=box.querySelector('.pl-all-days');
+  const hours=(m.end-m.start)/60;
+  const placeLabels=plannerLabels(s,timeline,m);
+  // An isolated midnight entry should not push every daytime task below the
+  // fold. Include an earlier or later window when the user selected one.
+  function firstAppointment(days){
+    const from=Math.min(7*60,m.window.start),until=Math.max(21*60,m.window.end);
+    let first,daytime;
+    for(const day of days)for(const {start} of day.blocks){
+      if(first==null||start<first)first=start;
+      if(start>=from&&start<until&&(daytime==null||start<daytime))daytime=start;
+    }
+    return daytime??first??m.window.start;
+  }
+  const weekStart=firstAppointment(m.days),dayStart=firstAppointment([m.lookup.get(v.date)]);
+  let hour,applied,frame;
+  function remember(){
+    if(!root.isConnected||!hour||timeline.scrollTop===applied)return;
+    applied=timeline.scrollTop;
+    v.planScroll={week:m.first,minute:m.start+applied*60/hour};
+  }
+  function fit(){
+    if(!root.isConnected)return dispose();
+    remember();
+    // Both resize handles should start outside the drag auto-scroll zone.
+    const narrow=box.clientWidth<=560,edge=narrow?9:28;
+    const top=timeline.getBoundingClientRect().top+window.scrollY;
+    // A short window may need to scroll the page down to the time grid. In
+    // compact mode keep all nine working hours visible together in that grid.
+    const compact=density.value==='compact',minHour=39;
+    const viewport=Math.max(compact?9*minHour+2*edge:320,Math.round(window.innerHeight-top)-(narrow?37:49));
+    hour=compact?Math.min(112,Math.floor((viewport-2*edge)/9)):120;
+    const initial=compact?m.window.start:narrow||viewMode(v)==='day'?dayStart:weekStart;
+    const minute=v.planScroll?.week===m.first?v.planScroll.minute:null;
+    const y=minute==null?(initial-m.start)*hour/60-edge:(minute-m.start)*hour/60;
+    box.style.setProperty('--pl-scroll',Math.min(viewport,hour*hours)+'px');
+    box.style.setProperty('--pl-hour',hour+'px');
+    placeLabels(hour,compact);
+    timeline.scrollTop=Math.round(y);
+    applied=timeline.scrollTop;
+    const gutter=timeline.offsetWidth-timeline.clientWidth+'px';
+    heading.style.marginRight=gutter;
+    if(allDay)allDay.style.marginRight=gutter;
+  }
+  function schedule(){
+    if(!root.isConnected)return dispose();
+    if(!frame)frame=requestAnimationFrame(()=>{frame=null;fit()});
+  }
+  function dispose(){
+    observer.disconnect();
+    if(frame)cancelAnimationFrame(frame);
+    window.removeEventListener('resize',schedule);
+  }
+  const observer=new ResizeObserver(schedule);
+  for(const el of (root.closest('main')||root).querySelectorAll(
+    '.cal-toolbar,.cal-periods,.gc-band,.gc-demo,.pl-weektitle,.pl-layout > :not(.pl-week),.pl-week > :not(.pl-gridbox,.pl-agenda),.pl-gridhead,.pl-all-days'
+  ))observer.observe(el);
+  window.addEventListener('resize',schedule);
+  timeline.onscroll=remember;
+  density.onchange=()=>{
+    v.calendarDensity=root.dataset.planDensity=density.value;
+    fit();
+    if(!saveCalendarDensity(s,density.value))app.toast('已切换周视图密度，浏览器未能保存偏好。');
+  };
+  fit();
+}
+
 // One binding per mounted root. The application replaces this subtree on every
 // snapshot; no handlers are attached to document or to the global drag target.
 const bound=new WeakSet();
@@ -667,7 +990,17 @@ export function bindPlanner(app,desk){
   if(!root||bound.has(root))return;
   bound.add(root);
   const {v}=app,s=plannerContext(app.s,v.google),m=weekView(s,v),find=sel=>root.querySelector(sel);
-  v.planFolded??=find('.pl-pool').hidden;
+  const drawerOpen=open=>{
+    v.planFolded=!open;
+    find('.pl-pool').hidden=!open;
+    find('.pl-layout').classList.toggle('pl-folded',!open);
+    const toggle=find('[data-plan="drawer"]');
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.title=(open?'收起':'展开')+'任务抽屉';
+  };
+  // Match the container breakpoint, including a desktop with the rail open.
+  const autoDrawer=v.planFolded===undefined;
+  if(v.planFolded===undefined)drawerOpen(root.clientWidth>780);
   const refs=new Map(localSlots(s).map(r=>[r.id,r]));
   const results=find('.pl-results'),timeline=find('.pl-panel-scroll'),grid=find('.pl-grid');
   const query=find('.pl-query input'),scope=find('.pl-scope');
@@ -678,19 +1011,16 @@ export function bindPlanner(app,desk){
   };
   query.oninput=()=>{v.planQuery=query.value;v.planLimit=36;renderPool()};
   scope.onchange=()=>{v.planScope=scope.value;v.planLimit=36;renderPool()};
-  if(timeline){
-    const initial=v.planAllDay?480:m.start;
-    timeline.scrollTop=v.planScroll?.week===m.first?v.planScroll.y:(initial-m.start)*grid.clientHeight/(m.end-m.start);
-    const gutter=(timeline.offsetWidth-timeline.clientWidth)+'px';
-    find('.pl-gridhead').style.marginRight=gutter;
-    if(find('.pl-all-days'))find('.pl-all-days').style.marginRight=gutter;
-    timeline.onscroll=()=>{if(root.isConnected)v.planScroll={week:m.first,y:timeline.scrollTop}};
-  }
-  if(grid)followClock(grid,s,m);
+  if(timeline)bindPlannerTimeline(app,root,timeline,m);
+  const live=m.capacity?.period==='current';
+  if(grid||live)followClock(grid||root,s,m,live?minute=>updateCapacity(root,s,m,minute):null);
   const rerender=()=>app.refresh().catch(err=>app.toast(err.message));
   const redraw=()=>app.render();
   find('[data-pl-color]').onchange=ev=>{v.planColor=ev.target.value;redraw()};
   const windowForm=find('.pl-window-form');
+  if(windowForm)windowForm.oninput=()=>{
+    v.planWindowDraft={from:windowForm.elements.from.value,until:windowForm.elements.until.value};
+  };
   if(windowForm)windowForm.onsubmit=ev=>{
     ev.preventDefault();
     const start=mins(windowForm.elements.from.value),end=mins(windowForm.elements.until.value)||1440;
@@ -698,7 +1028,7 @@ export function bindPlanner(app,desk){
       windowForm.querySelector('[role=status]').textContent='结束时间应晚于开始时间。跨日时请以 00:00 作为当天结束。';
       return;
     }
-    v.planWindow={start,end};v.planWindowOpen=false;v.planScroll=null;redraw();
+    v.planWindow={start,end};v.planWindowDraft=null;v.planWindowOpen=false;v.planScroll=null;redraw();
   };
   const point=(event,col,offset=0,last=null)=>{
     const box=col.getBoundingClientRect();
@@ -718,11 +1048,26 @@ export function bindPlanner(app,desk){
       const col=btn.closest('[data-pl-col]'),date=col.dataset.plCol;
       editSlot(app,s,v,m,{date,at:ev.detail?time(point(ev,col)):null});
     }
-    if(action==='range'){v.planAllDay=!v.planAllDay;v.planScroll=null;redraw()}
-    if(action==='window'){v.planWindowOpen=!v.planWindowOpen;redraw()}
-    if(action==='window-reset'){v.planWindow=null;v.planWindowOpen=false;v.planScroll=null;redraw()}
-    if(action==='drawer'){v.planFolded=!v.planFolded;redraw()}
+    if(action==='range'){v.planAllDay=!v.planAllDay;redraw()}
+    if(action==='window'){v.planWindowDraft=null;v.planWindowOpen=!v.planWindowOpen;redraw()}
+    if(action==='window-reset'){v.planWindow=null;v.planWindowDraft=null;v.planWindowOpen=false;v.planScroll=null;redraw()}
+    if(action==='drawer')drawerOpen(v.planFolded);
+    if(action==='select-week')app.editor.action('weekplan',m.first);
+    if(action==='week-pool'){
+      drawerOpen(true);
+      v.planQuery=query.value='';
+      scope.value='week';scope.onchange();
+      scope.focus();
+    }
     if(action==='mode'){v.planMode=btn.dataset.plMode;redraw()}
+    if(action==='packed'){
+      const single=viewMode(v)==='day'||grid.clientWidth<=560;
+      v.date=btn.dataset.plPacked;v.planMode=single?'agenda':'day';
+      v.planScroll={week:m.first,minute:Math.max(m.start,Number(btn.dataset.plMinute)-15)};
+      redraw();
+      if(single)desk.querySelector('[data-pl-agenda="'+v.date+'"]')?.scrollIntoView({block:'start'});
+      else desk.querySelector('.pl-panel-scroll')?.focus({preventScroll:true});
+    }
     if(action==='date')selectDate(btn.dataset.plDay);
     if(action==='conflicts'){v.planConflicts=!v.planConflicts;redraw()}
     if(action==='pool-tab'){scope.value=btn.dataset.plScope;scope.onchange()}
@@ -759,7 +1104,11 @@ export function bindPlanner(app,desk){
     el?.classList.add('pl-drop-target');
     highlighted=el;
   };
-  const finish=()=>{drag=null;ghost.remove();highlight(null);root.classList.remove('pl-dragging')};
+  const finish=()=>{
+    if(!drag)return;
+    drag=null;ghost.remove();highlight(null);root.classList.remove('pl-dragging');
+    root.dispatchEvent(new Event('planner:dragend'));
+  };
   root.ondragstart=e=>{
     const from=e.target.closest('[data-pl-id][draggable=true],[data-pl-task]');
     if(!from||!e.dataTransfer)return;
@@ -819,18 +1168,26 @@ export function bindPlanner(app,desk){
     e.preventDefault();
     const col=e.target.closest('[data-pl-col]'),d=drag;
     finish();
+    // A calendar read or a date rollover can arrive while the pointer still
+    // owns the old grid. Use the drop target's date and the newest busy times.
+    if(app.v!==v||app.s.workspace!==s.workspace||app.s.version!==s.version){
+      app.toast('工作区刚刚有变更，请按最新日程重新拖动。');return;
+    }
+    const latest=plannerContext(app.s,v.google);
     const section=!d.resize&&e.target.closest('[data-pl-day],[data-pl-agenda]');
     if(section){
       const date=section.dataset.plDay||section.dataset.plAgenda;
       if(!m.lookup.has(date))return;
-      editSlot(app,s,v,m,{item:d.item,prev:d.prev,date,at:d.prev?.time,length:d.length});
+      editSlot(app,latest,v,m,{item:d.item,prev:d.prev,date,at:d.prev?.time,length:d.length});
       return;
     }
     const span=col&&placement(e,col,d);
     if(!span)return;
     const date=col.dataset.plCol;
-    editSlot(app,s,v,m,{item:d.item,prev:d.prev,date,at:time(span.start),length:span.end-span.start});
+    editSlot(app,latest,v,m,{item:d.item,prev:d.prev,date,at:time(span.start),length:span.end-span.start});
   };
+  root.dispatchEvent(new CustomEvent('desk:planner-mounted',{bubbles:true,
+    detail:{autoDrawer,capacity:capacityReading(m.capacity)}}));
 }
 
 // Keep the line visible on occupied slots without striking through their text.
@@ -841,7 +1198,7 @@ function clockLine(col,y){
   for(const block of col.querySelectorAll('.wg-event,.pl-block')){
     const b=block.getBoundingClientRect();
     if(y<b.top||y>b.bottom)continue;
-    for(const label of block.querySelectorAll('strong,time,small,.pl-slot-name,.wg-owner,.wg-note,.wg-edit')){
+    for(const label of block.querySelectorAll('strong,time,small,.pl-slot-name,.pl-packed b,.wg-owner,.wg-note,.wg-edit')){
       const box=label.getBoundingClientRect();
       if(y<box.top-1||y>box.bottom+1||!box.width)continue;
       range.selectNodeContents(label);
@@ -860,18 +1217,22 @@ function clockLine(col,y){
   return 'linear-gradient(90deg,'+stops.join(',')+','+ink+' '+from+'px 100%)';
 }
 
-function followClock(grid,{zone,example,today},{start,end}){
-  const axis=grid.querySelector('.pl-axis,.wg-times'),ticks=[...axis.children];
+function followClock(grid,{zone,example,today},{start,end},onMinute){
+  const axis=grid.querySelector('.pl-axis,.wg-times'),ticks=axis?[...axis.children]:[];
   const line=document.createElement('i'),label=document.createElement('time');
-  line.className=axis.matches('.pl-axis')?'pl-now':'wg-now';
+  line.className=axis?.matches('.pl-axis')?'pl-now':'wg-now';
   line.setAttribute('aria-hidden','true');
   label.className='calendar-clock';label.hidden=true;
   if(example)label.dataset.example='示例';
-  axis.append(label);
+  axis?.append(label);
   const clock=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function paint(){
-    const p=Object.fromEntries(clock.formatToParts().map(x=>[x.type,x.value]));
+    const p=Object.fromEntries(clock.formatToParts(new Date()).map(x=>[x.type,x.value]));
     const date=example?today:[p.year,p.month,p.day].join('-'),minute=+p.hour*60+Number(p.minute);
+    // The app refreshes the snapshot across midnight. Never use Monday's
+    // minute against the previous Sunday while that refresh is in flight.
+    if(date===today)onMinute?.(minute);
+    if(!axis)return;
     const col=grid.querySelector('[data-pl-col="'+date+'"],[data-wg-day="'+date+'"]');
     if(!col?.clientWidth||minute<start||minute>=end){
       line.remove();label.hidden=true;
@@ -905,6 +1266,9 @@ function followClock(grid,{zone,example,today},{start,end}){
 // minutes, lane assignment, edit preview and conflict rules.
 const overviewHours=Object.freeze({start:7*60,end:21*60});
 const wgPosition=(n,m)=>100*(n-m.start)/(m.end-m.start)+'%';
+const weeklyRect=(m,top,bottom,lane,width)=>
+  'top:'+wgPosition(top,m)+';height:'+100*(bottom-top)/(m.end-m.start)+'%;'+
+  'left:'+100*lane/width+'%;width:'+100/width+'%';
 
 function weeklyEvent(s,v,m,{x,start,end,lane,width,conflict}){
   const item=x.google?null:s.map.get(x.target),related=v.calendarProject&&
@@ -912,8 +1276,7 @@ function weeklyEvent(s,v,m,{x,start,end,lane,width,conflict}){
   const label=x.google?googleName(x):itemName(s,x);
   const description=[range(x),label,x.google?googleStatus(x)+' · 只读':owner(s,item),
     conflict?'时间重叠':'',item?.state==='done'?'已完成':'',item?.details?.summary].filter(Boolean).join(' · ');
-  const style='top:'+wgPosition(start,m)+';height:'+100*(end-start)/(m.end-m.start)+'%;'+
-    'left:'+100*lane/width+'%;width:'+100/width+'%';
+  const style=weeklyRect(m,start,end,lane,width);
   const band=x.google?'google':tone(m,item);
   const state=[related?'wg-related':'',conflict?'wg-conflict':'',item?.state==='done'?'wg-done':'',x.busy===false?'wg-free':''].join(' ');
   if(m.days.length===1){
@@ -996,6 +1359,26 @@ function weeklyPeriods(s,v,m,periods,mobile){
   </details>`;
 }
 
+// Very short and concurrent visits cannot always fit their names on the
+// clock. Use the same day's slots, including each occurrence of a task.
+function slotPopover(s,d){
+  const id='wg-slot-list-'+d.day;
+  const rows=d.slots.map(x=>{
+    const item=x.google?null:s.map.get(x.target);
+    const title=x.google?googleName(x):itemName(s,x);
+    const note=x.google?googleStatus(x)+' · 只读':[owner(s,item),item?.state==='done'?'已完成':''].filter(Boolean).join(' · ');
+    const content=`<time>${x.allDay?'全天':range(x)}</time><span>${e(title)}<small>${e(note)}</small></span>`;
+    return x.google?`<div class="wg-slot-row" role="note">${content}${icon('lock',13)}</div>`:
+      `<button type="button" class="wg-slot-row" data-slot-open="${e(x.id)}">${content}${icon('right',13)}</button>`;
+  }).join('');
+  return `<section popover="auto" class="wg-due-list wg-slot-list" id="${id}" aria-labelledby="${id}-title">
+    <header><strong id="${id}-title">${fmt(d.day)} · ${week(d.day)}日程</strong><span>${d.slots.length} 段</span>
+      <button type="button" aria-label="关闭日程清单" popovertarget="${id}" popovertargetaction="hide">${icon('close',15)}</button>
+    </header>
+    <div class="wg-slot-rows" tabindex="0">${rows}</div>
+  </section>`;
+}
+
 function duePopover(s,date,items){
   const id='wg-due-list-'+date;
   return `<section popover="auto" class="wg-due-list" id="${id}" aria-labelledby="${id}-title">
@@ -1010,21 +1393,42 @@ function duePopover(s,date,items){
   </section>`;
 }
 
+// Both calendar views remember density per workspace, independently of
+// their dates, work-hour windows and scroll positions.
+const densityKey=s=>'desk:'+s.workspace+':calendar-week-density';
+export function calendarDensity(s){
+  try{if(localStorage.getItem(densityKey(s))==='compact')return 'compact'}catch{}
+  return 'relaxed';
+}
+export function saveCalendarDensity(s,value){
+  if(value!=='relaxed'&&value!=='compact')return false;
+  try{localStorage.setItem(densityKey(s),value);return true}catch{return false}
+}
+
 export function weeklyGrid(state,v,periods){
   const single=v.tab==='day';
-  const s=plannerContext(state,v.google),m=weekModel(s,v.date,single,overviewHours,v.tab);
+  const s=plannerContext(state,v.google),m=weekModel(s,v.date,true,overviewHours,v.tab);
   const mobile=Math.min(4,Math.max(0,m.days.findIndex(d=>d.day===v.date)-1));
   const shown=i=>i>=mobile&&i<mobile+3?'':'wg-outside';
   const selected=d=>d.day===v.date?'wg-active':'';
-  const dueLists=[];
+  const panels=[];
   const titles=m.days.map((d,i)=>{
     const count=d.slots.length-d.googleCount,items=s.byKind.task.filter(t=>active(t)&&t.due===d.day),due=items.length;
-    if(due)dueLists.push(duePopover(s,d.day,items));
+    if(due)panels.push(duePopover(s,d.day,items));
     const caption=[fmt(d.day),week(d.day),count&&'本地 '+count+' 段',d.googleCount&&'Google '+d.googleCount+' 段',
       due&&due+' 项任务到期'].filter(Boolean).join(' · ');
-    const meta=[
+    let counts=[
       count&&'<span class="cal-local-count">'+count+' 段</span>',
-      d.googleCount&&'<span class="gc-day" aria-label="Google '+d.googleCount+' 段"><span>Google </span>'+d.googleCount+'</span>',
+      d.googleCount&&'<span class="gc-day" aria-label="Google '+d.googleCount+' 段"><span>Google </span>'+d.googleCount+'</span>'
+    ].filter(Boolean).join('');
+    if(counts){
+      panels.push(slotPopover(s,d));
+      counts=`<button type="button" data-slot-list="${d.day}" aria-expanded="false"
+        popovertarget="wg-slot-list-${d.day}" aria-controls="wg-slot-list-${d.day}"
+        aria-label="查看${fmt(d.day)}的 ${d.slots.length} 段日程" title="查看当天完整日程">${counts}</button>`;
+    }
+    const meta=[
+      counts,
       due&&`<button type="button" class="wg-due" data-wg-due="${d.day}" aria-expanded="false"
         popovertarget="wg-due-list-${d.day}" aria-controls="wg-due-list-${d.day}"
         aria-label="${fmt(d.day)} · ${due} 到期" title="查看${fmt(d.day)}到期的 ${due} 项任务">${due} 到期</button>`
@@ -1061,16 +1465,23 @@ export function weeklyGrid(state,v,periods){
       aria-label="${amount<0?'向前':'向后'}三天">${icon(dir,15)}</button>`;
   };
   const scope=single?'当日':'本周';
-  return `<section class="calendar ${single?'day wg-single':'week'} wg-grid" data-week-grid aria-label="${scope}日程" style="--wg-hours:${hours}">
+  const density=single?'':v.calendarDensity??calendarDensity(s);
+  const scale=single?'':`<label class="wg-density" title="调整每小时的显示高度">
+    <select aria-label="周视图密度" data-wg-action="density">${option('relaxed','舒展',density)}${option('compact','紧凑',density)}</select>${icon('down',11)}
+  </label>`;
+  return `<section class="calendar ${single?'day wg-single':'week'} wg-grid" data-week-grid ${single?'':'data-wg-density="'+e(density)+'"'} aria-label="${scope}日程" style="--wg-hours:${hours}">
     <div class="wg-row wg-head"><div class="wg-gutter">
       <button type="button" data-wg-action="pool" aria-controls="wg-task-pool" aria-expanded="false" title="${scope}待排任务，可拖入下方日程">待排 <b>${m.tasks.length}</b>${icon('down',11)}</button>
+      ${scale}
       ${single?'':`<span class="wg-short">${nudge(-3,'left')}${nudge(3,'right')}</span>`}</div>${titles}</div>
     <div class="wg-pool" id="wg-task-pool" hidden><span>拖入日程或点选安排</span><div>${pending||scope+'暂无待排任务'}</div></div>
     ${weeklyPeriods(s,v,m,periods,mobile)}
     ${fullDays}
     ${single?'<div id="wg-day-detail" role="region" aria-label="时段详情" hidden></div>':''}
-    <div class="wg-scroll"><div class="wg-row wg-plot"><div class="wg-times">${axis}</div>${columns}</div></div>
-    ${dueLists.join('')}
+    <div class="wg-scroll" ${single?'':'tabindex="0" role="region" aria-label="周日程时间轴，可上下滚动查看全天"'}>
+      <div class="wg-row wg-plot" data-wg-start="${m.start}" data-wg-end="${m.end}"><div class="wg-times">${axis}</div>${columns}</div>
+    </div>
+    ${panels.join('')}
   </section>`;
 }
 export function bindWeeklyGrid(app,desk){
@@ -1078,10 +1489,10 @@ export function bindWeeklyGrid(app,desk){
   if(!root)return;
   const surface=root.parentElement,v=app.v,s=plannerContext(app.s,v.google);
   const single=v.tab==='day';
-  const m=weekModel(s,v.date,single,overviewHours,v.tab),slots=new Map(localSlots(s).map(x=>[x.id,x]));
+  const m=weekModel(s,v.date,true,overviewHours,v.tab),slots=new Map(localSlots(s).map(x=>[x.id,x]));
   const pool=root.querySelector('.wg-pool'),picker=root.querySelector('[data-wg-action=pool]');
   const periods=root.querySelector('.cal-periods');
-  for(const trigger of root.querySelectorAll('[data-wg-due]')){
+  for(const trigger of root.querySelectorAll('[data-wg-due],[data-slot-list]')){
     const panel=trigger.popoverTargetElement;
     const dismiss=()=>panel.hidePopover();
     let lifecycle;
@@ -1107,7 +1518,14 @@ export function bindWeeklyGrid(app,desk){
       document.addEventListener('scroll',ev=>{if(!panel.contains(ev.target))place()},{signal,capture:true});
     });
     // Let the normal data-do handler open the same task in the workspace drawer.
-    panel.addEventListener('click',ev=>{if(ev.target.closest('[data-do=peek]'))dismiss()});
+    panel.addEventListener('click',ev=>{
+      if(ev.target.closest('[data-do=peek]'))dismiss();
+      const row=ev.target.closest('[data-slot-open]');
+      if(!row)return;
+      const prev=slots.get(row.dataset.slotOpen);
+      dismiss();
+      if(prev)editSlot(app,s,v,m,{prev,date:prev.day});
+    });
   }
   // Only a user-selected day change gets a transition, not calendar polling.
   if(v.calendarHeadDate&&v.calendarHeadDate!==v.date)root.querySelector('.wg-head .selected')?.classList.add('wg-date-enter');
@@ -1122,6 +1540,46 @@ export function bindWeeklyGrid(app,desk){
     expanded();
   }
   const pane=root.querySelector('.wg-scroll'),plot=root.querySelector('.wg-plot');
+  const columns=[...plot.querySelectorAll('.wg-col')].map(col=>({
+    col,blocks:m.lookup.get(col.dataset.wgDay).blocks,nodes:[...col.querySelectorAll('.wg-event')]
+  }));
+  const placeLabels=()=>{
+    const hour=plot.getBoundingClientRect().height*60/(m.end-m.start);
+    if(!hour)return;
+    for(const {col,blocks,nodes} of columns){
+      const columnWidth=col.clientWidth;
+      if(!columnWidth)continue;
+      const preferredHeight=root.dataset.wgDensity==='relaxed'?30:20;
+      const labels=layoutTimedLabels(blocks,{start:m.start,end:m.end,hour,preferredHeight});
+      for(const group of col.querySelectorAll('[data-wg-packed]'))group.remove();
+      labels.forEach(({top,bottom,lane,width,start,end},i)=>{
+        const node=nodes[i],padded=top!==start||bottom!==end;
+        node.hidden=false;
+        node.classList.toggle('wg-padded',padded);
+        node.style.cssText=weeklyRect(m,top,bottom,lane,width);
+        if(padded){
+          node.style.setProperty('--wg-real-top',((start-top)*hour/60)+'px');
+          node.style.setProperty('--wg-real-height',((end-start)*hour/60)+'px');
+        }
+      });
+      // At very high density there is not even room for one character in
+      // each lane. Name the group and reuse the day's full appointment list.
+      for(const {first,last,top,bottom} of crowdedLabelGroups(labels,columnWidth)){
+        for(let i=first;i<=last;i++)nodes[i].hidden=true;
+        const group=document.createElement('button'),name=itemName(s,labels[first].x);
+        group.type='button';group.className='wg-event wg-packed';
+        group.dataset.wgPacked=col.dataset.wgDay;
+        group.dataset.wgTone=nodes[first].dataset.wgTone;
+        group.style.cssText=weeklyRect(m,top,bottom,0,1);
+        group.title=group.ariaLabel=name+' 等 '+(last-first+1)+' 段，查看当天完整日程';
+        group.innerHTML=`<span class="wg-ink"><strong>${e(name)}</strong><small>+${last-first}</small></span>`;
+        col.append(group);
+      }
+    }
+  };
+  const scaleObserver=new ResizeObserver(placeLabels);
+  for(const {col} of columns)scaleObserver.observe(col);
+  placeLabels();
   // Match the actual time canvas on platforms with non-overlay scrollbars.
   const alignColumns=()=>root.style.setProperty('--wg-scrollbar',pane.offsetWidth-pane.clientWidth+'px');
   alignColumns();
@@ -1129,8 +1587,12 @@ export function bindWeeklyGrid(app,desk){
   if(single){
     const day=m.days[0],first=day.blocks.find(b=>!b.x.google)||day.blocks[0];
     const initial=first?Math.max(0,Math.floor(first.start/60)*60-15):overviewHours.start;
-    const y=v.singleScroll?.date===v.date?v.singleScroll.y:initial*plot.clientHeight/(m.end-m.start);
+    const y=v.singleScroll?.date===v.date?v.singleScroll.y:(v.initialMinute??initial)*plot.clientHeight/(m.end-m.start);
     pane.scrollTop=y;
+    if(v.initialMinute!=null&&plot.clientHeight){
+      v.singleScroll={date:day.day,y:pane.scrollTop};
+      delete v.initialMinute;
+    }
     pane.onscroll=()=>{if(root.isConnected)v.singleScroll={date:day.day,y:pane.scrollTop}};
     const detail=root.querySelector('#wg-day-detail');
     const buttons=[...root.querySelectorAll('[data-wg-detail]')];
@@ -1169,17 +1631,66 @@ export function bindWeeklyGrid(app,desk){
       select(id===prev?null:id);
       if(control.hasAttribute('data-wg-collapse'))buttons.find(el=>el.dataset.wgDetail===prev)?.focus({preventScroll:true});
     });
-  }else if(m.start<overviewHours.start)pane.scrollTop=(overviewHours.start-m.start)*plot.clientHeight/(m.end-m.start);
+  }else{
+    // Reserve room for the day/agenda summaries. Opening the task pool or
+    // project bands changes the space above the timeline without moving it.
+    const fit=()=>root.style.setProperty('--wg-before',Math.round(pane.getBoundingClientRect().top+window.scrollY)+'px');
+    const layout=new ResizeObserver(fit);
+    for(const el of desk.querySelectorAll('.cal-toolbar,.gc-band,.gc-demo,.wg-head,.wg-pool,.wg-periods,.wg-whole'))layout.observe(el);
+    fit();
+    const positions=v.weekScroll??={},span=m.end-m.start;
+    // The scrollport has space above and below midnight for its tick labels.
+    // Measure the top visible minute from the actual canvas, not its padding.
+    const position=()=>m.start+Math.max(0,pane.scrollTop-plot.offsetTop)*span/plot.clientHeight;
+    let applied;
+    function scrollToMinute(minute){
+      pane.scrollTop=minute<=m.start?0:Math.round(plot.offsetTop+(minute-m.start)*plot.clientHeight/span);
+      applied=pane.scrollTop;
+    }
+    // Don't let an isolated overnight event hide the normal workday. Restrict
+    // the choice to visible days when the mobile window shows just three.
+    const visible=m.days.filter(d=>root.querySelector('[data-wg-day="'+d.day+'"]').clientWidth);
+    const events=visible.flatMap(d=>d.blocks).sort((a,b)=>a.start-b.start);
+    const daytime=b=>b.start>=overviewHours.start&&b.start<overviewHours.end;
+    const first=events.find(b=>b.x.day===v.date&&daytime(b))||events.find(daytime)||events[0];
+    const initial=first?Math.max(0,Math.floor(first.start/30)*30-15):overviewHours.start;
+    scrollToMinute(positions[m.first]??initial);
+    if(v.google?.mode!=='loading'&&plot.clientHeight)positions[m.first]??=position();
+    pane.onscroll=()=>{
+      if(!root.isConnected||!plot.clientHeight||pane.scrollTop===applied)return;
+      applied=pane.scrollTop;
+      positions[m.first]=position();
+      if(!moving)clear();
+    };
+    const density=root.querySelector('[data-wg-action=density]');
+    density.onchange=()=>{
+      const minute=position();
+      v.calendarDensity=root.dataset.wgDensity=density.value;
+      scrollToMinute(minute);
+      positions[m.first]=position();
+      if(!saveCalendarDensity(s,density.value))app.toast('已切换周视图密度，浏览器未能保存偏好。');
+    };
+  }
   followClock(plot,s,m);
   const hover=document.createElement('div');
   hover.className='wg-hover';
   let moving=null,proposal=null,offset=0;
   const selector='[data-wg-task][draggable=true],[data-wg-slot][draggable=true]';
-  const offsetAt=(el,y)=>el?.dataset.wgSlot?(y-el.getBoundingClientRect().top)*(m.end-m.start)/plot.clientHeight:0;
+  const offsetAt=(el,y)=>{
+    const slot=slots.get(el?.dataset.wgSlot);
+    if(!slot)return 0;
+    // The last label can be shifted up to fit. Grab relative to the real
+    // start line so a horizontal drag keeps the original time offset.
+    const box=plot.getBoundingClientRect();
+    return (y-box.top)*(m.end-m.start)/box.height+m.start-mins(slot.time);
+  };
   const at=(col,y,skip=0)=>{
     const box=col.getBoundingClientRect();
     const raw=m.start+(y-box.top)*(m.end-m.start)/box.height-skip;
-    return Math.max(m.start,Math.min(m.end-5,5*Math.round(raw/5)));
+    // Snap a move in five-minute steps from its original clock minute. A
+    // sideways drag must not turn a 23:59 appointment into a 23:55 one.
+    const origin=moving?.prev?mins(moving.prev.time):0;
+    return Math.max(m.start,Math.min(m.end-(moving?.prev?1:5),origin+5*Math.round((raw-origin)/5)));
   };
   const clear=()=>{hover.remove();proposal=null};
   const finish=()=>{moving=null;offset=0;clear();surface.classList.remove('wg-dragging')};
@@ -1221,6 +1732,7 @@ export function bindWeeklyGrid(app,desk){
     const button=ev.target.closest('button');
     if(!button)return;
     clear();
+    if(button.dataset.wgPacked)return root.querySelector('[data-slot-list="'+button.dataset.wgPacked+'"]').click();
     if(button.dataset.wgAction==='pool')return showPool(pool.hidden);
     if(button.dataset.wgSlot)return editSlot(app,s,v,m,{prev:slots.get(button.dataset.wgSlot)});
     if(button.dataset.wgTask)return editSlot(app,s,v,m,{item:s.map.get(button.dataset.wgTask)});

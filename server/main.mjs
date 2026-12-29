@@ -1,4 +1,5 @@
 import {deskServer,dailyPort} from './http.mjs';
+import {startCompanion,companionReady} from '../design/apple/apple.mjs';
 import {localDirectory} from './local-directory.mjs';
 import {Store} from './store.mjs';
 import {exampleStoreClass,importCurrentWorkspace,starterDay} from './example-data.mjs';
@@ -90,7 +91,7 @@ export async function start({extensions,calendarLayer,args=process.argv.slice(2)
   process.once('exit',release);
   let app;
   try{
-    app=deskServer({root,port,extensions,calendarLayer});
+    app=deskServer({root,port,extensions,calendarLayer,viewReady:port===dailyPort?companionReady:undefined});
     console.log('日常工作台  '+await app.listen()+'/');
   }catch(error){
     if(app)await app.close();
@@ -100,7 +101,12 @@ export async function start({extensions,calendarLayer,args=process.argv.slice(2)
       : '工作台启动失败，请检查目录权限和数据库版本。');
     process.exitCode=1;return;
   }
-  const close=app.close;
+  // Custom ports isolate independent workspaces. Never send such a session
+  // to the default desk through its second presentation.
+  const companion=port===dailyPort?await startCompanion():null;
+  async function close(){
+    try{await companion?.close()}finally{await app.close()}
+  }
   let stopping;
   const stop=()=>stopping??=close().finally(()=>{
     process.off('SIGINT',stop);process.off('SIGTERM',stop);

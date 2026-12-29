@@ -1,7 +1,7 @@
 import {art} from './icons.js';
 import {layoutById,layoutAtAddress} from './layout-catalog.js';
 import {mountRailEditor} from './rail-editor.js';
-import {defaults,optional,mountWorkspace} from './workspace-switch.js';
+import {calendarDay,defaults,optional,mountWorkspace} from './workspace-switch.js';
 
 const head=document.querySelector('body > header');
 const example=document.documentElement.hasAttribute('data-example-desk');
@@ -16,6 +16,117 @@ function link([route,name,icon]){
   a.querySelector('span').textContent=name;
   return a;
 }
+// Calendar arithmetic stays on UTC date strings. Only the initial fallback
+// uses the computer's local day, until the workspace publishes its own clock.
+function mountMonth(rail){
+  const minimum='1900-01-01',maximum='2199-12-31',dayMs=86400000;
+  const format=t=>new Date(t).toISOString().slice(0,10);
+  const bound=value=>value<minimum?minimum:value>maximum?maximum:value;
+  const asMonth=date=>date.slice(0,7)+'-01';
+  const offset=t=>(new Date(t).getUTCDay()+6)%7;
+  const monday=t=>t-offset(t)*dayMs;
+  const now=new Date();
+  let today=bound(format(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())));
+  let selected='',monthAt=asMonth(today);
+  const current=()=>selected||today;
+  const weekdays='一二三四五六日';
+
+  function button(label,icon){
+    const el=document.createElement('button');
+    el.type='button';el.title=label;el.setAttribute('aria-label',label);
+    if(icon)el.innerHTML=art(icon,14);
+    return el;
+  }
+  const month=document.createElement('section');
+  month.className='apple-month';month.setAttribute('aria-label','跳转日历日期');
+  const bar=document.createElement('div');
+  bar.className='apple-month-title';
+  const heading=document.createElement('strong');
+  heading.setAttribute('aria-live','polite');
+  const prev=button('上个月','chevron'),next=button('下个月','chevron'),back=button('回到今天');
+  back.textContent='今天';bar.append(heading,prev,back,next);
+  const grid=document.createElement('div');
+  grid.className='apple-month-days';month.append(bar,grid);
+
+  // Scroll all navigation, including the editor and footer, independently
+  // of the date picker. Moving existing nodes preserves the rail editor.
+  const scroll=document.createElement('div');
+  scroll.className='review-scroll';
+  rail.querySelector('p').before(month,scroll);
+  while(scroll.nextSibling)scroll.append(scroll.nextSibling);
+
+  function render(focusDay=''){
+    const date=new Date(monthAt),year=date.getUTCFullYear(),index=date.getUTCMonth();
+    heading.textContent=year+'年'+(index+1)+'月';
+    prev.disabled=monthAt===asMonth(minimum);
+    next.disabled=monthAt===asMonth(maximum);
+    const start=monday(Date.parse(current())),limit=Date.UTC(year,index+1,1);
+    const tabStop=focusDay||(asMonth(current())===monthAt?current():monthAt);
+    const cells=document.createDocumentFragment();
+    for(const name of weekdays){
+      const label=document.createElement('span');
+      label.textContent=name;cells.append(label);
+    }
+    for(let week=monday(+date);week<limit;week+=7*dayMs){
+      const row=document.createElement('div');
+      row.className='apple-month-row';
+      if(week===start)row.classList.add('apple-week-band');
+      for(let i=0;i<7;i++){
+        const day=new Date(week+i*dayMs),key=format(day);
+        const cell=button(`${day.getUTCFullYear()}年${day.getUTCMonth()+1}月${day.getUTCDate()}日 周${weekdays[i]}`);
+        cell.textContent=day.getUTCDate();cell.dataset.day=key;
+        cell.disabled=key<minimum||key>maximum;
+        cell.tabIndex=key===tabStop?0:-1;
+        if(day.getUTCMonth()!==index)cell.classList.add('apple-outside');
+        if(week===start)cell.classList.add('apple-this-week');
+        if(key===today)cell.setAttribute('aria-current','date');
+        cell.setAttribute('aria-pressed',String(key===current()));
+        row.append(cell);
+      }
+      cells.append(row);
+    }
+    const focused=grid.contains(document.activeElement);
+    grid.replaceChildren(cells);
+    if(focused)grid.querySelector('[tabindex="0"]')?.focus({preventScroll:true});
+  }
+  function move(step){
+    const d=new Date(monthAt);
+    monthAt=asMonth(bound(format(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+step,1))));
+    render();
+  }
+  function pick(day){
+    if(!calendarDay(day))return;
+    // Selection is confirmed by update(), so a blocked navigation (for
+    // example, an open draft) can't leave the rail on an unaccepted date.
+    if(day===current()&&monthAt!==asMonth(day)){monthAt=asMonth(day);render()}
+    rail.dispatchEvent(new CustomEvent('desk:pick-date',{detail:day}));
+  }
+  prev.onclick=()=>move(-1);
+  next.onclick=()=>move(1);
+  back.onclick=()=>pick(today);
+  grid.addEventListener('click',e=>pick(e.target.closest('button[data-day]')?.dataset.day));
+  grid.addEventListener('keydown',e=>{
+    const day=e.target.dataset.day;
+    if(e.ctrlKey||e.metaKey||e.altKey||!calendarDay(day))return;
+    const i=offset(day);
+    const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7,Home:-i,End:6-i}[e.key];
+    if(!Number.isInteger(delta))return;
+    e.preventDefault();
+    const nextDay=bound(format(Date.parse(day)+delta*dayMs));
+    monthAt=asMonth(nextDay);render(nextDay);
+  });
+  function update({today:clock,date}={}){
+    const prior=current(),priorToday=today;
+    if(calendarDay(clock))today=clock;
+    if(calendarDay(date))selected=date;
+    if(prior===current()&&priorToday===today)return;
+    if(prior!==current())monthAt=asMonth(current());
+    render();
+  }
+  render();
+  return {update};
+}
+
 function describeRail(rail){
   rail.dataset.personal='true';
   rail.querySelector('p').textContent=example?'示例工作区':'个人工作区';
@@ -26,7 +137,8 @@ function describeRail(rail){
   title.type='button';title.className='review-title';title.id='review-desk';
   title.innerHTML=art('today',19)+'日常工作台';
   rail.querySelector('.review-title')?.remove();rail.prepend(title);
-  const sync=mountWorkspace({rail,activeLayout});
+  const month=mountMonth(rail);
+  const sync=mountWorkspace({rail,activeLayout,month});
   rail.dataset.navigation='workspace-pane';
   rail.dataset.localPane='true';
   return sync;

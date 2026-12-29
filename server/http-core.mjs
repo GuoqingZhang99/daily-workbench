@@ -288,6 +288,8 @@ export function createDeskHttp({port=dailyPort,host='127.0.0.1',daily=true,examp
       const u=new URL(req.url,'http://'+local),path=u.pathname;
       check(u.host===local,'无效来源',403);
       check(req.url.split('?')[0]===path,'找不到页面',404);
+      if(daily&&primary.viewReady&&verb==='GET'&&path==='/'&&u.search==='?view-check=1')
+        return send(res,200,{ready:await primary.viewReady()});
       // Bookmarks from the two-workspace release still open the same page.
       // Never redirect an API or a write from a retired workspace.
       if(release&&!example&&(path==='/'||path==='/latest.html')&&['GET','HEAD'].includes(verb)&&

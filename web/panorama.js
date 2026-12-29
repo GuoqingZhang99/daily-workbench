@@ -1,6 +1,7 @@
 import {I, h, btn, iconBtn, ref, labels, kinds, names, active, option,
   projectInfo, totals, fmt, stamp, shift, monday, week, index, groupRows} from './ui.js';
 import {stageLabel, canArrange} from './task-state.js';
+import {dayTaskScope} from './task-scope.js';
 import {workStatus,statusMark} from './work-status.js';
 import {taskBin} from './task-trash.js';
 
@@ -78,16 +79,16 @@ function panel(title, icon, body, tools='', count=null){
   return `<section class="pn-panel"><header><h2>${I(icon,17)}${h(title)}${count===null?'':`<small>${count}</small>`}</h2>
     ${tools}</header>${body}</section>`;
 }
-function list(items, draw, empty, limit=Infinity, target=''){
+function list(items, draw, empty, limit=Infinity, target='', unit='项'){
   if(!items.length)return hint(empty);
   return items.slice(0,limit).map(draw).join('') + (items.length>limit && target
-    ? `<div class="pn-more">${go(target,'查看全部 '+items.length+' 项')}</div>` : '');
+    ? `<div class="pn-more">${go(target,'查看全部 '+items.length+' '+unit)}</div>` : '');
 }
 function columns(left, right, cls=''){
   return `<div class="pn-columns ${cls}"><div>${left}</div><div>${right}</div></div>`;
 }
-function row(item, note, tools='', before=I(kinds[item.kind],16)){
-  return `<div class="pn-row" data-item="${h(item.id)}">${before}<div class="pn-copy" title="${h(caption(item))}">${link(item)}
+function row(item, note, tools='', before=I(kinds[item.kind],16),slotId=''){
+  return `<div class="pn-row" data-item="${h(item.id)}"${slotId?' data-pn-slot="'+h(slotId)+'"':''}>${before}<div class="pn-copy" title="${h(caption(item))}">${link(item)}
     ${note?`<small>${h(note)}</small>`:''}</div>${tools}</div>`;
 }
 function dateTools(s,v,report){
@@ -146,7 +147,7 @@ function appointment(s,slot,showDay=false){
   const editable=canArrange(target);
   const tools=editable?iconBtn('slotedit','edit','调整时段 · '+time,slot.id):
     iconBtn('unslot','close','移除此时段 · '+time,slot.id);
-  return row(target,meta(slot.minutes+' 分钟',!editable&&status(target)),tools,`<time>${h(time)}</time>`);
+  return row(target,meta(slot.minutes+' 分钟',!editable&&status(target)),tools,`<time>${h(time)}</time>`,slot.id);
 }
 function reviewUnavailable(message){
   return `<div class="pn-report-notice">
@@ -154,20 +155,40 @@ function reviewUnavailable(message){
     <button type="button" class="btn pn-action" data-pn-retry aria-label="重试加载复盘">重试</button>
   </div>`;
 }
-function overview(s,r,path,date,error){
-  const activeTasks=s.byKind.task.filter(active);
-  const planned=new Set(s.commitments.filter(c=>c.active&&c.unit==='day'&&c.first===date).map(c=>c.target));
-  const slots=s.activeSlots.filter(t=>t.day===date);
-  const scheduled=new Set(slots.map(x=>x.target));
-  const reason=t=>meta(planned.has(t.id)&&'日计划',scheduled.has(t.id)&&'已排期');
-  const selected=t=>planned.has(t.id)||scheduled.has(t.id);
-  const tasks=activeTasks.sort((a,b)=>Number(selected(b))-Number(selected(a))||byDue(a,b));
+export function panoramaScope(s,date=s.today){
+  const {planned,booked,slots}=dayTaskScope(s,date);
+  // Walk the ID index once. Repeated appointments belong in the agenda only.
+  const scheduled=[],others=[];
+  for(const t of s.map.values()){
+    if(t.kind!=='task'||!canArrange(t))continue;
+    (planned.has(t.id)||booked.has(t.id)?scheduled:others).push(t);
+  }
+  scheduled.sort(byDue);
+  return {tasks:scheduled.concat(others.sort(byDue)),scheduled,slots,planned,booked};
+}
+function overview(s,r,path,date,error,focus){
+  const {tasks,scheduled,slots,planned,booked}=panoramaScope(s,date);
+  const count=(key,label,n,unit,target)=>`<button type="button" data-pn-focus="${key}" aria-pressed="${focus===key}"
+    aria-controls="${target}" title="${focus===key?'恢复概览':'展开'+label}">
+    <span>${label}</span><strong>${n}</strong><small>${unit}</small>${I('down',14)}</button>`;
+  const counts=`<div class="pn-counts" role="group" aria-label="展开清单">
+    ${count('all','全部待办',tasks.length,'项','pn-tasks')}
+    ${count('scheduled','当日已安排待办',scheduled.length,'项','pn-tasks')}
+    ${count('slots','当天预约',slots.length,'段','pn-slots')}</div>`;
+  const selected=focus==='scheduled',expandTasks=selected||focus==='all',expandSlots=focus==='slots';
+  const reason=t=>meta(planned.has(t.id)&&'日计划',booked.has(t.id)&&'已排期');
+  const taskList=list(selected?scheduled:tasks,t=>taskRow(s,t,reason(t)),
+    selected?'当天没有已安排的待办。':'新建任务后，可以直接安排时间或标记完成。',expandTasks?Infinity:5,'tasks');
+  const available=s.items.some(canArrange);
   const appointments=list(slots,x=>appointment(s,x),
-    s.items.some(canArrange)?'当天还没有预约。':'先建一项任务或记录，再安排时间。',5,'calendar');
-  const queue=panel('待办','list',list(tasks,t=>taskRow(s,t,reason(t)),'新建任务后，可以直接安排时间或标记完成。',5,'tasks'),
-    (tasks.length?btn('plan','选日计划','','pn-action',date):'')+go('tasks','任务'),tasks.length);
-  const agenda=panel('当天预约','clock',appointments,
-    (s.items.some(canArrange)?btn('schedule','安排时段','plus','pn-action'):'')+go('calendar','日历'),slots.length);
+    available?'当天还没有预约。':'先建一项任务或记录，再安排时间。',expandSlots?Infinity:5,'calendar','段');
+  const details=(id,body,note)=>`<div id="${id}">${note?`<p class="pn-scope-note">${note}</p>`:''}${body}</div>`;
+  const queue=panel(selected?'当日已安排待办':'待办清单','list',details('pn-tasks',taskList,
+    selected?'已选入日计划或已有本机预约，每项任务只列一次。':expandTasks&&'全库未完成的任务，当日已安排的排在前面。'),
+    (tasks.length?btn('plan','选日计划','','pn-action',date):'')+go('tasks','任务'));
+  const agenda=panel('当天预约','clock',details('pn-slots',appointments,
+    expandSlots&&'按本机时段计，含已完成任务和阅读。'),
+    (available?btn('schedule','安排时段','plus','pn-action'):'')+go('calendar','日历'));
   const strategy=s.items.filter(x=>active(x)&&['goal','plan'].includes(x.kind));
   const goals=panel('目标与规划','target',list(strategy,x=>strategyRow(s,x),'写下想达成的目标，或从一份独立规划开始。',4,'goals'),
     create('goal','目标')+create('plan','规划')+go('goals','层级'),strategy.length);
@@ -185,7 +206,7 @@ function overview(s,r,path,date,error){
     create('feedback','反馈')+go('feedback','全部'),pending.length);
   const review=panel('当天复盘','review',r?metrics(r):reviewUnavailable(error),
     (r?writeReview(s,r):'')+go(path('periods'),'复盘中心'));
-  return columns(queue+goals+work+inbox,agenda+review+library,'pn-overview');
+  return counts+columns(queue+goals+work+inbox,agenda+review+library,'pn-overview');
 }
 
 function domains(s){
@@ -230,7 +251,7 @@ function periods(s,r,path,period,error){
   if(!r)return nav+columns(panel(range,'review',reviewUnavailable(error)),history);
   const summary=panel(range,'review',metrics(r),writeReview(s,r));
   const entries=(ids,empty)=>list(ids.map(id=>s.map.get(id)).filter(Boolean),x=>row(x,labels[x.kind]),empty);
-  const baseline=r.baselineAt?hint('原计划兑现 '+r.done.length+' / '+r.original.length)+
+  const baseline=r.baselineAt?hint('原计划兑现 '+(r.original.length?r.done.length+' / '+r.original.length:'无原定任务'))+
     (r.missed.length?'<h3>原定未完成</h3>'+entries(r.missed,''):''):hint('本期还没有确认原计划。');
   const carry=r.missed.concat(r.planned.filter(c=>c.active).map(c=>c.target)).some(id=>active(s.map.get(id)));
   const actual=panel('完成任务','check',entries(r.actual,'本期没有完成任务。')+
@@ -338,7 +359,7 @@ export function panoramaPage(model,v){
   const current=name==='record'?'database':name;
   const nav=pages.map(key=>`<a href="#${path(key)}" ${key===current?'aria-current="page"':''}>${key==='folio'?'总览':titles[key]}</a>`).join('');
   const content={
-    folio:()=>overview(s,r,path,period.first,model.reportError), domains:()=>domains(s), monitor:()=>monitor(s),
+    folio:()=>overview(s,r,path,period.first,model.reportError,v.pnFocus), domains:()=>domains(s), monitor:()=>monitor(s),
     periods:()=>periods(s,r,path,period,model.reportError), rules:()=>rules(s,v,model.packageAvailable,path), database:()=>database(s,v,route),
     record:()=>record(s,id,path), trash:()=>taskBin(s)
   };
@@ -366,6 +387,19 @@ export function bindPanorama(app,desk,model){
       retry.disabled=false;
       retry.removeAttribute('aria-busy');
     }
+  };
+  const counts=root?.querySelector('.pn-counts');
+  root?.querySelector('.pn-overview')?.addEventListener('click',event=>{
+    const item=event.target.closest('a[href^="#item/"]');
+    if(item)v.pnSourceSlot=item.closest('[data-pn-slot]')?.dataset.pnSlot;
+  });
+  if(counts)counts.onclick=e=>{
+    const button=e.target.closest('[data-pn-focus]');
+    if(!button||app.v!==v)return;
+    const key=button.dataset.pnFocus;
+    v.pnFocus=v.pnFocus===key?'':key;
+    app.render();
+    desk.querySelector(`[data-pn-focus="${key}"]`)?.focus({preventScroll:true});
   };
   if(!root || route.name!=='database')return;
   const query=root.querySelector('input[type=search]'), scope=root.querySelector('select');
