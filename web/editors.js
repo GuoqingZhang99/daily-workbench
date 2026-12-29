@@ -4,6 +4,7 @@ import {availableLinks,canEditPrerequisites} from './project-dependencies.js';
 import {goalChild,goalModel} from './goal-model.js';
 import {goalChoiceLabel,supportTargets} from './goal-actions.js';
 import {nextPicker} from './project-next.js';
+import {feedbackProgress} from './feedback-model.js';
 import {calendarSetting,readCalendar} from './google-calendar.js';
 import {estimate,plannerContext,inspectSlot,slotCommand,openCalendarSlot} from './planner.js';
 import {I,h,btn,iconBtn,mono,labels,kinds,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,membership,projectInfo,option,stateChoices,relationTitles} from './ui.js';
@@ -175,6 +176,11 @@ export function editors(app){
    const projectPage=v.name==='item'&&s.map.get(v.id)?.kind==='project';
    const revise=(kind,item=null,parent='')=>{
      const editing=!!item,d=item?.details||{},task=kind==='task',fb=kind==='feedback',book=kind==='book',doc=['note','life'].includes(kind),work=['project','plan','goal'].includes(kind),pk={task:'project',project:'plan',plan:'goal'}[kind];
+     // A note created at a book begins with an editable citation, even
+     // when text has not been highlighted in the reader.
+     const fromBook=kind==='note'&&!editing&&s.map.get(parent)?.kind==='book';
+     const attribution=book=>book.title+(book.details.position?' · 第 '+book.details.position+' '+(book.details.unit||'页'):'');
+     const initialSource=fromBook?attribution(s.map.get(parent)):d.source;
      const html=(editing?'':select('类型','kind',Object.entries(labels),kind))+
        field(task?'要做什么':book?'书名':kind==='project'?'项目名称':'标题','title',item?.title||'','text','required maxlength="240"')+
        (pk?select('所属'+labels[pk],'parent',choices(s.items.filter(x=>x.kind===pk&&(active(x)||x.id===item?.parent))),item?.parent||parent):'')+
@@ -182,7 +188,7 @@ export function editors(app){
        (fb?two(field('反馈来源','from',d.from),field('收到日期','received',d.received||s.today,'date','required'))+
        field('复查日期','checkOn',d.checkOn,'date')+box('私密反馈，仅本人可见，不交给助手或插件','private',d.private??true):'')+
        (book?field('作者','author',d.author)+two(field('总量','pages',d.pages||'','number','min="0"'),field('单位','unit',d.unit||'页')):'')+
-       (doc?two(field('日期','on',d.on||date,'date','required'),field(kind==='life'?'类别':'来源',kind==='life'?'category':'source',d.category||d.source)):'' )+
+       (doc?two(field('日期','on',d.on||date,'date','required'),field(kind==='life'?'类别':'来源',kind==='life'?'category':'source',d.category||initialSource)):'')+
        (work||task?two(field('开始日','start',item?.start||'','date'),field('期限','due',item?.due||'','date'))+
          two(select('优先级','priority',priorities.map((n,i)=>[i,n]),item?.priority||0),field(task?'预计分钟':kind==='project'?'预定任务数':kind==='goal'?'预定规划数':'预定项目数','estimate',d.estimate||'','number','min="0"')):'')+
        (task?field('负责人','owner',d.owner):'')+
@@ -216,12 +222,23 @@ export function editors(app){
          try{await api('/bodies/'+created,'PUT',{text:o.body,hash:null});await app.refresh()}
          catch(e){show('记录已建，正文未保存',brief(e.message)+area('请保留这份草稿','draft',o.body,12));return false}
        }
-       if(!editing&&!task&&v.name!=='item')navigate('item/'+result.result[0].id)
+       if(!editing&&app.openLibrary&&(fromBook||v.name==='records'&&v.id==='cards'&&(book||doc))){
+         app.openLibrary(result.result[0].id);
+       }else if(!editing&&!task&&v.name!=='item')navigate('item/'+result.result[0].id)
      },editing?'保存修改':'创建',doc,kind==='project'?'project':task&&projectPage?'task':'');
      if(!editing)dlg.querySelector('[name=kind]').onchange=e=>{
        const title=dlg.querySelector('[name=title]').value;revise(e.target.value);
        dlg.querySelector('[name=title]').value=title
      };
+     if(fromBook){
+       const source=dlg.querySelector('[name=source]');
+       let generated=initialSource;
+       dlg.querySelector('[name=related]').onchange=e=>{
+         if(source.value!==generated)return;
+         const other=s.map.get(e.target.value);
+         source.value=generated=other?.kind==='book'?attribution(other):'';
+       };
+     }
      if(task&&!editing){
        const owner=dlg.querySelector('[name=parent]'),quad=dlg.querySelector('[name=quadrant]');
        const {day,week,plannedDay}=owner.form.elements;
@@ -259,7 +276,21 @@ export function editors(app){
      }
      dlg.querySelector('[name=title]').focus();
    };
-   if(type==='create')return revise(id||'task',null,el?.dataset.parent||'');
+   if(type==='create'){
+     let parent=el?.dataset.parent||'';
+     if(!parent&&v.name==='records'&&v.id==='cards'&&id==='note'){
+       const card=s.map.get(document.querySelector('main [data-lib-editor]')?.dataset.libEditor);
+       if(card?.kind==='book'&&!card.archived)parent=card.id;
+     }
+     return revise(id||'task',null,parent);
+   }
+   if(type==='edit'&&i?.kind==='feedback'&&el?.dataset?.checkOn==='1'){
+     return show('调整复查日',mono(i.title)+field('复查日期','checkOn',current.checkOn,'date')+
+       brief('清空日期可取消复查提醒。只改日期，不改变反馈状态或增加跟进次数。'),o=>{
+         if((current.checkOn||'')===o.checkOn)throw Error('复查日期没有变化。');
+         return save([{op:'update',id,rev:i.rev,details:{checkOn:o.checkOn||null}}]);
+       },'保存日期');
+   }
    if(type==='edit')return revise(i.kind,i);
    if(type==='focusnote'){
      const running=s.busy?.target===id;
@@ -278,21 +309,27 @@ export function editors(app){
        },'创建笔记');return
    }
    if(type==='carry'){
-      const r=v.report;
-      const candidates=[...new Set([...r.missed,...r.planned.filter(c=>c.active).map(c=>c.target)])].map(k=>s.map.get(k)).filter(active);
-      if(!candidates.length)return show('没有需要转入的任务',brief('当前周期已计划的任务都已处理。'));
-      const unit=r.unit,when=shift(r.last,1);
-      show('安排未完成事项',brief('复用原任务，不更改本期承诺、已有时段或期限。已经加入的任务会自动跳过。')+
-        field(unit==='week'?'放入所选日期的当周计划':'放入哪一天','dest',when,'date','required')+
-        '<div class="checklist">'+candidates.map(t=>box(t.title,'items',false,t.id)).join('')+'</div>',(o,f)=>{
-         const keys=f.getAll('items');
-         if(!keys.length||keys.length>60)throw Error('请选择 1 到 60 项');
-         const next=unit==='week'?monday(o.dest):o.dest;
-         if(next<=r.first)throw Error('请选择后续周期');
-         const acts=keys.filter(k=>!membership(s,k,unit,next)).map(k=>({op:'commit',unit,id:k,day:next}));
-         if(!acts.length)throw Error('所选任务都已加入该计划');
-         return save(acts)
-        },'加入后续计划');return
+     const r=v.report;
+     if(!r||r.unit==='month'||r.first>s.today)return;
+     const {unit,first:day,pending=[]}=r;
+     const decide=decisions=>save([{op:'review',unit,day,decisions}]);
+     if(id){
+       const action=el.hasAttribute('data-rv-undo')?'undo-skip':el.hasAttribute('data-rv-skip')?'skip':'carry';
+       const decision=action==='carry'?{id,action,day:el.dataset.dest}:{id,action};
+       return decide([decision]);
+     }
+     if(!pending.length)return show('没有需要转入的任务',brief('本期任务都已有去向。'));
+     const earliest=shift(r.last,1),weekly=unit==='week';
+     const when=earliest<s.today?(weekly?monday(s.today):s.today):earliest;
+     show('安排未完成事项',brief('仅列出还没有去向的任务。沿用原任务、期限和已有时段。')+
+       field(weekly?'加入所选日期所在周的周计划':'加入哪一天的日计划','dest',when,'date','required min="'+earliest+'"')+
+       '<div class="checklist">'+pending.map(t=>box(t.title,'items',false,t.id)).join('')+'</div>',(o,f)=>{
+         const ids=f.getAll('items');
+         if(!ids.length||ids.length>60)throw Error('请选择 1 到 60 项');
+         const next=weekly?monday(o.dest):o.dest;
+         if(next<earliest)throw Error('请选择后续周期');
+         return decide(ids.map(id=>({id,action:'carry',day:next})));
+       },'加入后续计划');return
    }
    if(type==='search'){
      show('搜索工作台',field('查找任务、项目、笔记或反馈','query','','search','placeholder="输入标题、项目阶段或摘要"')+'<div id="results"></div>');
@@ -399,10 +436,13 @@ export function editors(app){
       sync();return
    }
    if(type==='progress'){
+     const source=s.map.get(el?.dataset.source);
+     const materials=s.items.filter(x=>!x.details.private&&!x.archived&&x.id!==id&&['book','note','life','task'].includes(x.kind));
+     if(el?.dataset.source&&!materials.includes(source))throw Error('依据已变化，请重新选择已保存的资料。');
      show('确认项目进展',projectCaption(i)+
        area('已取得的结果','result','',3,'required maxlength="1400" placeholder="写下已经确认的成果"')+
-       field('依据','evidence','','text','required placeholder="例如版本号、验收记录或本人确认"')+
-       select('引用已有资料','source',choices(s.items.filter(x=>!x.details.private&&!x.archived&&x.id!==id&&['book','note','life','task'].includes(x.kind)),'不引用'))+
+       field('依据','evidence',source?.title||'','text','required placeholder="例如版本号、验收记录或本人确认"')+
+       select('引用已有资料','source',choices(materials,'不引用'),source?.id)+
        two(field('发生日期','day',s.today,'date','max="'+s.today+'" required'),field('阻碍','blocker','','text','placeholder="如有，请填写"'))+
        box('只补录历史，不更新当前结论','past'),o=>save([{op:'progress',project:id,...o,current:!o.past}]),'确认并记录',false,'progress');return
    }
@@ -459,37 +499,153 @@ export function editors(app){
        },'确认创建 '+parts.length+' 项');return;
    }
 
-if(type==='decide'){
-     const pre=s.edges.find(e=>(e.src===id||e.dst===id)&&s.map.get(e.src===id?e.dst:e.src)?.kind==='project');
-     const parent=pre&&(pre.src===id?pre.dst:pre.src);
-     const linked=new Set(s.edges.filter(e=>e.role==='responds'&&e.src===id).map(e=>e.dst));
-     const candidates=available.filter(t=>!linked.has(t.id));
-     const following=available.length-candidates.length;
-     show('处理反馈',mono(i.title)+two(select('决定','decision',[['accepted','采纳'],['partial','部分采纳'],['defer','暂缓'],['declined','不采纳']],current.decision||'accepted'),
-       select('处理状态','state',[['following','跟进中'],['verify','待验证'],['closed','已关闭'],['inbox','待处理']],i.state==='inbox'?'following':i.state))+
-       field('复查日期','checkOn',current.checkOn,'date')+area('跟进说明，关闭时必填','note','',2)+
-       (following?brief('已有 '+following+' 项未完成的跟进任务，无需重复关联。'):'')+
-       select('关联已有任务','target',choices(candidates))+field('或新建任务（只写脱敏标题）','newTitle')+
-       select('新任务所属项目','parent',choices(pending(s)),parent)+field('新任务安排日（可不填）','scheduled','','date')+
-       box('将新任务设为项目下一步','next')+brief('原文不会复制到任务。完成跟进任务后，反馈等待你验证。'),
-       o=>{
-         if(o.target&&o.newTitle)throw Error('请在关联已有任务和新建任务之间选择一项');
-         if(o.next&&(!o.newTitle||!o.parent))throw Error('请填写新任务并选择所属项目');
-         const a=[];
-         if(o.newTitle)a.push({op:'create',kind:'task',title:o.newTitle,parent:o.parent||null});
-         a.push({op:'decide',id,state:o.state,decision:o.decision,checkOn:o.checkOn,note:o.note,target:o.newTitle?'$0':o.target});
-         if(o.newTitle&&o.scheduled)a.push({op:'commit',id:'$0',unit:'day',day:o.scheduled});
-         if(o.next)a.push({op:'next',project:o.parent,nextId:'$0'});
-         return save(a)
-       },'确认处理');return
+   if(type==='decide'){
+     if(i?.kind!=='feedback'||i.archived)throw Error('请先选择一条未归档的反馈。');
+     const {pending:waiting,completed,linked}=feedbackProgress(s,i);
+     const used=new Set(linked.map(t=>t.id));
+     const project=t=>s.map.get(t.parent)?.title||'独立任务';
+     const options=available.filter(t=>!used.has(t.id)&&!t.details.trashedAt&&!t.details.private)
+       .map(t=>[t.id,t.title+' · '+project(t)]);
+     const projects=pending(s);
+     const related=projects.filter(p=>s.edges.some(e=>e.role==='related'&&
+       (e.src===p.id&&e.dst===id||e.dst===p.id&&e.src===id)));
+     const tasks=waiting.length?`<details data-feedback-pending>
+       <summary>${waiting.length} 项未完成 · ${completed.length} 项已完成</summary>
+       <ul>${waiting.map(t=>`<li><strong>${h(t.title)}</strong><span>${h(project(t))} · ${h(stages[stageOf(t)])}</span></li>`).join('')}</ul>
+     </details>`:'<p data-feedback-pending>没有未完成的跟进任务'+(completed.length?' · '+completed.length+' 项已完成':'')+'</p>';
+     // Derive both the visible outcome and the write from the same choice.
+     // Closing discards unsaved task actions but leaves existing work intact.
+     function outcome(o){
+       const closing=o.state==='closed';
+       const title=closing?'':o.newTitle?.trim()||'',target=closing?'':o.target;
+       const adding=!!(title||target),state=adding?'following':o.state;
+       const evidence=state==='verify'&&i.state!=='verify'&&!completed.length;
+       let error='';
+       if(title&&target)error='请在关联已有任务和新建任务之间选择一项。';
+       else if(!closing&&o.next&&(!title||!o.parent))error='设置项目下一步需要填写新任务并选择所属项目。';
+       else if(state==='verify'&&waiting.length)error='还有 '+waiting.length+' 项跟进任务未完成，暂时不能转待验证。';
+       else if(closing&&s.busy?.target===id)error='请先结束这条反馈的计时，再关闭反馈。';
+       return {state,title,target,adding,closing,evidence,error};
+     }
+     const reopening=i.state==='closed';
+     show(reopening?'重开反馈':i.state==='verify'?'验证反馈':'处理反馈',
+       `<div class="fb-decision-title"><strong>${h(i.title)}</strong>${current.private?pill('仅本人','gold'):''}</div>`+tasks+
+       two(select('决定','decision',[['accepted','采纳'],['partial','部分采纳'],['defer','暂缓'],['declined','不采纳']],current.decision||'accepted'),
+         select('处理状态','state',[['following','跟进中'],['verify','待验证'],['closed','已关闭'],['inbox','待处理']],reopening||i.state==='inbox'?'following':i.state))+
+       field('复查日期','checkOn',current.checkOn,'date')+area('跟进说明','note','',2,'maxlength="2000"')+
+       '<fieldset data-feedback-actions><legend>跟进任务（可选）</legend>'+
+       select('关联已有任务','target',[['','不关联已有任务'],...options])+
+       field('或新建任务（脱敏标题）','newTitle','','text','maxlength="240" placeholder="例如，补充图表的单位说明"')+
+       '<div data-feedback-new>'+two(select('所属项目','parent',choices(projects,'独立任务'),related.length===1?related[0].id:''),
+         field('加入日计划（可选）','scheduled','','date'))+box('将新任务设为项目下一步','next')+'</div>'+
+       brief('新任务仅使用手填标题，不复制反馈原文、来源或跟进说明。')+'</fieldset>',o=>{
+         const {state,title,target,closing,evidence,error}=outcome(o);
+         if(error)throw Error(error);
+         const note=o.note.trim();
+         if(!note&&(closing||evidence))throw Error(closing?'关闭时请写明处理结果。':'请填写人工验证依据。');
+         const actions=[];
+         if(title)actions.push({op:'create',kind:'task',title,parent:o.parent||null});
+         actions.push({op:'decide',id,state,decision:o.decision,checkOn:o.checkOn,note,
+           ...(title||target?{target:title?'$0':target}:{})});
+         if(title&&o.scheduled)actions.push({op:'commit',id:'$0',unit:'day',day:o.scheduled});
+         if(title&&o.next)actions.push({op:'next',project:o.parent,nextId:'$0'});
+         return save(actions);
+       },'确认处理');
+     const form=dlg.querySelector('#editor'),fields=form.elements;
+     form.classList.add('fb-decision');
+     const actions=form.querySelector('[data-feedback-actions]'),extra=form.querySelector('[data-feedback-new]');
+     const note=fields.note.closest('label').querySelector('span'),submit=form.querySelector('[type=submit]');
+     const result=document.createElement('div');
+     result.setAttribute('data-feedback-result','');
+     result.setAttribute('role','status');
+     form.querySelector('.modal-foot').prepend(result);
+     function redraw(){
+       actions.disabled=actions.hidden=fields.state.value==='closed';
+       extra.hidden=!fields.newTitle.value.trim();
+       for(const control of [fields.parent,fields.scheduled,fields.next])control.disabled=extra.hidden;
+       const {state,adding,closing,evidence,error}=outcome(Object.fromEntries(new FormData(form)));
+       fields.note.required=closing||evidence;
+       note.textContent=closing?'处理结果（必填）':evidence?'人工验证依据（必填）':'跟进说明（填写后记一次跟进）';
+       const reason=error||(closing?
+         '只关闭反馈。已有任务保留，本次不新增或关联任务。':adding?
+         '将新增或关联未完成任务，完成后再验证。':state==='verify'?
+         '核实结果后，选「已关闭」并写明处理结果。':state==='inbox'?'保留在待处理，已有任务不变。':
+         reopening?'重新打开反馈，已有任务和跟进记录保留。':'记录跟进情况，完成任务后再验证。');
+       result.dataset.state=error?'blocked':state;
+       result.innerHTML='<strong>'+(error?'暂不能保存':'保存后 · '+names[state])+'</strong><span>'+h(reason)+'</span>';
+       submit.textContent=closing?'确认关闭':reopening?'确认重开':adding?'确认跟进':
+         state==='verify'&&i.state!=='verify'?'转待验证':'确认处理';
+       submit.disabled=!!error;
+     }
+     form.oninput=redraw;
+     form.onchange=redraw;
+     redraw();
+     return;
    }
-   if(type==='read'||type==='attempt'||type==='follow'){
-     const mode={read:'reading',attempt:'attempt',follow:'follow'}[type];
-     show(({read:'记录阅读',attempt:'记录一次尝试',follow:'添加跟进'})[type],mono(i.title)+
-       (type==='read'?field('阅读到（'+h(current.unit||'页')+'）','position',current.position||0,'number','min=0 required'):'')+
+   if(type==='read'){
+     if(i?.kind!=='book'||i.archived)throw Error('请先选择一本未归档的书。');
+     const correct=el?.dataset?.correct==='1',backfill=!correct&&el?.dataset?.backfill==='1';
+     const mode=correct?'correct':backfill?'backfill':'record';
+     const title=correct?'更正书签':backfill?'补录历史':'记录阅读';
+     const unit=current.unit||'页',pages=current.pages||0,position=current.position||0;
+     const readingNow=s.busy?.target===id;
+     const latest=(s.activities||[]).reduce((day,x)=>x.target===id&&x.kind==='reading'&&x.day>day?x.day:day,'');
+     function nextState(value){
+       if(pages&&value===pages)return 'done';
+       if(!correct||i.state==='done'||i.state==='unread'&&value>0)return 'reading';
+       return i.state;
+     }
+     const input=field((correct?'更正为':'阅读到')+'（'+h(unit)+'）','position',backfill?'':position,
+       'number','min="0" max="'+(pages||1e7)+'" step="1" required');
+     const fields=correct?input:
+       two(input,field('实际阅读日期','day',backfill?shift(s.today,-1):s.today,'date','required min="1900-01-01" max="'+s.today+'"'))+
+       field(readingNow?'正在计时，手动分钟保持为零':'额外手动分钟（不含已计时部分）',
+         'minutes',0,'number','min="0" max="1440"'+(readingNow?' readonly':''))+
+       area('本次阅读备注（可选）','note','',3,'maxlength="2000"');
+     show(title,'<div data-reading-mode="'+mode+'">'+mono(i.title)+
+       brief('当前书签 '+position+(pages?' / '+pages:'')+' '+unit+' · '+names[i.state])+'</div>'+fields+
+       '<p class="muted small" data-reading-effect role="status"></p>',o=>{
+         const value=Number(o.position);
+         if(!correct)return save([{op:'activity',type:'reading',id,position:value,day:o.day,
+           minutes:Number(o.minutes),note:o.note,...(backfill?{backfill:true}:{})}]);
+         const state=nextState(value),actions=[];
+         if(value!==position)actions.push({op:'update',id,rev:i.rev,details:{position:value}});
+         if(state!==i.state)actions.push({op:'state',id,rev:i.rev+actions.length,state});
+         if(!actions.length)throw Error('书签和阅读状态没有变化。');
+         return save(actions);
+       },correct?'保存更正':backfill?'保存补录':'保存');
+     const form=dlg.querySelector('#editor'),effect=form.querySelector('[data-reading-effect]');
+     function explain(){
+       const value=form.elements.position.valueAsNumber,day=form.elements.day?.value;
+       if(backfill)return '只增加所选日期的阅读记录。当前书签和状态不变。';
+       if(!form.elements.position.validity.valid)return '请输入有效的阅读位置。';
+       const historyOnly=!correct&&(value<position||day<s.today&&(day<latest||i.state==='paused'||i.state==='done'));
+       if(historyOnly)return '只记录这次阅读，当前书签和状态不变。要调整当前位置，请用「更正书签」。';
+       const state=nextState(value);
+       if(readingNow&&state==='done')return '请先结束计时，再将书籍标为已读。';
+       const result='书签 '+value+' '+unit+' · '+(state==='done'?'已读':names[state])+'。';
+       return result+(correct?'不增加阅读次数或时长，也不改动历史记录。':'计入实际阅读日期的次数和时长。');
+     }
+     const refresh=()=>{effect.textContent=explain()};
+     form.oninput=refresh;
+     form.onchange=refresh;
+     refresh();
+     return;
+   }
+   if(i?.kind==='feedback'&&(type==='attempt'||type==='follow')){
+     const follow=type==='follow';
+     return show(follow?'记跟进':'另记尝试',mono(i.title)+
+       brief(follow?'记一次反馈跟进，保留当前处理状态。':'这次尝试单独统计，不增加反馈跟进次数。')+
+       field('发生日期','day',s.today,'date','required max="'+s.today+'"')+
+       (follow?'':field('额外手动分钟（不含已计时部分）','minutes',0,'number','min="0" max="1440"'))+
+       area(follow?'跟进内容':'尝试结果或卡点','note','',3,'required maxlength="2000"'),
+       o=>save([{op:'activity',id,type,...o}]),follow?'保存跟进':'保存尝试');
+   }
+   if(type==='attempt'||type==='follow'){
+     show(type==='attempt'?'记录一次尝试':'添加跟进',mono(i.title)+
        field('发生日期','day',s.today,'date','required max="'+s.today+'"')+
        (type==='follow'?'':field('额外手动分钟，计时过的部分请勿重复填写','minutes',0,'number','min=0 max=1440'))+
-       area('实际结果或卡点','note','',4,type==='read'?'':'required'),o=>save([{op:'activity',id,type:mode,...o}]),'保存',false,i.kind==='project'?'attempt':'');return
+       area('实际结果或卡点','note','',4,'required'),o=>save([{op:'activity',id,type,...o}]),'保存',false,i.kind==='project'?'attempt':'');return
    }
    if(type==='timer'){
      if(s.busy?.target===id&&i.kind==='project'){
@@ -505,15 +661,19 @@ if(type==='decide'){
    }
    if(type==='review'){
      const r=v.report;
-     if(!r)return;
-     show('确认本期复盘',brief(fmt(r.first)+' 至 '+fmt(r.last)+' · 完成 '+r.actual.length+' 项 · 投入 '+r.minutes+' 分钟')+
-      area('实际结果、偏差与原因','reflection','',5,'required')+area('接下来的决定','followup','',3)+
-      field('可选：建立一项新行动','newTitle')+two(select('所属项目','parent',choices(pending(s))),field('安排日','scheduled',shift(s.today,1),'date'))+
-      brief('保存新的复盘版本，已确认的历史不变。'),o=>{
-       const a=[{op:'review',unit:r.unit,day:r.first,reflection:o.reflection,followup:o.followup}];
-       if(o.newTitle){a.push({op:'create',kind:'task',parent:o.parent||null,title:o.newTitle});if(o.scheduled)a.push({op:'commit',id:'$1',unit:'day',day:o.scheduled})}
-       return save(a)
-      },'保存复盘');return
+     if(!r||r.first>s.today)return;
+     const period=({day:'日',week:'周',month:'月'})[r.unit];
+     const span=fmt(r.first)+(r.last===r.first?'':' 至 '+fmt(r.last));
+     const planned=r.unit!=='month'&&r.baselineAt&&r.original.length?' · 原计划兑现 '+r.done.length+' / '+r.original.length:'';
+     show('确认'+period+'复盘',brief(span+' · 完成 '+r.actual.length+' 项'+planned+' · 投入 '+r.minutes+' 分钟')+
+       area('实际结果、偏差与原因','reflection','',4,'required')+area('接下来的决定','followup','',2)+
+       field('新行动（可选）','newTitle','','text','maxlength="240"')+
+       two(select('所属项目','parent',choices(pending(s))),field('加入日计划（可留空）','scheduled',shift(s.today,1),'date'))+
+       brief('填入新行动会新建任务。安排日只加入日计划，不预订时段。保存后保留每一版复盘。'),o=>{
+         const review={op:'review',unit:r.unit,day:r.first,reflection:o.reflection,followup:o.followup};
+         if(o.newTitle.trim())review.newAction={title:o.newTitle.trim(),parent:o.parent||null,day:o.scheduled||null};
+         return save([review]);
+       },'保存复盘');return
    }
    if(type==='body'){
       return api('/bodies/'+id).then(doc=>{

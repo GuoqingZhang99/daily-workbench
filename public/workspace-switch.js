@@ -78,18 +78,43 @@ export function calendarDay(value){
   return typeof value==='string'&&/^(19|20|21)\d\d-\d\d-\d\d$/.test(value)&&
     Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
 }
+function sectionEditorBusy(doc){
+  return doc?.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-editor',{cancelable:true}));
+}
 function unfinished(doc,replacePane=false){
   if(!doc)return false;
   // Full page changes use the library's own beforeunload guard. Replacing
   // one iframe does not fire it, so ask the same model about ALL its drafts.
   if(replacePane&&doc.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-drafts',{cancelable:true})))return true;
-  if(doc.querySelector('dialog[open] form,.inline-form,[contenteditable=true]:focus'))return true;
+  if(doc.querySelector('dialog[open] form')&&(!doc.defaultView?.frameElement?.sectionMode||sectionEditorBusy(doc)))return true;
+  if(doc.querySelector('.inline-form,[contenteditable=true]:focus'))return true;
   if([...doc.querySelectorAll('.pl-window-form [data-applied]')].some(el=>el.value!==el.dataset.applied))return true;
-  return [...doc.querySelectorAll('textarea:not([data-lib-text]),input[name=title],input[name=quick],input[name=t]')]
+  return [...doc.querySelectorAll('textarea:not([data-lib-text],[data-lib-draft]),input[name=title],input[name=quick],input[name=t]')]
     .some(el=>!el.readOnly&&!el.closest('dialog:not([open])')&&el.value!==el.defaultValue);
 }
 function calendarRoute(key){
   return key==='calendar'||key==='calendar/planner';
+}
+// Non-calendar sections reuse the mode slot. Keep this a closed set of
+// coordinates; neither a selected record nor an arbitrary filter can enter it.
+function sectionView(key,mode){
+  if(typeof mode!=='string')return;
+  const [type,a,b,c,extra]=mode.split(':');
+  if(extra!==undefined)return;
+  if(key==='fitness'&&type==='fitness'&&calendarDay(a)&&
+     ['week','history','plans'].includes(c)&&(b===''||calendarDay(b))){
+    // Epoch day zero was Thursday. A three-day offset puts Monday at zero.
+    const weekIndex=day=>Math.floor((Date.parse(day)/86400000+3)/7);
+    if(b&&weekIndex(a)!==weekIndex(b))return;
+    return {fitDate:a,fitDay:b,fitTab:c};
+  }
+  if(c!==undefined)return;
+  if(key==='review'&&type==='review'&&calendarDay(a)&&['day','week','month'].includes(b))
+    return {date:a,tab:b};
+  if(!['all','book','note','life'].includes(a))return;
+  if(key==='records'&&type==='records'&&b===undefined)return {tab:a};
+  if(key==='records/cards'&&type==='cards'&&['kind','month','related','none'].includes(b))
+    return {libraryKind:a,libraryGroup:b};
 }
 // The optional companion renderer runs on the same loopback host. The two
 // origins cannot share session storage. Carry only bounded view coordinates
@@ -98,14 +123,16 @@ export function readViewPosition(fragment){
   const [key,coords,extra]=fragment.split('~');
   if(extra!==undefined||!coords||coords.length>90)return;
   const [layout,rail,day,minute,mode,density,full,home,from,until,step,other]=coords.split(',');
+  const view=sectionView(key,mode);
   if(other!==undefined||!layoutById.has(layout)||(!workspaceBookmark(key)&&key!==layout)||
      !['','1','0'].includes(rail)||day&&!calendarDay(day)||
      minute&&(!/^\d{1,4}$/.test(minute)||Number(minute)>1440)||
-     !(['','day','week','agenda','agenda-day'].includes(mode)||
+     !(view||['','day','week','agenda','agenda-day'].includes(mode)||
        key==='calendar/month'&&['month-agenda','month-due','month-projects'].includes(mode))||
      !['','relaxed','compact'].includes(density)||
      step!==undefined&&!['','5','15'].includes(step)||
      !['1','0'].includes(full)||home&&!calendarDay(home))return;
+  if(view&&(day||minute||density||full!=='0'||from||until||step))return;
   if((from||until)&&(!/^\d{1,4}$/.test(from)||!/^\d{1,4}$/.test(until)||
      Number(from)>=Number(until)||Number(until)>1440))return;
   const calendar=calendarRoute(entrySection(key))&&day?{date:day}:null;
@@ -123,7 +150,7 @@ export function readViewPosition(fragment){
       calendar.planAllDay=full==='1';
     }
   }
-  return {key,layout,rail,calendar,home:home||''};
+  return {key,layout,rail,calendar,home:home||'',...(view?{section:{key,view}}:{})};
 }
 export let initialLayoutDay='';
 async function viewReady(){
@@ -172,7 +199,8 @@ function mountViewSwitch({rail,activeLayout,currentPane,currentDay}){
          !window.confirm('还有未保存的编辑。放弃这些编辑并切换界面吗？'))return;
       await window.workbench?.flush();
       const layout=activeLayout(),key=workspaceBookmark(location.hash.slice(1))||layout;
-      const page=calendarRoute(entrySection(key))?currentPane()?.contentDocument:null;
+      const frame=currentPane();
+      const page=calendarRoute(entrySection(key))?frame?.contentDocument:null;
       const date=page?.querySelector('#date-jump')?.value;
       const grid=page?.querySelector('.wg-plot,.pl-grid');
       const start=Number(grid?.dataset.wgStart??grid?.dataset.plStart);
@@ -182,7 +210,8 @@ function mountViewSwitch({rail,activeLayout,currentPane,currentDay}){
       const planner=page?.querySelector('[data-plan-root]');
       const range=planner??page?.querySelector('.cal-toolbar');
       const monthTab=page?.querySelector('[data-cm-tab][aria-pressed=true]')?.dataset.cmTab;
-      const mode=monthTab?'month-'+monthTab:planner?.dataset.plView==='agenda'&&planner.dataset.planSpan==='day'?'agenda-day':planner?.dataset.plView;
+      const mode=sectionView(key,frame?.sectionMode)?frame.sectionMode:
+        monthTab?'month-'+monthTab:planner?.dataset.plView==='agenda'&&planner.dataset.planSpan==='day'?'agenda-day':planner?.dataset.plView;
       const density=planner?.dataset.planDensity??page?.querySelector('[data-wg-action=density]')?.value;
       const coords=[layout,overlay.matches?'':Number(!rail.hidden),date,minute,mode,
         density,Number(planner?.dataset.planAllDay==='true'),currentDay(),range?.dataset.windowStart,range?.dataset.windowEnd,range?.dataset.windowStep].join(',');
@@ -193,7 +222,7 @@ function mountViewSwitch({rail,activeLayout,currentPane,currentDay}){
       location.assign(destination.href);
     }finally{button.disabled=false}
   };
-  return initial?.calendar;
+  return initial;
 }
 export function mountWorkspace({rail,activeLayout,month}){
   const supported=document.documentElement.hasAttribute('data-workspace-pane');
@@ -219,7 +248,9 @@ export function mountWorkspace({rail,activeLayout,month}){
   const status=view.querySelector('#workspace-status'),retry=view.querySelector('button');
   let pane,ready=false,route='',pending='',initial='',timeout,focus,calendarStart;
   let homeDay;
-  calendarStart=mountViewSwitch({rail,activeLayout,currentPane:()=>pane,currentDay:()=>homeDay?.date});
+  const initialView=mountViewSwitch({rail,activeLayout,currentPane:()=>pane,currentDay:()=>homeDay?.date});
+  calendarStart=initialView?.calendar;
+  let sectionStart=initialView?.section;
   window.addEventListener('desk:home-date',event=>{
     homeDay=event.detail;
     if(!calendarRoute(route))month?.update(homeDay);
@@ -285,6 +316,8 @@ export function mountWorkspace({rail,activeLayout,month}){
     // change, never an edit or part of a shareable sidebar bookmark.
     if(calendarRoute(route)&&calendarStart)pane.calendarStart=calendarStart;
     calendarStart=null;
+    if(sectionStart?.key===route)pane.sectionStart=sectionStart;
+    sectionStart=null;
     pane.addEventListener('desk:calendar-date',event=>{
       if(event.currentTarget===pane&&!view.hidden)month?.update(event.detail);
     });
@@ -316,6 +349,10 @@ export function mountWorkspace({rail,activeLayout,month}){
     key=workspaceBookmark(key)||key;
     const section=entrySection(key);
     if(!section)return;
+    // Reusing the pane closes its modal without a page unload. The reading
+    // workspace keeps ordinary card drafts in memory across this navigation.
+    if(pane?.sectionMode&&!sectionView(key,pane.sectionMode)&&sectionEditorBusy(pane.contentDocument)&&
+       !window.confirm('当前页面还有未保存的编辑。放弃编辑并切换页面吗？'))return;
     if(!route)focus=document.querySelector('body > iframe.show')?.returnFocus;
     if(!route&&key==='calendar/planner'&&activeLayout()==='week'&&calendarDay(homeDay?.date)){
       calendarStart??={date:homeDay.date,planMode:'week',planSpan:'week'};

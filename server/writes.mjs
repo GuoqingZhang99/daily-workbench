@@ -1,5 +1,5 @@
 import {check,uid,day,str,int,clockMinutes,range,offset,isOpen,version,listOf,
-  permittedParent,validateDetails,validateItem,labels,states,stateLabel,Problem} from './domain.mjs';
+  permittedParent,validateDetails,validateItem,labels,states,stateLabel,Problem,isWorkout,trainingStatus} from './domain.mjs';
 
 const cleanDate=s=>s?day(s):null;
 const opList=['day','week'];
@@ -70,13 +70,33 @@ function removeNext(s,t,oldParent){
   const p=s.item(oldParent);
   if(p.details.nextId===t.id&&(!openTask(t)||t.parent!==oldParent))next(s,p,null,'');
 }
+// Resolve legacy status before changing the saved day. Confirm a plan on
+// the same life record; appointments, links and activity logs stay separate.
+function saveTraining(s,details,requested,prior){
+  if(!isWorkout({kind:'life',details})){
+    check(requested===undefined,'请为健身训练填写训练时长后设置训练状态');
+    return;
+  }
+  const today=s.today();
+  const previous=prior&&(prior.details.trainingStatus??trainingStatus({...prior,archived:false},today,s.zone));
+  details.trainingStatus=requested??previous??(details.on>today?'planned':'completed');
+  if(details.trainingStatus==='completed'){
+    check(day(details.on)<=today,'已练日期不能在未来，请先保存训练计划');
+    if(previous==='planned'){
+      assertActive(prior);
+      details.trainingPlan??={on:prior.details.on,trainingMinutes:prior.details.trainingMinutes};
+    }
+  }
+}
 function create(s,a,actor){
   const kind=str(a.kind,20,true);
   check(Object.hasOwn(states,kind),'未知的记录类型');
   const title=str(a.title,240,true);
   const details=validateDetails(kind,a.details||{},true,actor);
+  if(kind==='note'&&details.excerpt)s.bodies.validateExcerpt(details.excerpt,a.links);
   if(kind==='feedback')details.received??=s.today();
   if(['note','life'].includes(kind))details.on??=s.today();
+  if(kind==='life')saveTraining(s,details,details.trainingStatus);
   const p=parentFor(s,kind,a.parent);
   // A task may inherit the parent's quadrant. Its deadline is always independent.
   if(kind==='task'&&p&&!Object.hasOwn(details,'quadrant')){
@@ -171,6 +191,7 @@ function state(s,i,a,extraStage=''){
 function update(s,i,a,actor){
   assertNotTrashed(i);
   const prev=i.parent,changed=[];
+  const priorLife=i.kind==='life'?{...i,details:{...i.details}}:null;
   for(const key of ['title','parent','start','due','priority','archived']){
     if(!(key in a))continue;
     if(key==='archived')check(typeof a[key]==='boolean','归档值无效');
@@ -193,9 +214,10 @@ function update(s,i,a,actor){
   }
   if(a.details)for(const [key,v] of Object.entries(validateDetails(i.kind,a.details,false,actor))){
     if(i.details[key]===v)continue;
-    changed.push(({phase:'阶段',criterion:'验收标准',summary:'说明',estimate:'预计量',received:'收到日期',checkOn:'复查日',from:'来源',owner:'负责人',pages:'总量',position:'阅读位置',author:'作者',decision:'决定',private:'私密',unit:'单位',source:'出处',on:'记录日',category:'分类',trainingMinutes:'训练时长',shareable:'可分享摘要',quadrant:'四象限',resultRequired:'成果要求',followUp:'跟进标记'})[key]||key);i.details[key]=v;
+    changed.push(({phase:'阶段',criterion:'验收标准',summary:'说明',estimate:'预计量',received:'收到日期',checkOn:'复查日',from:'来源',owner:'负责人',pages:'总量',position:'阅读位置',author:'作者',decision:'决定',private:'私密',unit:'单位',source:'出处',on:'记录日',category:'分类',trainingMinutes:'训练时长',trainingStatus:'训练状态',shareable:'可分享摘要',quadrant:'四象限',resultRequired:'成果要求',followUp:'跟进标记'})[key]||key);i.details[key]=v;
   }
   check(changed.length,'没有要保存的改动');
+  if(priorLife)saveTraining(s,i.details,a.details?.trainingStatus,priorLife);
   if(a.archived===false&&i.parent&&isOpen(i))check(isOpen(s.item(i.parent)),'请先恢复上级，或将任务移到其他项目');
   if(a.archived===false)guardReactivation(s,i,a);
   removeNext(s,i,prev);
@@ -224,12 +246,23 @@ function activity(s,i,a){
       '此项正在计时，可记录进展，请将手动分钟数留空或设为零');
   }
   if(type==='reading'){
-    check(i.kind==='book','请选择一本书');value=int(a.position);
-    const was=i.state;
-    i.details.position=value;
-    i.state=i.details.pages&&value===i.details.pages?'done':'reading';
-    if(i.state==='done')check(!s.get("SELECT 1 FROM activity WHERE kind='timer' AND target=? AND end_at IS NULL",i.id),'请先结束正在计时的阅读');
-    persist(s,i,'reading',i.title+' · 阅读到 '+value+(i.details.unit||' 页'),was)
+    check(i.kind==='book','请选择一本书');
+    check(a.backfill===undefined||typeof a.backfill==='boolean','补录标记无效');
+    if(a.backfill)check(a.day,'补录阅读需要填写实际日期');
+    value=int(a.position,0,1e7);
+    const was=i.state,{pages,position=0}=i.details;
+    check(!pages||value<=pages,'阅读位置超过总量');
+    // A reading belongs to its actual day. Older clients can still enter a
+    // sequence of past readings in order, without overwriting a later one.
+    const historyOnly=a.backfill||value<position||when<s.today()&&(
+      was==='done'||was==='paused'||
+      s.get("SELECT 1 FROM activity WHERE target=? AND kind='reading' AND day>? LIMIT 1",i.id,when));
+    if(!historyOnly){
+      i.details.position=value;
+      i.state=pages&&value===pages?'done':'reading';
+      if(i.state==='done')check(!s.get("SELECT 1 FROM activity WHERE kind='timer' AND target=? AND end_at IS NULL",i.id),'请先结束正在计时的阅读');
+      persist(s,i,'reading',i.title+' · 阅读到 '+value+(i.details.unit||' 页'),was);
+    }
   }
   if(type==='follow')check(i.kind==='feedback','请选择反馈');
   const note=str(a.note,2000,type==='follow'||type==='attempt');
@@ -239,6 +272,7 @@ function activity(s,i,a){
     project=row?.parent||null;
   }
   s.run('INSERT INTO activity(id,target,project,kind,day,at,note,minutes,start_at,value) VALUES(?,?,?,?,?,?,?,?,?,?)',id,i.id,project,type==='start'?'timer':type,when,at,note,minutes,type==='start'?at:null,value);
+  if(type==='reading')s.run('INSERT INTO reading_unit(activity_id,unit) VALUES(?,?)',id,i.details.unit||'页');
   s.record(i.id,type,({start:'开始计时',follow:'新增跟进',attempt:'记录尝试',reading:'记录阅读'})[type]+' · '+i.title,{parent:project,when});
   return {id};
 }
@@ -443,6 +477,52 @@ function recycleTask(s,a,actor){
   return out;
 }
 
+function saveReview(s,a,actor){
+  const snapshot=s.report(a.unit,a.day);
+  const {unit,first,last}=snapshot;
+  check(first<=s.today(),'不能确认未来的复盘');
+  if(a.decisions!==undefined){
+    check(unit!=='month','月复盘不转入后续计划');
+    check(a.reflection==null&&a.followup==null&&a.newAction==null,'请分别提交任务去向和复盘正文');
+    const decisions=listOf(a.decisions,60);
+    check(decisions.length,'请选择需要处理的任务');
+    const candidates=new Map([...snapshot.pending,...snapshot.resolved].map(row=>[row.id,row]));
+    const key=unit+':'+first;
+    for(const entry of decisions){
+      const {id,action}=entry||{};
+      check(['carry','skip','undo-skip'].includes(action),'请选择后续安排');
+      const undo=action==='undo-skip';
+      check(candidates.get(id)?.reason===(undo?'skipped':'pending'),'任务去向已变化，请刷新后再处理',409);
+      candidates.delete(id);
+      if(action==='carry'){
+        const next=range(unit,entry.day);
+        check(next.first>last,'请选择后续周期');
+        commitment(s,s.item(id),{unit,day:next.first});
+      }else{
+        // Keep this choice local to the reviewed period. The task, its
+        // commitments and every already saved review stay untouched.
+        s.record(id,'review-decision',first+' '+(unit==='week'?'周':'日')+'复盘 · '+(undo?'撤回暂不延续':'暂不延续'),
+          {state:undo?null:key,was:undo?key:null});
+      }
+    }
+    return {decided:decisions.length};
+  }
+  const id=uid(),reflection=str(a.reflection,6000,true),followup=str(a.followup,3000);
+  const version=s.get('SELECT coalesce(max(version),0)+1 AS n FROM review WHERE unit=? AND first=?',unit,first).n;
+  // Capture the reviewed results before creating a follow-up, and store
+  // the actual task ID rather than trying to match titles on the next read.
+  if(a.newAction!=null){
+    const action=a.newAction;
+    const created=create(s,{kind:'task',title:action.title,parent:action.parent},actor);
+    const task=s.item(created.id),scheduled=action.day?day(action.day):null;
+    if(scheduled)commitment(s,task,{unit:'day',day:scheduled});
+    snapshot.action={id:task.id,title:task.title,parent:task.parent,day:scheduled};
+  }
+  s.run('INSERT INTO review VALUES(?,?,?,?,?,?,?,?)',id,unit,first,version,JSON.stringify(snapshot),reflection,followup,s.now());
+  s.record(null,'review','确认 '+first+' 复盘 · 第 '+version+' 版');
+  return {id,version,...(snapshot.action?{actionId:snapshot.action.id}:{})};
+}
+
 export function mutate(s,a,actor){
   switch(a.op){
     case 'create':return create(s,a,actor);
@@ -506,15 +586,7 @@ export function mutate(s,a,actor){
     case 'baseline':return freeze(s,a);
     case 'repeat':return repeatTask(s,s.item(a.id),a);
     case 'defer':return shiftDay(s,a);
-    case 'review':{
-      const snapshot=s.report(a.unit,a.day),id=uid();
-      check(snapshot.first<=s.today(),'不能确认未来的复盘');
-      const {unit,first}=snapshot;
-      const v=s.get('SELECT coalesce(max(version),0)+1 AS n FROM review WHERE unit=? AND first=?',unit,first).n;
-      const reflection=str(a.reflection,6000,true),followup=str(a.followup,3000);
-      s.run('INSERT INTO review VALUES(?,?,?,?,?,?,?,?)',id,unit,first,v,JSON.stringify(snapshot),reflection,followup,s.now());
-      s.record(null,'review','确认 '+first+' 复盘 · 第 '+v+' 版');return {id,version:v}
-    }
+    case 'review':return saveReview(s,a,actor);
     default:throw new Problem('不支持的操作');
   }
 }

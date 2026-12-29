@@ -5,7 +5,7 @@ import {check,hash,uid,Problem} from './domain.mjs';
 
 const schema=readFileSync(new URL('./schema.sql',import.meta.url),'utf8');
 const format='local-project-desk-backup/1';
-const extraTables=['folio','folio_link','folio_settings','folio_log','folio_runs','task_result'];
+const extraTables=['folio','folio_link','folio_settings','folio_log','folio_runs','task_result','reading_unit'];
 const tables=['meta','item','edge','progress','slot','commitment','baseline','review','activity','body','journal','event_batch',...extraTables];
 const idPattern=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
 const digestPattern=/^[a-f0-9]{64}$/;
@@ -121,6 +121,9 @@ function copyData(source,restore=false){
     target.exec('COMMIT');
     validDb(target);
     checkResultHistory(target);
+    verify(!single(target,`SELECT 1 FROM reading_unit u JOIN activity a ON a.id=u.activity_id
+      JOIN item i ON i.id=a.target WHERE a.kind<>'reading' OR i.kind<>'book' LIMIT 1`),
+      '阅读单位与活动或书籍不匹配');
     return target;
   }catch(e){target.close();throw e}
 }
@@ -151,6 +154,12 @@ function checkEvidence(db,files){
   for(const r of db.prepare(`SELECT source,source_hash FROM progress WHERE source_hash IS NOT NULL
     UNION SELECT source,source_hash FROM task_result WHERE source_hash IS NOT NULL`).iterate()){
     verify(files.has(objectName(r.source,r.source_hash)),'项目进展或任务成果引用的历史正文修订缺失');
+  }
+  // A saved quotation refers to a revision, even if its book was later edited or archived.
+  for(const r of db.prepare(`SELECT json_extract(details,'$.excerpt.book') AS book,
+    json_extract(details,'$.excerpt.hash') AS digest FROM item
+    WHERE kind='note' AND json_type(details,'$.excerpt')='object'`).iterate()){
+    verify(files.has(objectName(r.book,r.digest)),'笔记摘录引用的历史正文修订缺失');
   }
 }
 

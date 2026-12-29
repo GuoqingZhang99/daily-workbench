@@ -8,7 +8,7 @@ const defaults={kind:'',group:'kind',related:'',status:''};
 const pageSize=70;
 const workspaces=new Map();
 const dirty=d=>!!d?.ready&&d.text!==d.base;
-const pending=d=>dirty(d)||d.saving;
+const pending=d=>dirty(d)||d?.saving;
 const linked=(a,id)=>a.src===id?a.dst:a.src;
 const formatText=str=>str.replace(/\r\n?/g,'\n');
 const newest=(i,body)=>body?.updated>i.updated?body.updated:i.updated;
@@ -31,14 +31,15 @@ const getViews=s=>{
 function workspace(s){
   if(!workspaces.has(s.workspace)){
     const pins=pref(s,'libraryPins',[]);
-    workspaces.set(s.workspace,{...defaults,docs:new Map(),pins:new Set(Array.isArray(pins)?pins:[]),query:'',view:'',offset:0,limit:pageSize,scroll:0});
+    workspaces.set(s.workspace,{...defaults,docs:new Map(),drafts:new Map(),side:new Map(),
+      pins:new Set(Array.isArray(pins)?pins:[]),query:'',view:'',offset:0,limit:pageSize,scroll:0});
   }
   return workspaces.get(s.workspace);
 }
 // Filtering and sorting change only the source list. The open document is kept
 // in place so that a source outside its current group can be dragged into it.
 function libraryIndex(s){
-  const records=s.items.filter(i=>types.includes(i.kind)&&!i.archived);
+  const records=s.items.filter(i=>types.includes(i.kind)&&!i.archived&&!i.details.private&&!i.details.trashedAt);
   const bodies=new Map(s.bodies.map(b=>[b.target,b]));
   const neighbours=new Map(records.map(i=>[i.id,[]]));
   for(const edge of s.edges){
@@ -58,7 +59,11 @@ function libraryGroups(index,state,zone){
     const related=neighbours.get(i.id);
     if(state.related==='none'?related.length:state.related&&!related.some(x=>x.id===state.related))continue;
     if(state.status&&i.state!==state.status)continue;
-    if(needle&&![i.title,sourceOf(i),i.details.summary,...related.map(x=>x.title)].some(t=>t?.toLowerCase().includes(needle)))continue;
+    if(needle&&![i.title,sourceOf(i),i.details.summary,...related.map(x=>x.title)].some(t=>t?.toLowerCase().includes(needle))){
+      const doc=state.docs?.get(i.id);
+      const match=dirty(doc)?doc.text.toLowerCase().includes(needle):state.search?.ids?.has(i.id);
+      if(!match)continue;
+    }
     counts.all++;counts[i.kind]++;
     if(state.kind&&state.kind!==i.kind)continue;
     n++;
@@ -74,7 +79,7 @@ function card(s,w,i){
   const body=w.index.bodies.get(i.id),doc=w.docs.get(i.id);
   const pinned=w.pins.has(i.id),current=i.id===w.id;
   const excerpt=preview(i,doc);
-  const secondary=i.kind==='book'?[sourceOf(i),names[i.state],i.details.pages?(i.details.position||0)+' / '+i.details.pages+' '+(i.details.unit||'页'):''].filter(Boolean).join(' · '):sourceOf(i);
+  const secondary=i.kind==='book'?[names[i.state],i.details.pages?(i.details.position||0)+' / '+i.details.pages+' '+(i.details.unit||'页'):'',sourceOf(i)].filter(Boolean).join(' · '):sourceOf(i);
   const date=dateOf(newest(i,body),s.zone);
   const marker=body&&body.status!=='ok'?'检查文件':dirty(doc)?'草稿':'';
   return `<article class="lib-card is-${i.kind}${current?' current':''}" data-lib-card="${h(i.id)}" draggable="${!current}">
@@ -127,7 +132,7 @@ function sources(s,w){
   const views=getViews(s);
   const filters=w.related||w.status||w.group!=='kind'||w.view;
   return `<section class="lib-source" aria-label="筛选与分组">
-    <div class="lib-find"><label>${I('search',16)}<input type="search" data-lib-query aria-label="查找卡片" placeholder="标题、摘要、来源或关联" value="${h(w.query)}"></label>
+    <div class="lib-find"><label>${I('search',16)}<input type="search" data-lib-query aria-label="查找卡片" maxlength="200" placeholder="搜索标题与正文" value="${h(w.query)}"></label>
       ${mini('filters','settings','筛选与分组','','aria-expanded="'+!!w.filters+'"'+(filters?' data-on':''))}</div>
     <div class="lib-filters" ${w.filters?'':'hidden'}>
       ${optList('related','按关联筛选',options,w.related)}
@@ -136,8 +141,105 @@ function sources(s,w){
       <div>${cmd('save-view','保存筛选')}${cmd('reset','重置')}</div>
       ${views.length?`<div class="lib-views">${optList('view','保存的筛选',[['','选择已保存筛选'],...views.map(v=>[v.name,v.name])],w.view)}
         ${w.view?mini('forget-view','close','移除这个筛选'):''}</div>`:''}
-    </div><div data-lib-results>${results(s,w)}</div>
+    </div><div class="lib-search-status" data-lib-search-status role="status"></div><div data-lib-results>${results(s,w)}</div>
   </section>`;
+}
+// Keep search text inside this workspace. A late response belongs only to its
+// own query and snapshot. Drafts replace saved text in the local match above.
+function searchBodies(app,w,el){
+  const query=w.query.trim(),version=app.s.version,status=el.querySelector('[data-lib-search-status]');
+  const display=()=>{
+    if(!el.isConnected)return;
+    status.textContent=w.search?.status||'';
+    const stream=el.querySelector('.lib-stream'),top=stream.scrollTop;
+    el.querySelector('[data-lib-results]').innerHTML=results(app.s,w);
+    el.querySelector('.lib-stream').scrollTop=top;
+  };
+  if(w.search?.query===query&&w.search.version===version){
+    w.search.display=display;
+    status.textContent=w.search.status;
+    return;
+  }
+  clearTimeout(w.search?.timer);
+  w.search=null;
+  if(!query){display();return}
+  const request=w.search={query,version,status:'正在查找正文…',display};
+  display();
+  request.timer=setTimeout(async()=>{
+    if(w.search!==request||app.s.workspace!==w.key)return;
+    try{
+      const {ids,skipped}=await app.api('/bodies/search','POST',{query});
+      if(w.search!==request)return;
+      request.ids=new Set(ids);
+      request.status=skipped?`${skipped} 份正文暂不可读。`:'';
+    }catch{
+      request.status='正文暂不可查，仍显示卡片和本地草稿的匹配项。';
+    }
+    if(w.search===request)request.display();
+  },180);
+}
+const pageLabel=(i,n)=>Number(n)>0?`第 ${n} ${i.details.unit||'页'}`:'未标位置';
+const attribution=(i,n)=>i.title+' · '+pageLabel(i,n);
+function readingTools(s,i){
+  const minutes=(s.activities||[]).reduce((n,a)=>a.target===i.id&&a.day===s.today&&a.kind==='reading'?n+a.minutes:n,0);
+  return `<div class="lib-reading-tools">
+    <span>今天手动记录 ${minutes} 分钟</span>
+    ${btn('read','补录历史','','text small-btn',i.id,'data-backfill="1"')}
+    ${btn('read','更正书签','','text small-btn',i.id,'data-correct="1"')}
+  </div>`;
+}
+function evidenceButton(note,w,doc){
+  const projects=w.index.neighbours.get(note.id)?.filter(t=>t.kind==='project'&&active(t))||[];
+  if(!projects.length)return '';
+  const selectProject=projects.length>1?`<select data-lib-project aria-label="选择进展项目">${projects.map(p=>option(p.id,p.title,projects[0].id)).join('')}</select>`:
+    note.id!==w.id?'<span>'+h(projects[0].title)+'</span>':'';
+  return `<div class="lib-proof">${selectProject}${btn('progress','用作进展依据','arrow','text small-btn',projects[0].id,
+    `data-source="${h(note.id)}" title="引用已保存的笔记，确认项目进展" ${!doc?.hash||pending(doc)||busyDoc(doc)||doc.blocked||doc.remote?'disabled':''}`)}</div>`;
+}
+function sourceAction(note){
+  const mark=note.details.excerpt;
+  return mark?cmd('source','查看出处','book',note.id,'lib-origin',`title="${h(note.details.source||'回到书籍原文')}"`):'';
+}
+function draftAt(w,id=w.id){
+  return w.drafts.get(w.side.get(id));
+}
+function writing(s,w,i){
+  const draft=draftAt(w,i.id);
+  const other=[...w.drafts.values()].filter(x=>x.book===i.id&&x!==draft&&!x.id);
+  const notes=w.index.neighbours.get(i.id).filter(t=>t.kind==='note'&&t.id!==draft?.id);
+  const rows=other.map(t=>cmd('resume',h(t.title||'无标题')+' <small>草稿</small>','edit',t.key,'lib-side-link'))
+    .concat(notes.map(t=>cmd('open',h(t.title),'note',t.id,'lib-side-link')));
+  const related=rows.length?`<section class="lib-side-notes"><h3>本书笔记 <span>${rows.length}</span></h3>${rows.join('')}</section>`:'';
+  if(!draft)return `<aside class="lib-writing" aria-label="读书笔记">
+    <div class="lib-side-head"><h3>读书笔记</h3>${cmd('new-draft','写笔记','plus')}</div>
+    <p class="lib-side-empty">选中原文写笔记，会带上原句、书名和页码。</p>${related}</aside>`;
+  const doc=w.docs.get(draft.id),item=s.map.get(draft.id);
+  const locked=draft.packet||draft.id?'disabled':'';
+  const projects=s.byKind.project.filter(active);
+  const inputs=draft.id?`<h3>${h(item?.title||draft.title)}</h3>`:
+    `<input data-lib-draft-title aria-label="笔记标题" placeholder="笔记标题" maxlength="240" value="${h(draft.title)}" ${locked}>`;
+  const page=draft.id?`<span>${h(pageLabel(i,draft.position))}</span>`:
+    `<label class="lib-page-field"><span>位置</span><input data-lib-draft-position type="number" aria-label="摘录位置" value="${h(draft.position||'')}" placeholder="未标" min="0" max="${i.details.pages||10000000}" ${locked}><span>${h(i.details.unit||'页')}</span></label>`;
+  const project=draft.id?'':`<label class="lib-draft-project"><span>关联项目</span><select data-lib-draft-project ${locked}>
+    ${option('','暂不关联',draft.project)+projects.map(p=>option(p.id,p.title,draft.project)).join('')}</select></label>`;
+  const error=draft.error||doc?.error;
+  const stale=!draft.id&&draft.mark&&draft.mark.hash!==w.docs.get(i.id)?.hash;
+  const conflict=doc?.remote?`<div class="lib-alert">另一处修改了笔记。${cmd('compare-draft','对照两版')}</div>`:'';
+  return `<aside class="lib-writing" aria-label="读书笔记" data-lib-composer="${h(draft.key)}">
+    <div class="lib-side-head">${inputs}<small data-lib-draft-status>${doc?docStatus(doc):draft.creating?'正在创建…':'草稿'}</small></div>
+    <div class="lib-origin-row"><span title="${h(i.title)}">${h(i.title)}</span>${page}</div>
+    ${draft.quote?`<blockquote class="lib-citation" tabindex="0">${h(draft.quote)}</blockquote>`:''}
+    ${stale?`<div class="lib-alert">书籍正文已变化，请在原文中重新选段。${cmd('reselect','更新摘录')}</div>`:''}
+    <textarea data-lib-draft aria-label="笔记内容" rows="6" placeholder="写下想法或问题…" ${draft.creating?'disabled':''}></textarea>
+    ${project}${conflict}${error?`<p role="alert" class="lib-alert">${h(error)}</p>`:''}
+    <div class="lib-draft-actions">
+      ${cmd('save-draft',error&&draft.id?'重试保存':'保存笔记','check','','primary',draft.creating||doc&&cannotSave(doc)?'disabled':'')}
+      ${draft.quote?cmd('source','查看出处','',draft.id||''):''}
+      ${draft.id?cmd('open-draft','打开笔记','',draft.id):cmd('cancel-draft','取消','','','',locked)}
+    </div>
+    ${item?evidenceButton(item,w,doc):''}
+    ${related}
+  </aside>`;
 }
 function book(s,i){
   const d=i.details;
@@ -182,13 +284,159 @@ function readerSummary(value,doc){
     <p id="lib-summary-text" ${open?'':'hidden'}>${h(value)}</p>
   </div>`;
 }
+function composeClip(app,w,i,d,selection,previous){
+  if(selection&&(!d.ready||!d.hash||d.blocked||d.remote||dirty(d)||busyDoc(d))){
+    app.toast('先保存书籍正文并处理版本差异，再选段写笔记。');return;
+  }
+  const quote=selection?d.text.slice(d.start,d.end):'';
+  if(selection&&!quote.trim()){app.toast('请在正文中选中要引用的文字。');return}
+  const mark=selection?{book:i.id,start:d.start,end:d.end,hash:d.hash}:null;
+  if(previous){
+    if(previous.id||previous.packet)throw Error('请先确认上一次的保存结果。');
+    Object.assign(previous,{mark,quote,error:''});
+    return redraw(app,w);
+  }
+  const projects=w.index.neighbours.get(i.id).filter(t=>t.kind==='project'&&active(t));
+  const position=Number(i.details.position)||0;
+  const draft={key:crypto.randomUUID(),book:i.id,position,title:attribution(i,position).slice(0,240),
+    project:projects.length===1?projects[0].id:'',text:'',quote,mark};
+  w.drafts.set(draft.key,draft);w.side.set(i.id,draft.key);
+  w.focus='draft';redraw(app,w);
+  const field=document.querySelector('[data-lib-draft]');
+  field?.focus({preventScroll:true});field?.scrollIntoView({block:'nearest'});
+}
+// The header and the selection action share one path. Leave ordinary creation
+// to the shared editor when there is no highlighted book passage.
+function libraryNote(app,desk){
+  const el=desk.querySelector('[data-library]');
+  if(!el)return false;
+  const w=workspace(app.s),i=app.s.map.get(w.id),d=w.docs.get(w.id);
+  if(i?.kind!=='book'||!d)return false;
+  capture(w,el);
+  if(d.start===d.end)return false;
+  composeClip(app,w,i,d,true);
+  return true;
+}
+function clipHeader(i,draft){
+  if(!draft.quote)return '';
+  const link=makeLink({...i,title:attribution(i,draft.position)},location.origin);
+  return insertText('',0,link,draft.quote).text+'\n';
+}
+async function saveDraft(app,w,i,draft){
+  if(!draft||draft.creating)return;
+  if(draft.id)return saveDoc(app,w,w.docs.get(draft.id));
+  if(!draft.title.trim()||!draft.text.trim()&&!draft.quote)throw Error('请填写标题和笔记内容。');
+  const n=Number(draft.position);
+  if(!Number.isInteger(n)||n<0||n>(i.details.pages||10000000))throw Error('请填写书籍范围内的整数位置。');
+  const details={on:app.s.today,source:attribution(i,n)};
+  if(draft.mark)details.excerpt={...draft.mark,position:n};
+  const links=[i.id];
+  if(draft.project){
+    if(!active(app.s.map.get(draft.project)))throw Error('关联项目已变更，请重新选择。');
+    links.push(draft.project);
+  }
+  const prefix=clipHeader(i,draft);
+  if(new TextEncoder().encode(prefix+draft.text).length>1048576)throw Error('内容过长，请缩短摘录或拆分笔记。');
+  // Keep the same request ID on an ambiguous network failure. Once the record
+  // exists even an interrupted first Markdown save retries against that ID.
+  draft.packet??={base:app.s.version,requestId:crypto.randomUUID(),actions:[
+    {op:'create',kind:'note',title:draft.title.trim(),details,links}
+  ]};
+  draft.creating=true;draft.error='';
+  redraw(app,w);
+  try{
+    const created=await app.api('/command','POST',draft.packet);
+    draft.id=created.result[0].id;
+    draft.prefix=prefix;
+    const doc=getDoc(w,{id:draft.id,title:draft.title});
+    receive(doc,{text:'',hash:null,rev:0});
+    doc.seen='new';
+    doc.text=draft.prefix+draft.text;
+    doc.start=doc.end=doc.text.length;
+    draft.creating=false;
+    await saveDoc(app,w,doc);
+  }catch(error){
+    if(!draft.id&&error.code>=400&&error.code<500)delete draft.packet;
+    draft.error=error.message;
+    if(error.code===409)await app.refresh().catch(()=>{});
+  }finally{
+    draft.creating=false;redraw(app,w);
+  }
+}
+function removeDraft(app,w,draft){
+  if(!draft||draft.creating)return;
+  const remove=()=>{
+    w.drafts.delete(draft.key);
+    if(w.side.get(draft.book)===draft.key)w.side.delete(draft.book);
+    redraw(app,w);
+  };
+  if(!draft.id&&draft.text)return app.editor.confirm('取消这篇笔记？',para('尚未保存的笔记内容将被放弃。'),remove,'放弃草稿');
+  remove();
+}
+// Never treat stale character offsets as evidence. Reposition a changed file
+// only when the old passage is still present exactly once.
+function clipRange(text,mark,quote,same){
+  if(same&&mark.start>=0&&mark.end<=text.length&&mark.start<mark.end)return [mark.start,mark.end];
+  if(!quote)return null;
+  const start=text.indexOf(quote);
+  return start>=0&&text.indexOf(quote,start+1)<0?[start,start+quote.length]:null;
+}
+function showRange(ta,[start,end]){
+  ta.focus({preventScroll:true});ta.setSelectionRange(start,end);
+  // Native textareas expose a scroll position but no caret rectangle. Measure
+  // the same wrapped lines to reveal passages deep inside a chapter.
+  const mirror=document.createElement('div'),style=getComputedStyle(ta);
+  for(const key of ['font','lineHeight','letterSpacing','padding','whiteSpace','wordBreak','overflowWrap','tabSize'])
+    mirror.style[key]=style[key];
+  Object.assign(mirror.style,{position:'fixed',top:'0',left:'0',visibility:'hidden',width:ta.clientWidth+'px',boxSizing:'border-box'});
+  mirror.textContent=ta.value;document.body.append(mirror);
+  try{
+    const range=document.createRange();
+    range.setStart(mirror.firstChild,start);range.setEnd(mirror.firstChild,start+1);
+    ta.scrollTop=Math.max(0,range.getBoundingClientRect().top-mirror.getBoundingClientRect().top-ta.clientHeight/3);
+  }finally{mirror.remove()}
+  ta.scrollIntoView({block:'nearest'});
+}
+async function locateClip(app,w,ta,doc,location){
+  const {mark}=location;
+  const same=doc.hash===mark.hash&&!dirty(doc);
+  let quote=location.quote;
+  if(!same&&!quote){
+    try{
+      const text=doc.hash===mark.hash?doc.base:formatText((await app.api(bodyURL(doc.id)+'?version='+encodeURIComponent(mark.hash))).text);
+      quote=text.slice(mark.start,mark.end);
+    }catch{/* A deleted revision must not silently select unrelated text. */}
+  }
+  if(!ta.isConnected||w.location!==location)return;
+  w.location=null;
+  const range=clipRange(ta.value,mark,quote,same&&doc.hash===mark.hash&&!dirty(doc));
+  if(!range)return app.toast('来源正文已变化，无法唯一定位原句，请对照笔记复查。');
+  showRange(ta,range);keepPosition(ta,doc);
+  if(!same)app.toast('来源正文已变化，已定位到唯一匹配的原句。');
+}
+const unavailableBook='来源书籍已归档或不可用。';
+function goToSource(app,w,note,draft){
+  const mark=note?.details.excerpt||draft?.mark;
+  if(!mark||!w.index.neighbours.has(mark.book))throw Error(unavailableBook);
+  w.location={mark,quote:draft?.quote};
+  w.returnNote=note?.id;
+  if(w.id===mark.book){
+    const el=mounted(app,w),doc=w.docs.get(w.id);
+    if(el&&doc?.ready&&!doc.loading)return locateClip(app,w,el.querySelector('[data-lib-text]'),doc,w.location);
+  }
+  w.id=mark.book;w.revealCurrent=true;
+  redraw(app,w);
+}
 function reader(s,w,i,doc){
+  const reading=i.kind==='book';
+  const back=w.returnNote&&w.index.neighbours.has(w.returnNote)&&reading?
+    cmd('open','返回笔记','back',w.returnNote):'';
   const sub=[sourceOf(i),i.details.on].filter(Boolean);
   const title=`<div class="lib-title"><div class="lib-meta">${I(kinds[i.kind],15)}<span>${labels[i.kind]}${sub.map(t=>' · <span>'+h(t)+'</span>').join('')}</span></div>
-    <div>${iconBtn('edit','edit','编辑资料',i.id)}${iconBtn('chatitem','ai','与助手讨论已保存的记录',i.id)}<a class="btn icon" title="打开详情" aria-label="打开详情" href="#item/${h(i.id)}">${I('expand',16)}</a></div></div>
+    <div>${cmd('top','资料列表','list','','lib-top')}${iconBtn('edit','edit','编辑资料',i.id)}${iconBtn('chatitem','ai','与助手讨论已保存的记录',i.id)}<a class="btn icon" title="打开详情" aria-label="打开详情" href="#item/${h(i.id)}">${I('expand',16)}</a></div></div>
     <h2>${h(i.title)}</h2>${readerSummary(i.details.summary,doc)}`;
   return `<section class="lib-reader" data-lib-editor="${h(i.id)}" aria-label="资料正文">
-    <header>${title}${i.kind==='book'?book(s,i):''}${linkedItems(w,i)}</header>
+    <header>${title}${reading?book(s,i):''}${linkedItems(w,i)}</header>
     <div class="lib-editor-head">
       <span>Markdown 原文</span><span class="lib-meter" data-lib-count></span><span class="grow"></span>
       ${doc.versions?.some(v=>v.hash!==doc.hash)?cmd('history','历史','clock'):''}
@@ -196,7 +444,10 @@ function reader(s,w,i,doc){
     </div>
     ${notice(doc)}
     <textarea spellcheck="false" data-lib-text aria-label="Markdown 原文" placeholder="${doc.ready?'从这里开始写，或插入其他卡片的链接和摘录。':doc.error?'正文暂时无法读取。':'正在读取原文…'}" ${doc.ready?'':'disabled'}></textarea>
-    <div class="lib-footer">${cmd('top','卡片','left','','lib-top')}
+    ${reading?`<div class="lib-clip-tools">
+      ${cmd('excerpt','用选段写笔记','edit','','primary')}${cmd('copy','复制引文','link')}${back}
+    </div>${readingTools(s,i)}`:i.kind==='note'?`<div class="lib-clip-tools">${sourceAction(i)}${evidenceButton(i,w,doc)}</div>`:''}
+    <div class="lib-footer">
       <span data-lib-status role="status">${docStatus(doc)}</span><span class="grow"></span>
       <span class="lib-shortcut">Ctrl / ⌘ S</span>
       ${cmd('save','保存正文','check','','primary',cannotSave(doc)?'disabled':'')}
@@ -233,23 +484,52 @@ function capture(w,el){
   if(sa)w.scroll=sa.scrollTop;
   const d=w.docs.get(el.querySelector('[data-lib-editor]')?.dataset.libEditor);
   if(ta&&d&&d.ready&&ta.value===d.text)keepPosition(ta,d);
+  const side=el.querySelector('[data-lib-composer]'),area=side?.querySelector('[data-lib-draft]');
+  const draft=w.drafts.get(side?.dataset.libComposer);
+  if(area&&draft)Object.assign(draft,{start:area.selectionStart,end:area.selectionEnd,direction:area.selectionDirection,scroll:area.scrollTop});
+  if(area&&document.activeElement===area)w.focus='draft';
   if(ta&&document.activeElement===ta)w.focus='text';
   else if(document.activeElement?.matches('[data-lib-query]')){w.focus='query';w.caret=document.activeElement.selectionStart}
 }
-function library(s,v){
+function library(s,v={}){
   const w=workspace(s);
   if(typeof document!=='undefined')capture(w,document.querySelector('[data-library]'));
   w.index=libraryIndex(s);
   const {records,neighbours,bodies}=w.index;
+  if(['book','note','life','all',''].includes(v.libraryKind))w.kind=v.libraryKind==='all'?'':v.libraryKind;
+  if(['kind','month','related','none'].includes(v.libraryGroup))w.group=v.libraryGroup;
+  delete v.libraryKind;delete v.libraryGroup;
+  if(v.libraryTarget){
+    const id=v.libraryTarget,mark=s.map.get(id)?.details.excerpt;
+    if(neighbours.has(id)){
+      w.id=id;w.revealCurrent=true;w.returnNote=null;w.location=null;
+      if(v.librarySource&&mark&&neighbours.has(mark.book)){
+        w.returnNote=id;w.id=mark.book;w.location={mark};
+      }else if(v.librarySource)v.libraryNotice=unavailableBook;
+    }else v.libraryNotice='记录已变化，请重新选择。';
+    delete v.libraryTarget;delete v.librarySource;
+  }
   if(!neighbours.has(w.id)){
-    w.id=(records.find(i=>bodies.get(i.id)?.status==='ok')||records[0])?.id;
+    const filtered=w.kind?records.filter(i=>i.kind===w.kind):records;
+    const available=filtered.length?filtered:records;
+    w.id=(available.find(i=>bodies.get(i.id)?.status==='ok')||available[0])?.id;
     w.revealCurrent=true;
   }
   const i=s.map.get(w.id);
-  for(const [id,d] of w.docs)if(id!==w.id&&!pending(d))w.docs.delete(id);
-  const lost=[...w.docs.values()].filter(d=>pending(d)&&!neighbours.has(d.id));
-  const recover=lost.length?`<div class="lib-alert">来源已归档或不可用。${lost.map(d=>cmd('rescue','取回草稿 · '+h(d.title),'',d.id)).join('')}</div>`:'';
-  const content=i?`<div class="lib-split">${sources(s,w)}${reader(s,w,i,getDoc(w,i))}</div>`:
+  const side=draftAt(w);
+  for(const [key,draft]of w.drafts)if(draft.id&&draft!==side&&!pending(w.docs.get(draft.id))){
+    w.drafts.delete(key);
+    if(w.side.get(draft.book)===key)w.side.delete(draft.book);
+  }
+  // A book can have an unsaved excerpt while its own text is clean. Its
+  // original selection, scroll and summary still belong to that draft.
+  for(const [id,d] of w.docs)if(id!==w.id&&id!==side?.id&&!w.side.has(id)&&!pending(d))w.docs.delete(id);
+  const lost=[...w.docs.values()].filter(d=>pending(d)&&!neighbours.has(d.id)&&d.id!==side?.id);
+  const orphaned=[...w.drafts.values()].filter(d=>!d.id&&!neighbours.has(d.book));
+  const recover=lost.length||orphaned.length?`<div class="lib-alert">来源已归档或不可用。
+    ${[...lost,...orphaned].map(d=>cmd('rescue','取回草稿 · '+h(d.title),'',d.id||d.key)).join('')}</div>`:'';
+  const reading=i?.kind==='book';
+  const content=i?`<div class="lib-split${reading?' lib-reading':''}">${sources(s,w)}${reader(s,w,i,getDoc(w,i))}${reading?writing(s,w,i):''}</div>`:
     `<div class="lib-start">${I('book',30)}<h2>从一条笔记开始</h2><p>可以单独写下想法，也可以在阅读时把摘录关联到书籍和项目。</p>${btn('create','新建笔记','plus','primary','note')}</div>`;
   return `<div data-library class="lib-work">${recover}${content}</div>`;
 }
@@ -286,7 +566,7 @@ async function loadDoc(app,w,doc,force=false){
   }finally{
     if(ticket===doc.request){
       doc.loading=false;
-      if(w.id===doc.id)redraw(app,w);
+      if(w.id===doc.id||draftAt(w)?.id===doc.id)redraw(app,w);
     }
   }
 }
@@ -474,6 +754,7 @@ function restorePosition(w,el,d){
   ta.value=d.text;ta.setSelectionRange(d.start,d.end,d.direction);
   ta.style.paddingBottom=d.padding||'';ta.scrollTop=d.scroll;
   if(w.focus==='text')ta.focus({preventScroll:true});
+  if(w.focus==='draft')el.querySelector('[data-lib-draft]')?.focus({preventScroll:true});
   if(w.focus==='query'){q.focus({preventScroll:true});q.setSelectionRange(w.caret,w.caret)}
   w.focus='';
 }
@@ -484,13 +765,72 @@ function editorStatus(el,d){
   el.querySelector('.lib-reset').hidden=!dirty(d)||!!d.remote||d.saving;
   const marker=el.querySelector('.lib-card.current [data-lib-flag]');
   if(marker&&!d.blocked)marker.textContent=dirty(d)?'草稿':'';
+  const proof=el.querySelector('.lib-reader [data-do=progress]');
+  if(proof)proof.disabled=!d.hash||!!(pending(d)||busyDoc(d)||d.remote||d.blocked);
+}
+function writingStatus(el,doc){
+  const side=el.querySelector('.lib-writing');
+  side.querySelector('[data-lib-draft-status]').textContent=docStatus(doc);
+  side.querySelector('[data-lib=save-draft]').disabled=!!cannotSave(doc);
+  const proof=side.querySelector('[data-do=progress]');
+  if(proof)proof.disabled=!doc.hash||!!(pending(doc)||busyDoc(doc)||doc.remote||doc.blocked);
+  const marker=el.querySelector(`[data-lib-card="${CSS.escape(doc.id)}"] [data-lib-flag]`);
+  if(marker)marker.textContent=dirty(doc)?'草稿':'';
+}
+function bindDraft(app,w,el,draft){
+  if(!draft)return;
+  const side=el.querySelector('[data-lib-composer]'),doc=w.docs.get(draft.id);
+  if(!side)return;
+  const area=side.querySelector('[data-lib-draft]');
+  const prefix=doc&&doc.text.startsWith(draft.prefix)?draft.prefix:'';
+  area.value=doc?doc.text.slice(prefix.length):draft.text;
+  area.setSelectionRange(draft.start??area.value.length,draft.end??area.value.length,draft.direction);
+  area.scrollTop=draft.scroll||0;
+  if(doc&&w.index.neighbours.has(doc.id))void loadDoc(app,w,doc);
+  side.oninput=e=>{
+    const field=e.target;
+    if(field===area){
+      if(doc){doc.text=prefix+area.value;writingStatus(el,doc);w.search?.display()}
+      else draft.text=area.value;
+    }else if(field.matches('[data-lib-draft-title]'))draft.title=field.value;
+    else if(field.matches('[data-lib-draft-position]')){
+      const book=app.s.map.get(draft.book);
+      const auto=draft.title===attribution(book,draft.position).slice(0,240);
+      draft.position=field.value;
+      if(auto)side.querySelector('[data-lib-draft-title]').value=draft.title=attribution(book,draft.position).slice(0,240);
+    }
+    else if(field.matches('[data-lib-draft-project]'))draft.project=field.value;
+  };
+}
+async function copyPassage(app,ta,i){
+  const selected=ta.value.slice(ta.selectionStart,ta.selectionEnd);
+  if(!selected.trim())throw Error('请先在正文中选择要复制的文字。');
+  const value=selected+'\n'+attribution(i,i.details.position);
+  try{await navigator.clipboard.writeText(value)}
+  catch{
+    // The embedded workspace may not have async clipboard permission.
+    const field=document.createElement('textarea');
+    field.value=value;
+    Object.assign(field.style,{position:'fixed',left:'0',top:'0',opacity:'0'});
+    document.body.append(field);
+    try{
+      field.select();
+      if(!document.execCommand('copy'))throw Error('请按 Ctrl / ⌘ C 复制选中的文字。');
+    }finally{field.remove();ta.focus({preventScroll:true})}
+  }
+  app.toast('引文和出处已复制');
 }
 function bindLibrary(app,root){
   const el=root.querySelector('[data-library]');
   if(!el)return;
+  if(app.v?.libraryNotice){
+    app.toast(app.v.libraryNotice);
+    delete app.v.libraryNotice;
+  }
   const {s}=app,w=workspace(s),i=s.map.get(w.id),d=w.docs.get(w.id);
   w.key=s.workspace;
   const ta=el.querySelector('[data-lib-text]');
+  const draft=draftAt(w);
   const toggle=el.querySelector('[data-lib=summary]');
   // Pointer users can keep typing in the live editor. Keyboard focus stays on the button.
   if(toggle)toggle.onmousedown=e=>{if(e.button===0&&document.activeElement===ta)e.preventDefault()};
@@ -502,10 +842,10 @@ function bindLibrary(app,root){
   };
   const run=async({lib:type,libId:id})=>{
     if(type==='rescue'){
-      const doc=w.docs.get(id);
+      const doc=w.docs.get(id)||w.drafts.get(id);
       app.editor.show('取回未保存的草稿',para('请复制下方内容。恢复来源后可以继续编辑。')+
         '<label class="field">当前草稿<textarea readonly rows="12"></textarea></label>',null,'',true);
-      document.querySelector('#editor textarea').value=doc.text;return;
+      document.querySelector('#editor textarea').value=[doc.quote,doc.text].filter(Boolean).join('\n\n');return;
     }
     if(type==='filters'){w.filters=!w.filters;redraw(app,w);return}
     if(type==='locate'){
@@ -524,8 +864,18 @@ function bindLibrary(app,root){
       writePref(s,'libraryPins',[...next]);w.pins=next;reset();return;
     }
     if(type==='open'){
-      w.id=id;redraw(app,w);reveal();return;
+      w.id=id;w.location=null;w.returnNote=null;redraw(app,w);reveal();return;
     }
+    if(type==='excerpt')return libraryNote(app,root)||app.toast('请先在正文中选择一段文字。');
+    if(type==='copy')return copyPassage(app,ta,i);
+    if(type==='new-draft')return libraryNote(app,root)||composeClip(app,w,i,d,false);
+    if(type==='reselect'){capture(w,el);return composeClip(app,w,i,d,true,draft)}
+    if(type==='save-draft')return saveDraft(app,w,i,draft);
+    if(type==='cancel-draft')return removeDraft(app,w,draft);
+    if(type==='compare-draft')return compare(app,w,w.docs.get(draft.id));
+    if(type==='open-draft'){w.id=id;w.revealCurrent=true;redraw(app,w);reveal();return}
+    if(type==='source')return goToSource(app,w,s.map.get(id),draft);
+    if(type==='resume'){w.side.set(i.id,id);w.focus='draft';redraw(app,w);return}
     if(type==='summary')return toggleSummary(el,toggle,ta,d,i.details.summary);
     if(type==='top'){el.querySelector('.lib-source').scrollIntoView({block:'start'});return}
     if(type==='save')return saveDoc(app,w,d);
@@ -543,10 +893,17 @@ function bindLibrary(app,root){
     if(b&&!b.disabled)run(b.dataset).catch(fail);
   };
   if(!i)return;
+  bindDraft(app,w,el,draft);
   restorePosition(w,el,d);
   void loadDoc(app,w,d);
+  if(w.location&&w.location.mark.book===i.id&&d.ready&&!d.loading)void locateClip(app,w,ta,d,w.location).catch(fail);
   editorStatus(el,d);
+  if(w.query||w.search)searchBodies(app,w,el);
   el.onchange=e=>{
+    if(e.target.matches('[data-lib-project]')){
+      e.target.closest('.lib-proof').querySelector('[data-do=progress]').dataset.id=e.target.value;
+      return;
+    }
     const {libFilter:key}=e.target.dataset,val=e.target.value;
     if(!key)return;
     w.view='';
@@ -562,14 +919,17 @@ function bindLibrary(app,root){
   el.oninput=e=>{
     if(e.target===ta){
       d.text=ta.value;keepPosition(ta,d);editorStatus(el,d);
+      if(w.query)el.querySelector('[data-lib-results]').innerHTML=results(s,w);
     }else if(e.target.matches('[data-lib-query]')){
       w.query=e.target.value;w.scroll=0;w.offset=0;w.limit=pageSize;
-      el.querySelector('[data-lib-results]').innerHTML=results(s,w);
+      searchBodies(app,w,el);
     }
   };
   el.onkeydown=e=>{
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'&&!e.isComposing){
-      e.preventDefault();saveDoc(app,w,d).catch(fail);
+      e.preventDefault();
+      if(e.target.closest('[data-lib-composer]'))saveDraft(app,w,i,draft).catch(fail);
+      else saveDoc(app,w,d).catch(fail);
     }
   };
   ta.onselect=ta.onkeyup=ta.onclick=ta.onscroll=()=>keepPosition(ta,d);
@@ -597,11 +957,12 @@ function bindLibrary(app,root){
 // Loading a saved note populates the editor programmatically. The document
 // model also owns drafts on other cards, even if the editor is not mounted.
 if(typeof window!=='undefined'){
-  const unsaved=()=>[...workspaces.values()].some(w=>[...w.docs.values()].some(pending));
+  const unsaved=()=>[...workspaces.values()].some(w=>[...w.docs.values()].some(pending)||
+    [...w.drafts.values()].some(draft=>!draft.id));
   window.addEventListener('desk:check-drafts',e=>{if(unsaved())e.preventDefault()});
   window.addEventListener('beforeunload',e=>{
     if(unsaved()){e.preventDefault();e.returnValue=true}
   });
 }
 
-export {library,bindLibrary,libraryIndex,libraryGroups,receive,makeLink,insertText};
+export {library,bindLibrary,libraryIndex,libraryGroups,receive,makeLink,insertText,libraryNote,clipRange};

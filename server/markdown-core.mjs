@@ -1,9 +1,11 @@
 import {mkdirSync,readFileSync,writeFileSync,readdirSync,realpathSync,lstatSync,existsSync,copyFileSync,constants,unlinkSync,renameSync,openSync,closeSync,fstatSync,writeSync,fsyncSync,ftruncateSync} from 'node:fs';
 import {join,relative,dirname,sep,isAbsolute} from 'node:path';
-import {check,hash,uid,editableBody} from './domain.mjs';
+import {check,hash,uid,editableBody,str,Problem} from './domain.mjs';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const maxBytes=1024*1024;
+const searchCacheUnits=8*1024*1024;
+const editorText=text=>text.replace(/\r\n?/g,'\n');
 const publish=(from,to)=>copyFileSync(from,to,constants.COPYFILE_EXCL);
 function parse(raw){
   const parts=/^(\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$))([\s\S]*)$/.exec(raw);
@@ -61,6 +63,9 @@ export class BodyFiles {
       mkdirSync(d,{recursive:true});check(!lstatSync(d).isSymbolicLink(),'正文目录不得使用链接');
     }
     this.root=realpathSync(dir);
+    // Native realpath resolves a whole file in one request and can return
+    // different casing for the workspace's parent directories on Windows.
+    this.nativeRoot=realpathSync.native(this.root);
     if(port)ensureManagedView(this.root,port,mayReplace);
     this.recover();this.scan();
   }
@@ -75,11 +80,12 @@ export class BodyFiles {
       if(existsSync(to))renameSync(path,path+'.resolved');
     }
   }
-  markdown(file){
+  markdown(file,singleLink=false){
     const path=join(this.root,file);
-    if(!confined(this.root,path)||!existsSync(path))return null;
-    const st=lstatSync(path);
-    if(st.isSymbolicLink()||!st.isFile()||realpathSync(path)!==path||st.size>maxBytes)return null;
+    if(!confined(this.root,path))return null;
+    const st=lstatSync(path,{throwIfNoEntry:false});
+    if(!st?.isFile()||singleLink&&st.nlink!==1||st.size>maxBytes||
+      realpathSync.native(path)!==join(this.nativeRoot,file))return null;
     return parse(readFileSync(path,'utf8'));
   }
   remember(id,parsed) {
@@ -140,15 +146,64 @@ export class BodyFiles {
     this.unbound=unbound;
     return changed;
   }
+  indexedText(row,singleLink=false){
+    check(!this.unbound.has(row.target),'正文路径与另一份记录冲突，请先在本地核对标识。',409,{status:'invalid'});
+    check(row.status==='ok','正文缺失、重复或头部不完整。请在本地保留正确的一份。',409,{status:row.status});
+    const doc=this.markdown(row.file,singleLink);
+    check(doc&&doc.id===row.target&&doc.hash===row.hash,'正文已由其他编辑器修改，请比较后再保存。',409);
+    return doc.text;
+  }
   read(id){
     const i=this.s.item(id);check(editableBody(i),'该对象无 Markdown 正文');
-    check(!this.unbound.has(id),'正文路径与另一份记录冲突，请先在本地核对标识。',409,{status:'invalid'});
     const row=this.s.get('SELECT * FROM body WHERE target=?',id);
-    if(!row)return {target:id,text:'',status:'new',hash:null,rev:0};
-    check(row.status==='ok','正文缺失、重复或头部不完整。请在本地保留正确的一份。',409,{status:row.status});
-    const doc=this.markdown(row.file);
-    check(doc&&doc.id===id&&doc.hash===row.hash,'正文已由其他编辑器修改，请比较后再保存。',409);
-    return {...row,text:doc.text};
+    if(!row&&!this.unbound.has(id))return {target:id,text:'',status:'new',hash:null,rev:0};
+    return {...row,text:this.indexedText(row??{target:id})};
+  }
+  validateExcerpt({book,position,start,end,hash},links){
+    const item=this.s.item(book);
+    check(item.kind==='book'&&!item.archived&&!item.details.private&&!item.details.trashedAt,'请选择可用的来源书籍');
+    check(links?.includes(book),'摘录笔记需关联来源书籍');
+    check(!item.details.pages||position<=item.details.pages,'摘录位置超过书籍总量');
+    const row=this.s.get('SELECT * FROM body WHERE target=?',book);
+    check(row&&row.hash===hash,'书籍正文尚未保存或版本已变，请重新选择原文。',409);
+    // Textarea offsets count UTF-16 units after line endings become LF.
+    const text=editorText(this.indexedText(row,true)),quote=text.slice(start,end);
+    check(end<=text.length&&quote.isWellFormed()&&quote.trim(),'请选择书籍原文中的完整文字');
+  }
+  async search(query,closed){
+    const needle=editorText(str(query,200,true)).toLowerCase();
+    check(needle.isWellFormed(),'搜索文字无效');
+    if(closed?.())return null;
+    // Search the existing body index only. Never rescan the vault for a keystroke.
+    const rows=this.s.all(`SELECT i.id AS target,b.file,b.status,b.hash FROM item i LEFT JOIN body b ON b.target=i.id
+      WHERE i.kind IN ('book','note','life') AND i.archived=0
+      AND coalesce(json_extract(i.details,'$.private'),0)=0 AND json_extract(i.details,'$.trashedAt') IS NULL
+      AND (b.target IS NOT NULL OR i.id IN (SELECT value FROM json_each(?)))`,JSON.stringify([...this.unbound]));
+    const version=this.s.epoch(),ids=[],next=new Map();
+    let skipped=0,yieldAt=performance.now()+8,remaining=searchCacheUnits;
+    for(const row of rows){
+      if(performance.now()>=yieldAt){
+        await new Promise(resolve=>setImmediate(resolve));
+        if(closed?.())return null;
+        check(this.s.epoch()===version,'工作区已更新，请重新搜索。',409);
+        yieldAt=performance.now()+8;
+      }
+      try{
+        // A cached revision can rule out a match. Check a possible hit
+        // against the current file before disclosing even its identifier.
+        let text=row.status==='ok'&&!this.unbound.has(row.target)?this.searchTexts?.get(row.hash):undefined;
+        if(text===undefined||text.includes(needle)){
+          text=editorText(this.indexedText(row,true)).toLowerCase();
+          if(text.includes(needle))ids.push(row.target);
+        }
+        if(text.length<=remaining){next.set(row.hash,text);remaining-=text.length}
+      }catch(error){
+        if(!(error instanceof Problem&&error.code===409)&&!error.syscall)throw error;
+        skipped++;
+      }
+    }
+    this.searchTexts=next;
+    return {ids,skipped};
   }
   save(id,text,expected){
     check(typeof text==='string'&&Buffer.byteLength(text)<=maxBytes,'正文过长，请拆成多篇笔记');

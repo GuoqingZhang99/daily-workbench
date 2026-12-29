@@ -1,4 +1,5 @@
 import {createServer} from 'node:http';
+import {listenForBrowser} from './http-listen.mjs';
 import {randomBytes} from 'node:crypto';
 import {readFileSync,lstatSync} from 'node:fs';
 import {check,Problem,hash,str,uid,listOf} from './domain.mjs';
@@ -74,6 +75,7 @@ const exampleReads=new Set(['/api/session','/api/state','/api/changes','/api/ins
 const exampleWrites=new Set(['/api/command','/api/preview','/api/confirm','/api/cancel',
   '/api/folio/preview','/api/folio/confirm','/api/folio/cancel']);
 function allowExample(path,verb){
+  if(path==='/api/bodies/search')return verb==='POST';
   if(/^\/api\/bodies\/[a-f0-9-]{36}$/.test(path))return verb==='GET'||verb==='PUT';
   return verb==='GET'&&exampleReads.has(path)||verb==='POST'&&exampleWrites.has(path);
 }
@@ -239,6 +241,12 @@ function workspace({store:s,daily,release,example=false,folio,folioPrefix=folio?
     }
     if(path==='/api/scan'&&verb==='POST'){s.bodies.scan();return send(res,200,{version:s.epoch()})}
     if(path==='/api/paths'&&verb==='GET')return send(res,200,{vault:s.bodies.root,path:s.root});
+    if(path==='/api/bodies/search'&&verb==='POST'){
+      check(data&&typeof data==='object'&&Object.keys(data).length===1&&typeof data.query==='string','请输入搜索文字');
+      const result=await s.bodies.search(data.query,()=>res.destroyed);
+      if(result)send(res,200,result);
+      return;
+    }
     const note=path.match(/^\/api\/bodies\/([a-f0-9-]{36})$/);
     if(note){
       const id=note[1];
@@ -314,14 +322,13 @@ export function createDeskHttp({port=dailyPort,host='127.0.0.1',daily=true,examp
   });
   let timer;
   return {store,server,folio,exampleStore,
-    listen(){return new Promise((yes,no)=>{
-      server.once('error',no);server.listen(port,host,()=>{
-        server.off('error',no);
-        try{primary.listening?.(server.address().port)}catch(e){return no(e)}
-        timer=setInterval(()=>{personal.tick();example?.tick()},4500);
-        timer.unref();yes('http://'+host+':'+server.address().port);
-      })
-    })},
+    async listen(){
+      const actual=await listenForBrowser(server,port,host);
+      primary.listening?.(actual);
+      timer=setInterval(()=>{personal.tick();example?.tick()},4500);
+      timer.unref();
+      return 'http://'+host+':'+actual;
+    },
     async close(){
       clearInterval(timer);
       personal.disconnect();example?.disconnect();

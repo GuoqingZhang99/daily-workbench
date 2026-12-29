@@ -5,7 +5,7 @@ import {modeBar} from './home-modes.js';
 import {atlasHome} from './atlas-home.js';
 import {calendarBar,googleOnDay} from './google-calendar.js';
 import {I,h,btn,iconBtn,mono,labels,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,projectInfo,sectionNames} from './ui.js';
-import {recordPanels,recordRow as row} from './record-panels.js';
+import {recordPanels,recordRow as row,readingPosition} from './record-panels.js';
 import {bar,rail} from './studio.js';
 import {projectColumns,projectSurface} from './project-surfaces.js';
 import {library} from './library.js';
@@ -25,6 +25,8 @@ import {taskResultButton,taskResultSection} from './task-result.js';
 import {projectModel} from './project-model.js';
 import {projectFollowups} from './project-followups.js';
 import {fitnessPage} from './fitness.js';
+import {feedbackInbox} from './feedback-model.js';
+import {trainingStatus} from './training-status.js';
 import {settingsPage} from './settings-page.js';
 import {workspaceProfile as profile} from './workspace-profile.js';
 const newBtn=(kind,title='新建'+labels[kind],parent='',cls='primary')=>btn('create',h(title),'plus',cls,kind,'data-parent="'+parent+'"');
@@ -32,7 +34,8 @@ const toggle=(v,opts,key='tab')=>`<div class="seg">${opts.map(([id,n])=>btn(key,
 const dateNav=(today,where)=>`<div class="date-nav">${iconBtn('prev','left','上一期')}${btn('today',today?'今天':'回今天','','',where)}${iconBtn('next','right','下一期')}</div>`;
 const header=(title,sub,tools='')=>`<header class="page-head"><div><h1>${title}</h1><p>${sub}</p></div><div class="row gap wrap">${tools}</div></header>`;
 export function shell(s,route,body,offline){
-  const r=route.name,selected=r==='item'?({project:'projects',task:'tasks',goal:'goals',plan:'goals',feedback:'feedback'})[s.map.get(route.id)?.kind]||'records':r;
+  const r=route.name,selected=r==='item'&&route.fitReturn?'fitness':
+    r==='item'?({project:'projects',task:'tasks',goal:'goals',plan:'goals',feedback:'feedback'})[s.map.get(route.id)?.kind]||'records':r;
   return rail(s,selected,offline,route,sectionNames)+`<div class="main">
       ${modeBar(s,route)}${bar(s,selected,offline,route,sectionNames)}
       <main>${body}</main>
@@ -89,18 +92,157 @@ function projects(s,v){
 }
 function goals(s,v){return goalPageView(s,v)}
 
+function feedbackRow({item,check,checkLabel,pending,linked},selected,open){
+  const {id,title,state,details:d}=item,count=pending.length;
+  const trigger=`data-fb-open="${h(id)}" aria-controls="fb-progress" aria-expanded="${open}"`;
+  const action=state==='verify'?'验证':state==='closed'?'重开':'处理';
+  const showCount=linked.length||state==='following';
+  return `<div class="fb-row data-row" data-feedback="${h(id)}" data-state="${h(state)}" data-check="${check}"
+    data-private="${!!d.private}" data-selected="${selected}" data-open="${open}" data-pending="${count}">
+    <span class="fb-check" title="${d.checkOn?'复查日 '+h(d.checkOn):'未设复查日'}">${checkLabel}</span>
+    <button type="button" class="fb-title" ${trigger} title="${h(title)}">
+      <strong>${h(title)}</strong>
+      <span class="fb-meta">${d.private?' <span class="fb-private">'+I('lock',12)+'仅本人</span>':''}
+        <span>${h(d.from||'未填来源')}</span>${d.received?'<time datetime="'+h(d.received)+'">'+fmt(d.received)+'收到</time>':''}</span>
+    </button>
+    <span class="fb-state">${names[state]}</span>
+    ${showCount?`<button type="button" class="fb-count" ${trigger} data-pending="${count}"
+      title="查看跟进任务和处理进度">${count} 项未完</button>`:''}
+    ${btn('decide',action,'','fb-handle',id)}
+    ${iconBtn('peek','peek','预览 · '+title,id,'peek-btn')}
+  </div>`;
+}
+
+function feedbackTask(s,t){
+  const project=s.map.get(t.parent);
+  return `<li class="fb-task" data-task="${h(t.id)}">
+    <div>${ref(t.id,t.title,'fb-task-title')}
+      <div>${project?ref(project.id,project.title,'fb-project'):'独立任务'}${t.due?' · '+fmt(t.due)+'到期':''}</div>
+    </div>
+    <span>${h(stageLabel(t))}${t.archived?' · 已归档':''}</span>
+  </li>`;
+}
+
+function feedbackSide(s,{item,pending,linked,step,decision,followups},open){
+  const {id,title,state,details:d}=item;
+  const past=linked.filter(t=>!active(t));
+  const tasks=items=>`<ul>${items.map(t=>feedbackTask(s,t)).join('')}</ul>`;
+  const log=a=>`<div class="fb-note"><time datetime="${h(a.day)}">${fmt(a.day)}</time><span>${h(a.note)}</span></div>`;
+  const action=state==='verify'?'验证结果':state==='closed'?'重新打开':'处理反馈';
+  const decide=btn('decide',action,'',state==='following'?'outline':'primary',id);
+  const follow=state==='closed'?'':btn('follow','记跟进','',state==='following'?'primary':'outline',id);
+  return `<aside class="fb-side" id="fb-progress" aria-label="处理进度" data-feedback="${h(id)}" data-state="${h(state)}" data-open="${open}">
+    <header><h2>处理进度</h2>
+      <span>${d.checkOn?'复查日 '+fmt(d.checkOn):'未设复查日'}</span>
+      <button type="button" class="fb-collapse" data-fb-close="${h(id)}" aria-label="收起处理进度">${I('close',16)}</button>
+    </header>
+    <div class="fb-subject"><strong>${h(title)}</strong><a class="fb-detail-link" href="#item/${h(id)}">详情${I('right',14)}</a></div>
+    <div class="fb-source">${[d.private?'仅本人':'',d.from,d.received&&fmt(d.received)+'收到',decision].filter(Boolean).map(h).join(' · ')}</div>
+    ${d.summary?`<details class="fb-original"><summary>查看反馈原文</summary>${mono(d.summary)}</details>`:''}
+    <p class="fb-next"><span class="fb-state">${names[state]}</span>${step}</p>
+    ${pending.length?tasks(pending):''}
+    ${past.length?`<details class="fb-past"${pending.length?'':' open'}><summary>其他跟进任务 · ${past.length}</summary>${tasks(past)}</details>`:''}
+    <div class="fb-actions">
+      ${state==='following'?follow+decide:decide+follow}
+      ${state==='closed'?'':btn('edit','调整复查日','','outline',id,'data-check-on="1"')}
+    </div>
+    ${followups.length?`<section class="fb-followups"><h3>跟进记录 <span>${followups.length}</span></h3>${log(followups[0])}
+      ${followups.length>1?`<details><summary>更早的 ${followups.length-1} 条记录</summary>${followups.slice(1).map(log).join('')}</details>`:''}
+    </section>`:''}
+  </aside>`;
+}
+
 function feedback(s,v){
-  const tab=v.tab||'active';
-  const list=s.byKind.feedback.filter(i=>tab==='active'?active(i):tab==='all'||i.state===tab);
-  return header('反馈','先保留对方的意见，再决定是否创建任务或继续跟进。',newBtn('feedback','收集反馈'))+
-    `<div class="tools">${toggle(tab,[['active','未关闭'],['inbox','待处理'],['following','跟进中'],['verify','待验证'],['closed','已关闭'],['all','全部']])}</div>`+
-    panel('反馈收件箱',list.map(i=>row(i,(i.details.private?'仅本人 · ':'')+h(i.details.from||'未填来源')+' · '+fmt(i.details.received)+(i.details.checkOn?' · '+fmt(i.details.checkOn)+' 复查':''),status(i)+btn('decide','处理','','outline small-btn',i.id))).join('')||empty('暂无符合条件的反馈'));
+  const {tab,sort,counts,rows,focus,selected}=feedbackInbox(s,v);
+  const tabs=Object.keys(counts).map(key=>{
+    const label=key==='active'?'未关闭':key==='all'?'全部':names[key];
+    return btn('tab',label+'<span>'+counts[key]+'</span>','',tab===key?'chosen':'',key,'aria-pressed="'+(tab===key)+'"');
+  });
+  const cut=rows.indexOf(selected)+1;
+  const list=row=>feedbackRow(row,row===selected,row===focus);
+  // Keep the selected row and its actions adjacent in the tab order on both layouts.
+  return `<div class="fb-page"><section class="fb-board" aria-label="反馈收件箱">
+    <header class="fb-head"><h1>反馈</h1><div class="fb-tabs" role="group" aria-label="筛选反馈">${tabs.join('')}</div>
+      <select data-fb-sort aria-label="反馈排序"><option value="checkOn">按复查日</option>
+        <option value="received"${sort==='received'?' selected':''}>按收到日</option></select>
+      ${newBtn('feedback','收集反馈')}
+    </header>
+    ${selected?`<div class="fb-content">
+      <div class="fb-list"><div class="fb-list-head"><h2>复查日</h2><span>未完成任务 · 下一步</span></div>
+        ${rows.slice(0,cut).map(list).join('')}</div>
+      ${feedbackSide(s,selected,!!focus)}
+      <div class="fb-tail">${rows.slice(cut).map(list).join('')}</div>
+    </div>`:empty(counts.all?'暂无符合条件的反馈':'还没有反馈')}
+  </section></div>`;
+}
+
+export function bindFeedback(app,desk){
+  const page=desk.querySelector('.fb-page'),{v}=app;
+  const sort=page.querySelector('[data-fb-sort]');
+  const first=page.querySelector('.fb-side[data-open=false]');
+  if(first){
+    // The first item is previewed automatically only when two columns fit.
+    const sync=()=>{
+      const visible=first.getClientRects().length>0;
+      for(const b of page.querySelectorAll('.fb-row[data-selected=true] [data-fb-open]'))
+        b.setAttribute('aria-expanded',String(visible));
+    };
+    sync();
+    const observer=new ResizeObserver(()=>first.isConnected?sync():observer.disconnect());
+    observer.observe(first);
+  }
+  sort.onchange=()=>{
+    v.sort=sort.value;
+    v.fbFocus='';
+    app.render();
+    desk.querySelector('[data-fb-sort]')?.focus({preventScroll:true});
+  };
+  page.onkeydown=e=>{
+    if(e.key==='Escape'&&e.target.closest('.fb-side,.fb-row[data-open=true]')){
+      const close=page.querySelector('[data-fb-close]');
+      if(close?.getClientRects().length)close.click();
+    }
+  };
+  page.onclick=e=>{
+    const action=e.target.closest('[data-do]');
+    if(action){
+      if(action.dataset.do==='tab')v.fbFocus='';
+      return;
+    }
+    const trigger=e.target.closest('[data-fb-open],[data-fb-close]');
+    const row=e.target.closest('.fb-row');
+    if(!row&&!trigger)return;
+    const id=row?.dataset.feedback||trigger.dataset.fbClose;
+    const inline=getComputedStyle(page.querySelector('.fb-content')).display==='block';
+    const collapse=!row||inline&&v.fbFocus===id;
+    const anchor=collapse?v.fbAnchor:row.getBoundingClientRect().top;
+    v.fbFocus=collapse?'':id;
+    v.fbAnchor=collapse?undefined:anchor;
+    app.render();
+    const current=desk.querySelector('.fb-row[data-feedback="'+CSS.escape(id)+'"]');
+    if(!current)return;
+    current.querySelector(trigger?.matches('.fb-count')?'.fb-count':'.fb-title')?.focus({preventScroll:true});
+    if(inline){
+      // Switching between rows removes an earlier inline panel. Keep the
+      // clicked row in view and leave room for its actions below.
+      const top=collapse?anchor:Math.min(anchor,Math.max(8,window.innerHeight-340));
+      if(top==null)current.scrollIntoView({block:'nearest'});
+      else window.scrollBy(0,current.getBoundingClientRect().top-Math.max(8,top));
+    }
+  };
 }
 function records(s,v){
   const tab=v.tab||'all';
-  const title=header('阅读与记录','书籍、笔记和生活记录都可以独立保存。',newBtn('life','记生活','','outline')+newBtn('book','添加书籍','','outline')+newBtn('note'))+
-    `<div class="sd-library-switch"><a class="${v.id==='cards'?'':'on'}" href="#records">${I('list',16)}全部记录</a><a class="${v.id==='cards'?'on':''}" href="#records/cards">${I('peek',16)}卡片工作区</a></div>`;
-  if(v.id==='cards')return title+library(s,v);
+  const cards=v.id==='cards';
+  const title=`<div class="record-head"><header class="page-head">
+    <h1>${cards?'阅读与笔记':'阅读与记录'}</h1>
+    <div class="sd-library-switch" role="navigation" aria-label="切换阅读视图">
+      <a ${cards?'':'class="on" aria-current="page"'} href="#records">${I('list',15)}全部记录</a>
+      <a ${cards?'class="on" aria-current="page"':''} href="#records/cards">${I('peek',15)}卡片工作区</a>
+    </div>
+    <div class="record-actions">${newBtn('life','记生活','','text')+newBtn('book','添加书籍','','outline')+newBtn('note')}</div>
+  </header></div>`;
+  if(cards)return title+library(s,v);
   return title+`<div class="tools">${toggle(tab,[['all','全部'],['book','阅读'],['note','笔记'],['life','生活']])}</div>
     <div class="stack">${['book','note','life'].filter(k=>tab==='all'||tab===k).map(k=>panel(labels[k]+' <span class="number">'+s.byKind[k].length+'</span>',
     s.byKind[k].map(i=>k==='book'?bookCard(s,i):row(i,fmt(i.details.on)+'　'+h(i.details.source||i.details.category||''),iconBtn('body','edit','编辑正文',i.id))).join('')||empty('尚未添加'+labels[k],newBtn(k,'添加','','text')))).join('')}</div>`
@@ -490,52 +632,209 @@ function calendar(s,v){
     ${plan(d,'day')}${plan(w,'week')}
    </section></div>`
 }
-function review(s,v){
-  const r=v.report,unit=v.tab||'day', date=v.date;
-  const planned=unit!=='month'&&r?.baselineAt;
-  const top=header('复盘',planned?'对照原计划，查看完成情况并安排下一步。':'回顾实际完成的任务、项目和投入。','<a class="btn fx-soft" href="#periods">'+h(profile.reviewLabel)+'</a>'+dateNav(date===s.today,'review')+btn('review','写复盘','edit','primary'))+
-    `<div class="tools">${toggle(unit,[['day','每日'],['week','每周'],['month','每月']])}<input type="date" id="date-jump" value="${date}" aria-label="复盘日期"></div>`;
-  if(!r)return top+'<p>读取本期数据…</p>';
-  const versions=s.reviews.filter(x=>x.first===r.first&&x.unit===unit);
-  const totals=[['实际完成',r.actual.length+' 项']];
-  if(planned)totals.push(['原计划兑现',r.original.length?r.done.length+' / '+r.original.length:'无原定任务']);
-  if(unit==='month')totals.push(['本月进展',r.progress.length+' 条']);
-  totals.push(['验收项目',(r.completedProjects?.length||0)+' 个'],['实际投入',r.minutes+' 分钟'],['阅读记录',r.readings+' 次']);
-  const groups=[['done','原定并完成'],['added','追加后完成'],['spontaneous','计划外完成']];
-  const list=(key,label)=>r[key].length?`<div data-review-list="${key}"><strong>${label}</strong>
-    <div>${r[key].map(id=>ref(id,r.names[id],'chiplink')).join('')}</div></div>`:'';
-  const count=(key,label)=>{
-    const value=`<span>${label}</span><b>${r[key].length} 项</b>`;
-    if(key!=='missed'||!r[key].length)return `<div data-review-count="${key}">${value}</div>`;
-    return `<details data-section="review-${unit}-${r.first}">
-      <summary data-review-count="missed">${value}${I('down',16)}</summary>
-      ${list(key,'未兑现任务')}</details>`;
-  };
-  const comparison=planned?`<div class="rv-counts">
-    ${groups.map(([key,label])=>count(key,label)).join('')}${count('missed','未兑现')}</div>`:'';
-  const completed=planned?groups.map(([key,label])=>list(key,label)).join(''):list('actual','完成任务');
-  const context=planned?'原计划 '+r.original.length+' 项':unit==='month'?'按当月发生日期统计':'本期未确认原计划';
-  const history=versions.map(x=>{
-    const past=x.snapshot;
-    const original=unit!=='month'&&(past.baselineAt||past.original.length)
-      ?`<p>原定：${past.original.map(t=>h(t.title)).join('、')||'0 项'}</p>`:'';
-    return `<details class="group"><summary>第 ${x.version} 版 · ${stamp(x.confirmed,s.zone)} · 当时完成 ${past.actual.length} 项</summary>
+const reviewOrigins={original:'原计划',added:'临时追加',planned:'当期计划'};
+function reviewDates(first,last=first){
+  const cross=first.slice(0,4)!==last.slice(0,4);
+  const label=d=>(cross?d.slice(0,4)+'年':'')+fmt(d);
+  return label(first)+(first===last?'':' 至 '+label(last));
+}
+function reviewCalendar({unit,day},caption){
+  const period=unit==='week'?'week':'day';
+  return btn('review-calendar',h(caption),'','rv-link',day,'data-unit="'+period+'" title="查看 '+h(day)+(unit==='slot'?' 的预约':' 所在的计划')+'"');
+}
+function reviewDestination(entry,report,live){
+  const {id,reason,destination:dest,completedOn}=entry;
+  if(reason==='carried'&&dest){
+    const slot=dest.unit==='slot',next=dest.day===shift(report.last,1);
+    const period=dest.unit==='week'?'周':'日';
+    const label=slot?'另有预约':next&&report.unit===dest.unit?(period==='周'?'已转下周':'已转次日'):'已加入'+period+'计划';
+    return `<span class="rv-tag rv-done">${label}</span>${reviewCalendar(dest,fmt(dest.day)+(slot?' '+dest.time+' 看预约':' 看计划'))}`;
+  }
+  const later=completedOn&&completedOn>report.last;
+  const done=later&&report.unit==='week'&&completedOn<=shift(report.last,7)?'下周完成':
+    later&&completedOn===shift(report.last,1)?'次日完成':later?'之后完成':'已完成';
+  const text={pending:'待决定',done,cancelled:'已取消',archived:'已归档',trashed:'在回收站',skipped:'暂不延续'}[reason];
+  const undo=live&&reason==='skipped'?`<button type="button" data-rv-undo="${h(id)}" class="rv-link" aria-label="撤回暂不延续 · ${h(entry.title)}">撤回</button>`:'';
+  const laterPlan=reason==='skipped'&&dest?reviewCalendar(dest,fmt(dest.day)+
+    (dest.unit==='slot'?' '+dest.time+' 已预约':dest.unit==='week'?' 已入周计划':' 已入日计划')):'';
+  return `<span class="rv-tag ${reason==='pending'?'rv-wait':reason==='done'?'rv-done':''}">${text}${reason==='done'&&completedOn?' · '+fmt(completedOn):''}</span>${laterPlan?`<span class="rv-later-plan">${laterPlan}${undo}</span>`:undo}`;
+}
+function reviewEffort(r){
+  const minutes=kind=>r.timeEntries.filter(x=>x.kind===kind).reduce((n,x)=>n+x.minutes,0);
+  return [['专注',r.timerMinutes],['阅读',minutes('reading')],['尝试',minutes('attempt')],['跟进',minutes('follow')]]
+    .filter(([,n])=>n>0).map(([name,n])=>name+' '+n+' 分').join(' · ')||'暂无计时或手动用时';
+}
+function reviewInspector(s,r,entry){
+  const weekly=r.unit==='week',unit=weekly?'周':'日',next=shift(r.last,1);
+  const first=next<s.today?(weekly?monday(s.today):s.today):next;
+  const last=weekly?shift(first,6):first;
+  const target=weekly?(first===next?'下周':'本周'):first===s.today?'今天':'明天';
+  const effort=`<button type="button" data-rv-effort class="rv-link" aria-controls="rv-activities">${I('clock',15)}<span>${reviewEffort(r)}</span>${I('down',14)}</button>`;
+  if(!entry)return `<h3>${weekly?'本周安排':'当日收尾'}</h3><p>没有需要决定的任务。</p>${effort}`;
+  const item=s.map.get(entry.id),owner=s.map.get(item?.parent);
+  const origin=entry.origin==='added'?'本'+unit+'临时追加':entry.origin==='original'?'原计划内':'本'+unit+'计划内';
+  return `<div class="rv-head"><h3>${h(entry.title)}</h3>${ref(entry.id,'原任务','rv-link')}</div>
+    <p>${origin}${owner?' · '+h(owner.title):''}${item?.due?' · 截止 '+h(item.due):''}</p>
+    <div class="rv-target"><div class="rv-head"><b>加入${unit}计划</b><span>${reviewDates(first,last)}</span></div>
+      <p>沿用原任务、截止日和已有时段。可稍后在日历里排时间。</p></div>
+    <div class="rv-actions">
+      <button type="button" class="btn primary" data-rv-carry="${h(entry.id)}" data-dest="${first}">加入${target}</button>
+      <button type="button" class="btn outline" data-rv-skip="${h(entry.id)}" title="保留原任务，本期暂不安排">暂不延续</button>
+    </div>${effort}`;
+}
+function reviewActivities(r){
+  const readings=r.readingEntries||[],sessions=r.trainingEntries||[];
+  const timers=r.timeEntries.filter(x=>x.kind==='timer');
+  const entries=r.timeEntries.filter(x=>x.kind!=='reading'&&x.kind!=='timer');
+  const minutes=n=>`<span>${n} 分钟</span>`;
+  const row=(x,kind,name,meta='')=>`<li data-rv-${kind}="${h(x.id)}"><time datetime="${h(x.day)}">${fmt(x.day)}</time>
+    <div>${name}${meta?'<small>'+h(meta)+'</small>':''}</div>${minutes(x.minutes)}</li>`;
+  const title=x=>x.target?ref(x.target,x.title):h(x.title);
+  const section=(name,rows)=>rows.length?`<h4>${name}</h4><ul class="rv-entries">${rows.join('')}</ul>`:'';
+  const counts='尝试 '+r.attempts+' 次 · 跟进反馈 '+r.followups+' 次';
+  return `<details id="rv-activities" class="rv-fold" data-rv-activities data-section="review-${r.unit}-${r.first}-activities" ${r.unit==='month'?'open':''}>
+    <summary>${I('right',14)}<strong>投入明细</strong><span>${r.minutes} 分钟</span></summary>
+    <p>计时 ${r.timerMinutes} 分钟 · 手动记录 ${r.manualMinutes} 分钟</p>
+    ${section('专注计时',timers.map(x=>row(x,'time',title(x))))}
+    ${section('阅读 · '+readings.length+' 次',readings.map(x=>row(x,'reading',title(x),readingPosition(x.position,x.unit))))}
+    ${section('其他手动用时',entries.map(x=>row(x,'time',title(x),x.kind==='attempt'?'尝试':'跟进')))}
+    <p>${counts}</p>
+    ${sessions.length?section('训练 · '+r.trainingMinutes+' 分钟，单独统计',sessions.map(x=>row(x,'training',ref(x.id,x.title)))):''}
+    </details>`;
+}
+function reviewVersions(s,r){
+  const versions=s.reviews.filter(x=>x.unit===r.unit&&x.first===r.first).sort((a,b)=>b.version-a.version);
+  const earlier=new Map();
+  for(const x of s.reviews){
+    if(x.unit!==r.unit||x.first>=r.first)continue;
+    if(!earlier.has(x.first)||earlier.get(x.first).version<x.version)earlier.set(x.first,x);
+  }
+  const past=Array.from(earlier.values()).sort((a,b)=>b.first.localeCompare(a.first)).slice(0,6);
+  const saved=versions.map((x,index)=>{
+    const p=x.snapshot;
+    const action=p.action;
+    const status=(p.resolved||[]).map(entry=>`<li><span>${h(entry.title)}</span>${reviewDestination(entry,p,false)}</li>`).join('');
+    const original=p.baselineAt||p.original.length?`<p>原定：${p.original.map(t=>h(t.title)).join('、')||'0 项'}</p>`:'';
+    return `<details class="group" name="rv-saved" data-rv-version="${x.version}" data-section="review-saved-${h(x.id)}">
+      <summary>${index?'':'最新 · '}第 ${x.version} 版 · ${stamp(x.confirmed,s.zone)} · 当时完成 ${p.actual.length} 项</summary>
       ${mono(x.reflection)}<p>下一步 · ${h(x.followup||'尚未指定')}</p>
-      <p>当时验收：${(past.completedProjects||[]).map(t=>h(t.title)).join('、')||'未记录'}</p>
-      <p>当时完成：${past.actual.map(id=>h(past.names[id])).join('、')||'无'}</p>${original}</details>`;
+      ${action?`<div data-rv-action>新行动　${ref(action.id,action.title)} ${action.day?reviewCalendar({unit:'day',day:action.day},fmt(action.day)+' 日计划'):'未排期'}</div>`:''}
+      <p>当时验收：${(p.completedProjects||[]).map(t=>h(t.title)).join('、')||'未记录'}</p>
+      <p>当时完成：${p.actual.map(id=>h(p.names[id])).join('、')||'无'}</p>${original}
+      ${p.pending?.length?'<p>当时待决定 · '+p.pending.map(t=>h(t.title)).join('、')+'</p>':''}
+      ${status?'<ul class="rv-saved-outcomes">'+status+'</ul>':''}</details>`;
   }).join('');
-  return top+`<div class="stack rv-page"><section class="panel review-data">
-    <div class="phead"><h2>${fmt(r.first)}${r.first===r.last?'':' 至 '+fmt(r.last)}</h2>${pill('当前统计','green')}<span class="muted">${context}</span></div>
-    <div class="numbers">${totals.map(([k,n])=>`<div><span>${k}</span><b>${n}</b></div>`).join('')}</div>
-    ${comparison}
-    ${unit!=='month'?`<div class="rv-carry"><h3>延续到下期</h3>${btn('carry','安排未完成事项','arrow','outline')}
-      <span>尝试 ${r.attempts} 次 · 跟进反馈 ${r.followups} 次 · 计时 ${r.timerMinutes} 分钟 · 手动记录 ${r.manualMinutes} 分钟</span></div>`:''}
-    ${completed?`<div class="rv-completed">${completed}</div>`:''}
-    </section>
-    ${panel('项目结果与记录',(r.completedProjects||[]).map(p=>row(s.map.get(p.id),h(p.evidence),pill('已验收','green'))).join('')+r.progress.map(p=>row(s.map.get(p.project),h(p.result),'')).join('')+r.records.map(i=>row(i,labels[i.kind])).join('')||empty('没有已确认的进展或记录'))}
-    <div class="twins">
-    ${panel('已确认的复盘',history||empty('保存后会保留当时的结果，之后改期不影响这份记录。'))}
-    ${panel('往期决定',s.reviews.filter(x=>x.unit===unit&&x.first<r.first).slice(0,6).map(x=>`<div class="data-row"><strong>${h(x.first)}</strong><p>${h(x.followup||x.reflection)}</p></div>`).join('')||empty('暂无往期复盘'))}</div></div>`
+  const latest=versions[0]?.snapshot;
+  const compare=latest?`<p class="rv-compare">最新保存 ${latest.actual.length} 项、${latest.minutes} 分钟　当前 ${r.actual.length} 项、${r.minutes} 分钟</p>
+    ${latest.pending&&latest.pending.length!==r.pending.length?`<p>待决定 · 保存时 ${latest.pending.length} 项，当前 ${r.pending.length} 项</p>`:''}`:'';
+  return `<section class="rv-history"><h3>已确认的复盘</h3>${compare}${saved||'<p>保存后可查看每一版的结果和决定。</p>'}
+    ${past.length?'<h4>往期决定</h4>'+past.map(x=>`<div class="rv-prior">${btn('date',h(x.first),'','rv-link',x.first)}
+       <p>${h(x.followup||x.reflection)}</p><small>第 ${x.version} 版</small></div>`).join(''):''}
+  </section>`;
+}
+function review(s,v){
+  const r=v.report,unit=v.tab||'day',date=v.date;
+  if(!r)return header('复盘','读取本期数据…');
+  const month=unit==='month',weekly=unit==='week',future=r.first>s.today;
+  const planned=!month&&r.baselineAt,range=reviewDates(r.first,r.last),key='review-'+unit+'-'+r.first;
+  const pending=r.pending||[],resolved=r.resolved||[];
+  const selected=pending.find(x=>x.id===v.reviewSelected)||pending[0];
+  const missed=new Set(r.missed),outcomes=new Map([...pending,...resolved].map(t=>[t.id,t]));
+  const context=month?'按当月发生日期统计':planned?'原计划 '+r.original.length+' 项':'本期未确认原计划';
+  const period=weekly?'周':month?'月':'日';
+  const totals=[['实际完成',r.actual.length+' 项']];
+  if(planned)totals.push(['原计划兑现',r.original.length?r.done.length+' / '+r.original.length:'无原定任务'],
+    [r.last<s.today?'历史未兑现':'未兑现',r.missed.length+' 项']);
+  if(!month&&!future)totals.push(['仍需决定',pending.length+' 项']);
+  if(month)totals.push(['验收项目',r.completedProjects.length+' 个'],['本月进展',r.progress.length+' 条']);
+  totals.push(['实际投入',r.minutes+' 分钟'],['阅读记录',r.readings+' 次']);
+  const top=`<header class="rv-toolbar"><h1>复盘</h1>
+    ${toggle(unit,[['day','每日'],['week','每周'],['month','每月']])}
+    <div class="date-nav">${iconBtn('prev','left','上一期')}<input type="date" id="date-jump" value="${h(date)}" aria-label="复盘日期">
+      ${iconBtn('next','right','下一期')}${btn('today',date===s.today?'今天':'回今天','','','review')}</div>
+    ${future?'':btn('review','写复盘','edit','primary','','title="写'+period+'复盘"')}</header>
+    <div class="phead"><h2>${range}</h2><span>${future?'周期开始后可以写复盘。':context}</span>
+      ${v.panoramaBack?`<a class="rv-link" href="#${h(v.panoramaBack)}">${I('left',13)}返回全景工作区</a>`:
+        `<a class="rv-link" href="#periods">${h(profile.reviewLabel)}${I('arrowup',13)}</a>`}</div>`;
+  if(future)return `<article class="rv-page review-data" data-review-unit="${unit}">${top}
+    <p class="rv-future">请先在日历安排本期计划。</p></article>`;
+  const queue=`<section class="rv-queue">
+    <div class="rv-head"><h3>需要决定 <span class="rv-tag ${pending.length?'rv-wait':''}">${pending.length}</span></h3>
+      ${pending.length?btn('carry','安排未完成事项','','rv-link'):'<small>已处理完毕</small>'}</div>
+    ${pending.map(t=>`<button type="button" class="rv-line" data-rv-select="${h(t.id)}" aria-controls="rv-inspector" aria-pressed="${selected.id===t.id}">
+      <span>${reviewOrigins[t.origin]}</span><strong>${h(t.title)}</strong><span class="rv-tag rv-wait">未安排</span><span class="rv-link">决定去向 ${I('right',13)}</span>
+    </button>`).join('')}
+  </section>`;
+  const outcome=t=>`<div class="rv-line" data-rv-task="${h(t.id)}"><span>${reviewOrigins[t.origin]}</span>
+    ${ref(t.id,t.title,'rv-task')}${reviewDestination(t,r,true)}</div>`;
+  const remainder=resolved.filter(t=>!missed.has(t.id));
+  const history=!planned?'':!r.missed.length?'<div class="rv-finished" data-review-count="missed"><span>原计划未兑现</span><b>0 项</b></div>':
+    `<details class="rv-fold" data-section="${key}-missed" data-rv-adaptive open>
+      <summary data-review-count="missed"><span>原计划未兑现</span><b>${r.missed.length} 项</b>${I('right',14)}</summary>
+      <div data-review-list="missed">${r.missed.map(id=>outcome(outcomes.get(id))).join('')}</div></details>`;
+  const other=remainder.length?`<details class="rv-fold" data-section="${key}-resolved" data-rv-adaptive open>
+    <summary>${I('right',14)}<strong>其他已处理事项</strong><span>${remainder.length} 项</span></summary>
+    <div data-review-list="resolved">${remainder.map(outcome).join('')}</div></details>`:'';
+  const groups=planned?[['done','原定并完成'],['added','追加后完成'],['spontaneous','计划外完成']]:[['actual','实际完成']];
+  const done=`<details class="rv-fold rv-completed" data-section="${key}-completed" ${pending.length?'data-rv-adaptive':''} open>
+    <summary>${I('right',14)}<strong>已完成任务</strong><span>${r.actual.length} 项</span></summary>
+    ${groups.map(([kind,label])=>`<div class="rv-finish-row"><div class="rv-finished"${planned?' data-review-count="'+kind+'"':''}><span>${label}</span><b>${r[kind].length} 项</b></div>
+      ${r[kind].length?`<div class="rv-links" data-review-list="${kind}">${r[kind].map(id=>ref(id,r.names[id],'chiplink')).join('')}</div>`:''}</div>`).join('')}
+  </details>`;
+  const projects=r.completedProjects.map(p=>row(s.map.get(p.id),h(p.evidence),pill('已验收','green'))).join('')+
+    r.progress.map(p=>row(s.map.get(p.project),h(p.result)+(p.blocker?'<p class="rv-blocker">阻碍 · '+h(p.blocker)+'</p>':''))).join('');
+  const notes=r.records.filter(x=>!x.trainingStatus).map(x=>row(x,labels[x.kind])).join('');
+  const deliveries=`<section class="rv-delivery"><div class="rv-head"><h3>${month?'本月交付与进展':'项目结果与记录'}</h3>
+    <span>验收项目 ${r.completedProjects.length} 个</span></div>
+    ${projects||(!notes||month?'<p>本期没有已确认的项目进展。</p>':'')}${notes}</section>`;
+  const decisions=`<div class="rv-grid">${queue}
+    <aside class="rv-inspector" id="rv-inspector" tabindex="-1" aria-label="决定去向">${reviewInspector(s,r,selected)}</aside>
+    <div class="rv-outcomes">${history}${other}${done}</div></div>`;
+  return `<article class="rv-page review-data" data-review-unit="${unit}">
+    ${top}<div class="numbers rv-counts">${totals.map(([k,n])=>`<div><span>${k}</span><b>${n}</b></div>`).join('')}</div>
+    ${month?'':decisions}
+    <div class="rv-evidence"><div>${deliveries}${month?done:''}</div>
+      <div>${reviewActivities(r)}${reviewVersions(s,r)}</div></div>
+  </article>`;
+}
+export function bindReview(app,desk){
+  const root=desk.querySelector('.rv-page'),{s,v}=app;
+  if(!root)return;
+  const r=v.report,inspector=root.querySelector('.rv-inspector');
+  const compact=()=>root.clientWidth<=680;
+  if(compact())for(const section of root.querySelectorAll('[data-rv-adaptive]'))section.open=false;
+  root.addEventListener('click',async event=>{
+    const button=event.target.closest('button');
+    if(!button||button.disabled)return;
+    const {rvSelect,rvCarry,rvSkip,rvUndo,rvEffort}=button.dataset;
+    if(rvSelect){
+      const item=r.pending.find(t=>t.id===rvSelect);
+      if(!item)return;
+      v.reviewSelected=item.id;
+      for(const row of root.querySelectorAll('[data-rv-select]'))row.setAttribute('aria-pressed',String(row===button));
+      inspector.innerHTML=reviewInspector(s,r,item);
+      if(compact()||event.detail===0)inspector.focus({preventScroll:true});
+      inspector.querySelector('.rv-actions').scrollIntoView({block:'nearest'});
+    }else if(rvEffort!=null){
+      const section=root.querySelector('[data-rv-activities]');
+      section.open=true;
+      section.querySelector('summary').focus({preventScroll:true});
+      section.scrollIntoView({block:'nearest'});
+    }else if(rvCarry||rvSkip||rvUndo){
+      if(root.hasAttribute('aria-busy'))return;
+      root.setAttribute('aria-busy','true');
+      try{
+        await app.editor.action('carry',rvCarry||rvSkip||rvUndo,button);
+        if(app.v!==v)return;
+        const next=desk.querySelector('[data-rv-select][aria-pressed=true]')||desk.querySelector('.rv-inspector');
+        next?.focus({preventScroll:true});
+        next?.scrollIntoView({block:'nearest'});
+      }catch(error){
+        app.toast(error.message);
+        if(error.code===409)await app.refresh().catch(e=>app.toast(e.message));
+      }finally{root.removeAttribute('aria-busy')}
+    }
+  });
 }
 const goalCaptions={'goals':'总览','goals/targets':'目标','goals/plans':'规划'};
 function backToGoals(v){
@@ -724,28 +1023,55 @@ function detail(s,v,project){
   const {details:d,kind:k,id}=i,isTask=k==='task',p=k==='project'?project??projectModel(s,i):null;
   if(k==='project'&&!p)return empty('未找到可访问的项目');
   const blocks=recordPanels(s,i);
+  const workout=trainingStatus(i,s.today,s.zone),plannedTraining=workout==='planned';
+  const workbench=btn('open-library',k==='book'?'打开阅读':'打开笔记','peek','outline',id);
   const actions=i.archived?'':(
     isTask?btn('toggle',i.state==='done'?'重开任务':'完成任务','check','primary',id)+btn('taskmenu','计划与操作','calendar','outline',id):
     p?btn('progress','更新进展','edit','primary',id)+btn('nextstep','指定下一步','arrow','outline',id):
-    k==='feedback'?btn('decide','处理反馈','edit','primary',id)+btn('follow','记跟进','plus','outline',id):
-    k==='book'?btn('read','记录阅读','book','primary',id):['note','life'].includes(k)?btn('body','编辑正文','edit','primary',id):'');
+    k==='feedback'?(i.state==='closed'?btn('decide','重开反馈','edit','primary',id):
+      btn('follow','记跟进','plus','primary',id)+btn('decide',i.state==='verify'?'验证结果':'处理反馈','edit','outline',id)):
+    workout?(plannedTraining?btn('complete-training',d.on>s.today?'提前完成':'确认完成','check','primary',id):'')+
+      btn('edit',plannedTraining?'编辑训练计划':'编辑训练','edit',plannedTraining?'outline':'primary',id):
+    k==='book'?workbench+btn('read','记录阅读','book','primary',id):
+    k==='note'?workbench+(d.excerpt?btn('open-library','查看出处','book','text',id,'data-source="1"'):'')+
+      btn('body','编辑正文','edit','primary',id):k==='life'?btn('body','编辑正文','edit','primary',id):'');
   const context=['project','book','task','note'].includes(k)||k==='life'&&profile.lifeRecord?'<div id="project-context"></div>':'';
   if(p)return projectDetail(s,p,{actions,context,...blocks},v);
   const section=({task:'tasks',goal:'goals/targets',plan:'goals/plans',feedback:'feedback'})[k]||'records';
-  const library=`<a href="#${section}">${I('left',15)}${labels[k]}列表</a>`;
+  const library=v.fitReturn?`<a href="#fitness">${I('left',15)}返回健身</a>`:
+    v.cardsReturn?`<a href="#records/cards">${I('left',15)}返回卡片工作区</a>`:
+    `<a href="#${section}">${I('left',15)}${labels[k]}列表</a>`;
   const back=backToGoals(v);
   const childKind={goal:'plan',plan:'project'}[k];
   const kids=childKind?(s.children.get(id)||[]).filter(goalChild):[];
   const parent=i.parent?s.map.get(i.parent):null;
   const schedule=childKind?'':panel('日程',s.activeSlots.filter(x=>x.target===id).map(x=>`<div class="data-row row"><span class="grow">${fmt(x.day)} ${x.time} · ${x.minutes} 分钟</span>${iconBtn('slotedit','edit','调整时间',x.id)}</div>`).join('')||empty('未安排时段'),k!=='feedback'&&active(i)?btn('schedule','安排','plus','text',id):'');
-  const links=childKind?back||library:(isTask&&back?back+' / ':'')+library;
+  const links=v.reviewReturn?`<a href="#review">${I('left',15)}返回复盘</a> / ${library}`:
+    childKind?back||library:(isTask&&back?back+' / ':'')+library;
+  if(k==='feedback'){
+    const visibility=d.private?pill('仅本人 · 不进入助手','gold'):pill('非私密');
+    return `<article class="fb-detail">
+      <div class="backline">${links}</div>
+      ${header(h(i.title),status(i)+' '+visibility,actions+iconBtn('edit','edit','编辑属性',id,'outline'))}
+      <div class="home-grid"><div class="stack">${blocks.info}${blocks.tasks}${blocks.activity}</div>
+        <div class="stack">${blocks.operations}${blocks.materials}
+        ${s.activeSlots.some(x=>x.target===id)?schedule:''}${panel('最近变化',blocks.recent)}</div>
+      </div></article>`;
+  }
+  const subtitle=workout?
+    pill(plannedTraining?'计划中':'已训练',plannedTraining?'gold':'green')+'　'+fmt(d.on)+' · '+
+      (plannedTraining?'预计 ':'')+d.trainingMinutes+' 分钟'+(d.trainingPlan?'　原计划 '+fmt(d.trainingPlan.on)+' · '+d.trainingPlan.trainingMinutes+' 分钟':''):
+    status(i)+'　'+(i.start?'开始 '+fmt(i.start)+'　':'')+(i.due?'期限 '+fmt(i.due)+' '+statusMark(s,i,'due')+'　':'')+
+    (['note','life','book'].includes(k)?'':'优先级 '+priorities[i.priority]);
   return `<div class="backline${childKind?' gp-record-path':''}">${links}${parent?' / '+ref(parent.id,parent.title):''}</div>
-    ${header(h(i.title),status(i)+'　'+(i.start?'开始 '+fmt(i.start)+'　':'')+(i.due?'期限 '+fmt(i.due)+' '+statusMark(s,i,'due')+'　':'')+'优先级 '+priorities[i.priority],actions+iconBtn('edit','edit','编辑属性',id,'outline'))}
+    ${header(h(i.title),subtitle,actions+(workout?'':iconBtn('edit','edit','编辑属性',id,'outline')))}
     ${context}
     <div class="home-grid"><div class="stack">
     ${isTask?taskResultSection(s,i):''}
-    ${d.criterion||d.summary||d.from||d.source||d.category||d.author||d.decision||d.estimate?panel(k==='feedback'?'反馈内容':'说明',`${mono(d.criterion||d.summary||'')}${d.criterion&&d.summary?mono(d.summary):''}${d.private?pill('私密 · 不进入助手','gold'):''}${d.estimate?'<p>预定 '+d.estimate+({task:' 分钟',goal:' 项规划',plan:' 个项目',project:' 项任务'}[k]||'')+'</p>':''}<p class="muted">${[d.from,d.source,d.category,d.on&&k==='life'?fmt(d.on):'',k==='life'&&d.category==='健身训练'&&d.trainingMinutes?'训练 '+d.trainingMinutes+' 分钟':'',d.author,fmt(d.received),d.checkOn?'复查 '+fmt(d.checkOn):'',d.decision?({accepted:'采纳',partial:'部分采纳',defer:'暂缓',declined:'不采纳'})[d.decision]:''].filter(Boolean).map(h).join(' · ')}</p>`):''}
-    ${k==='book'?panel('阅读进度',bookCard(s,i),i.archived?'':newBtn('note','写读书笔记',id,'text')):''}
+    ${workout?(d.summary?panel('训练备注',mono(d.summary)):''):d.criterion||d.summary||d.from||d.source||d.category||d.author||d.decision||d.estimate?panel(k==='feedback'?'反馈内容':'说明',`${mono(d.criterion||d.summary||'')}${d.criterion&&d.summary?mono(d.summary):''}${d.private?pill('私密 · 不进入助手','gold'):''}${d.estimate?'<p>预定 '+d.estimate+({task:' 分钟',goal:' 项规划',plan:' 个项目',project:' 项任务'}[k]||'')+'</p>':''}<p class="muted">${[d.from,d.source,d.category,d.on&&k==='life'?fmt(d.on):'',d.author,fmt(d.received),d.checkOn?'复查 '+fmt(d.checkOn):'',d.decision?({accepted:'采纳',partial:'部分采纳',defer:'暂缓',declined:'不采纳'})[d.decision]:''].filter(Boolean).map(h).join(' · ')}</p>`):''}
+    ${k==='book'?panel('阅读进度',bookCard(s,i)+(i.archived?'':`<div class="row wrap gap">
+      ${btn('read','补录历史','','text small-btn',id,'data-backfill="1"')}
+      ${btn('read','更正书签','','text small-btn',id,'data-correct="1"')}</div>`),i.archived?'':newBtn('note','写读书笔记',id,'text')):''}
     ${['note','life','book'].includes(k)?panel('Markdown 正文',`<div id="note-preview" class="prose">正在读取…</div>`,btn('body','编辑正文','edit','text',id)):''}
     ${childKind?panel('直属'+labels[childKind]+' <span class="number">'+kids.length+'</span>',kids.map(c=>row(c,h(c.details.criterion),status(c))).join('')||empty('尚无'+labels[childKind]),
       active(i)?(k==='plan'?btn('breakdown','分段规划','calendar','text',id):'')+newBtn(childKind,'新建'+labels[childKind],id,'text'):''):''}

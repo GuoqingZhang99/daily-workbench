@@ -86,7 +86,9 @@ export class Store {
     const fingerprint=hash(canonical({actor,base,actions,proposal:input.proposal}));
     // Observe external saves *before* opening the write transaction and checking
     // its base. A pending proposal may also depend on text used in its context.
-    if(input.proposal||Array.isArray(actions)&&actions.some(a=>(a?.op==='progress'||a?.op==='task-result')&&a.source))this.bodies.scan();
+    if(input.proposal||Array.isArray(actions)&&actions.some(a=>
+      (a?.op==='progress'||a?.op==='task-result')&&a.source||
+      a?.op==='create'&&a.kind==='note'&&a.details?.excerpt))this.bodies.scan();
     const out=this.transaction(()=>{
       const prior=this.get('SELECT * FROM receipt WHERE request=?',key);
       if(prior){

@@ -124,8 +124,10 @@ export function recordCommands(before,after,ctx){
         valueOf(labels,row.state):null;
       const closes=state==='done'||state==='cancelled';
       const read=kind==='book'&&changed(old,row,'page')&&Number(row.page)!==(item?.details.position??0);
-      if(read&&patch.details?.pages&&item?.details.position>patch.details.pages)
-        patch.details.position=Number(row.page);
+      // The home layouts edit the current position. A backward correction
+      // is not another reading session. Only the explicit log records a reread.
+      const correction=read&&item&&Number(row.page)<(item.details.position??0);
+      if(correction)(patch.details??={}).position=Number(row.page);
       if(!old){
         if(!patch.title)throw Error('请先填写记录名称。');
         if(state&&!closes)patch.state=state;
@@ -135,10 +137,20 @@ export function recordCommands(before,after,ctx){
         ctx.add({op:'update',id:item.id,rev:item.rev,...patch});
       }
       const id=ctx.ref(row.id);
+      let current=item?.state;
       if(read){
-        ctx.add({op:'activity',id,type:'reading',position:Number(row.page),day:ctx.state.today});
+        const atEnd=Number(row.page)===Number(row.pages)&&Number(row.pages)>0;
+        if(correction){
+          const desired=atEnd?'done':current==='done'?'reading':current;
+          if(desired!==current&&(!state||state===desired)){
+            ctx.add({op:'state',id,state:desired});
+            current=desired;
+          }
+        }else{
+          ctx.add({op:'activity',id,type:'reading',position:Number(row.page),day:ctx.state.today});
+          current=atEnd?'done':'reading';
+        }
       }
-      const current=read?(Number(row.page)===Number(row.pages)&&Number(row.pages)>0?'done':'reading'):item?.state;
       if(old&&state&&state!==current&&!closes){
         ctx.add({op:'state',id,state});
       }

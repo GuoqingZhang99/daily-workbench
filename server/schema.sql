@@ -59,6 +59,12 @@ CREATE TABLE IF NOT EXISTS activity (
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS one_running ON activity((1)) WHERE kind='timer' AND end_at IS NULL;
 CREATE INDEX IF NOT EXISTS activity_day ON activity(day,kind);
+-- Older reading activities have no unit evidence. Do not infer one from
+-- today's bookmark or change the original activity row.
+CREATE TABLE IF NOT EXISTS reading_unit (
+  activity_id TEXT PRIMARY KEY REFERENCES activity(id),
+  unit TEXT NOT NULL CHECK(length(trim(unit))>0)
+) STRICT;
 CREATE TABLE IF NOT EXISTS body (
   target TEXT PRIMARY KEY REFERENCES item(id), file TEXT NOT NULL UNIQUE, hash TEXT NOT NULL,
   rev INTEGER NOT NULL, status TEXT NOT NULL, updated TEXT NOT NULL

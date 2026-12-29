@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
+export {isWorkout,trainingStatus} from '../web/training-status.js';
 
 export const uid = () => randomUUID();
 export const hash = value => createHash('sha256').update(value).digest('hex');
@@ -51,24 +52,42 @@ const detailKeys={
   goal:['criterion','estimate'],plan:['criterion','estimate'],
   project:['criterion','estimate','phase','nextText','nextId','progressId','checkOn','quadrant'],
   task:['estimate','owner','quadrant','resultRequired','followUp'],feedback:['from','decision','checkOn','received','private','shareable'],
-  book:['author','pages','position','unit'],note:['source','on'],life:['on','category','trainingMinutes']
+  book:['author','pages','position','unit'],note:['source','on','excerpt'],
+  life:['on','category','trainingMinutes','trainingStatus']
 };
 const byParent={plan:'goal',project:'plan',task:'project'};
 export const permittedParent=k=>byParent[k];
 export const isOpen=x=>!x.archived&&!['cancelled','done','closed'].includes(x.state);
 export const editableBody=x=>['note','life','book'].includes(x.kind);
+function noteExcerpt(value){
+  check(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===5,'摘录来源格式错误');
+  const {book,position,start,end,hash}=value;
+  check(typeof book==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(book),'摘录书籍标识无效');
+  check(typeof hash==='string'&&/^[\da-f]{64}$/.test(hash),'请先保存书籍正文再摘录');
+  check(Number.isSafeInteger(position)&&position>=0&&position<=1e7,'摘录位置应为非负整数');
+  check(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&start<end&&end<=1024*1024,'摘录选区无效');
+  return {book,position,start,end,hash};
+}
 export function validateDetails(kind,o,create=false,role='manual'){
   check(o&&typeof o==='object'&&!Array.isArray(o),'详情格式错误');
   const allowed=new Set(['summary',...detailKeys[kind]]);
   const out={};
   for(const [k,v] of Object.entries(o)){
     check(allowed.has(k)&&!['progressId','nextId','nextText'].includes(k),'请通过专用操作修改此字段');
-    if(k==='resultRequired'||k==='followUp'){
+    if(k==='excerpt'){
+      check(create&&role==='manual','仅可在本人新建笔记时记录摘录来源',403);
+      out.excerpt=noteExcerpt(v);
+    }
+    else if(k==='resultRequired'||k==='followUp'){
       check(k!=='resultRequired'||role==='manual','是否需要成果须由本人设置',403);
       check(typeof v==='boolean','任务成果与跟进标记应为开关');
       out[k]=v;
     }
     else if(k==='trainingMinutes')out[k]=int(v,1,1440);
+    else if(k==='trainingStatus'){
+      check(v==='planned'||v==='completed','训练状态应为计划或已练');
+      out[k]=v;
+    }
     else if(['pages','position','estimate'].includes(k))out[k]=int(v,0,1e7);
     else if(['checkOn','received','on'].includes(k))out[k]=v?day(v):null;
     else if(k==='private'){check(role==='manual'&&typeof v==='boolean','只有本人能设置反馈可见性');out[k]=v}

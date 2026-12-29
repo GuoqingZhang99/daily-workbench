@@ -25,14 +25,14 @@ import {isFolio,fetchFolio,folioPage,bindFolio} from './folio.js';
 import {folioRoute,openFolioAssistant} from './app-edition.js';
 import {apiRoot,isExample,sessionRejected,singleSession} from './desk-endpoint.js';
 import {observeDesk} from './desk-events.js';
-import {fetchPanorama,incompletePanorama,panoramaPage,bindPanorama} from './panorama.js';
-import {bindFitnessPage} from './fitness.js';
+import {fetchPanorama,incompletePanorama,panoramaPage,bindPanorama,capturePanorama,restorePanorama} from './panorama.js';
+import {bindFitnessPage,editTraining,isWorkout} from './fitness.js';
 import {bindSettingsPage} from './settings-page.js';
-import {screen,shell,bindCalendarSummary} from './screens.js';
+import {screen,shell,bindCalendarSummary,bindReview,bindFeedback} from './screens.js';
 import {editors} from './editors.js';
 import {assistant} from './assistant.js';
-import {bindLibrary} from './library.js';
-import {bindPlanner,bindWeeklyGrid,calendarList,calendarSpan} from './planner.js';
+import {bindLibrary,libraryNote} from './library.js';
+import {bindPlanner,bindWeeklyGrid,calendarList,calendarSpan,openCalendarSlot} from './planner.js';
 import {watchScheduleWindow} from './schedule-picker.js';
 import {applyChanges} from './changes.js';
 import {customize,selectProjectMode,setProjectPage} from './workspace.js';
@@ -47,7 +47,7 @@ const desk=document.querySelector('#desk'),msg=document.querySelector('#toast'),
 const endpoint=apiRoot(),example=isExample();
 let token,events,toastId,toastSource,serial=0,workspaceId,workspacePane;
 const homeStates=new Map();
-const app={v:{},s:null,offline:false,api,toast,navigate,openGoalPage,refresh,refreshCalendar,execute,render};
+const app={v:{},s:null,offline:false,api,toast,navigate,openGoalPage,openLibrary,refresh,refreshCalendar,execute,render};
 app.calendarView=(kind,id)=>changeCalendarView(kind,id);
 app.trashTask=id=>trashTask(app,id);
 app.openTask=id=>{app.drawer.close(false);return taskDialog(app,id)};
@@ -55,6 +55,66 @@ app.editor=editors(app);app.ai=assistant(app);app.drawer=drawer(app);
 const views=new Map();
 function toast(t,source){toastSource=source;msg.textContent=t;msg.hidden=false;clearTimeout(toastId);toastId=setTimeout(()=>msg.hidden=true,3600)}
 function navigate(id){if(location.hash.slice(1)===id)route();else location.hash=id}
+// Only a fixed section travels outside the workspace. Selections, drafts
+// and their source record IDs stay in this document.
+let libraryJump,calendarJump,reviewJump;
+function openLibrary(id,{source=false}={}){
+  const item=app.s?.map.get(id);
+  if(!item||!['note','book','life'].includes(item.kind)||item.archived||item.details.private){
+    toast('记录已变化，请重新选择。');return;
+  }
+  libraryJump={libraryTarget:id,librarySource:source};
+  navigate('records/cards');
+}
+const panoramaView=v=>v.name==='panorama'||folioRoute==='folio'&&isFolio(v);
+const viewKey=v=>panoramaView(v)?v.name+'/'+(v.id||''):v.name==='records'&&v.id==='cards'?'records/cards':v.name;
+// Navigation remembers the controls, never a snapshot of the underlying records.
+function panoramaReading(v){
+  const {date,pnFocus,pnExpanded,pnSelected,pnQuery,pnScope,pnLimit}=v;
+  return {date,pnFocus,pnExpanded,pnSelected,pnQuery,pnScope,pnLimit};
+}
+function fitnessReading(v){
+  const {fitDate,fitDay,fitTab,fitFilter,fitFocus}=v;
+  return {fitDate,fitDay,fitTab,fitFilter,fitFocus};
+}
+// The same book can occur several times in an activity list. A return
+// position is identified by its row, not just the book's destination.
+function reviewPosition(link){
+  const section=link?.closest('[data-section]')?.dataset.section;
+  for(const key of ['reading','time','training','task','version']){
+    const attr='data-rv-'+key,entry=link?.closest('['+attr+']'),value=entry?.getAttribute(attr);
+    if(value){
+      const day=key==='time'&&entry.querySelector('time[datetime]')?.dateTime;
+      const segment=day?':has(time[datetime="'+CSS.escape(day)+'"])':'';
+      return {section,row:'['+attr+'="'+CSS.escape(value)+'"]'+segment};
+    }
+  }
+  return {section,row:link?.closest('.rv-inspector')?'.rv-inspector':''};
+}
+function reviewReading(v,itemId){
+  const root=desk.querySelector('.review-data');
+  const sections=[...root?.querySelectorAll('details[data-section]')||[]].map(el=>[el.dataset.section,el.open]);
+  return {itemId,tab:v.tab,date:v.date,panoramaBack:v.panoramaBack,reviewSelected:v.reviewSelected,sections,scroll:window.scrollY,
+    queue:root?.querySelector('.rv-queue')?.scrollTop,
+    ...(v.reviewPosition||reviewPosition(document.activeElement))};
+}
+function restoreReview(view,id){
+  const area=desk.querySelector('.review-data');
+  if(!area)return;
+  const bySection=new Map([...area.querySelectorAll('details[data-section]')].map(el=>[el.dataset.section,el]));
+  for(const [key,open] of view.sections||[]){
+    const section=bySection.get(key);if(section)section.open=open;
+  }
+  const queue=area.querySelector('.rv-queue');
+  if(queue&&view.queue)queue.scrollTop=view.queue;
+  window.scrollTo(0,view.scroll);
+  const match=id?'a[href="#item/'+CSS.escape(id)+'"]':'[data-do=review-calendar]';
+  const parent=bySection.get(view.section)||area;
+  const target=(view.row&&parent.querySelector(view.row+' '+match))||parent.querySelector(match);
+  if(target?.getClientRects().length){
+    target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});
+  }
+}
 // Only the fixed section is a bookmark. Selection and all filters belong
 // to this document's workspace, not to the URL, storage or shell messages.
 const goalPage=tab=>tab==='targets'||tab==='plans'?'goals/'+tab:'goals';
@@ -147,6 +207,9 @@ async function execute(actions,base=app.s.version){
 function route(){
   const originView=app.v;
   const origin=originView.name;
+  const openRecord=libraryJump,openDate=calendarJump,openReview=reviewJump;
+  libraryJump=calendarJump=reviewJump=null;
+  const revisiting=history.state?.deskSource?.workspace===workspaceId;
   const originItem=origin==='item'?app.s?.map.get(originView.id):null;
   const itemId=location.hash.startsWith('#item/')?location.hash.split('/')[1]:null;
   // Each list owns its filters and selected record. Following a parent
@@ -175,12 +238,14 @@ function route(){
     views.set(goalPage(app.v.id),{goalQuery,goalFilter,goalSelected,goalParent,goalExpanded,goalFoldSession,
       listMode,singleOrigin,savedList,listReading,planPosition,
       scroll:window.scrollY,goalReading:captureGoalReading(desk,app.v)});
-  }else if(origin==='review'||origin==='panorama'&&!originView.id){
-    // Remember the list we left, never a cached report or a record in the shell URL.
-    views.set(origin,{itemId,date:originView.date,tab:originView.tab,pnFocus:originView.pnFocus,slot:originView.pnSourceSlot,
-      section:desk.querySelector('.rv-counts details[open]')?.dataset.section,scroll:window.scrollY});
-  }else if(app.v.name)views.set(app.v.name,{project:app.v.project,filter:app.v.filter,tab:app.v.tab,
-    sort:app.v.sort,scroll:window.scrollY,query:app.v.query,limit:app.v.limit,
+  }else if(origin==='review'){
+    views.set('review',reviewReading(originView,itemId));
+  }else if(origin==='fitness'){
+    views.set('fitness',{...fitnessReading(originView),scroll:window.scrollY,itemId});
+  }else if(panoramaView(originView)){
+    views.set(viewKey(originView),{...panoramaReading(originView),position:capturePanorama(originView,desk)});
+  }else if(app.v.name)views.set(viewKey(app.v),{project:app.v.project,filter:app.v.filter,tab:app.v.tab,
+    sort:app.v.sort,fbFocus:app.v.fbFocus,scroll:window.scrollY,query:app.v.query,limit:app.v.limit,
     window:app.v.window,view:app.v.view,projectView:app.v.projectView,projectQuery:app.v.projectQuery,
     group:app.v.group,expandedFilters:app.v.expandedFilters,
     useTimeline:app.v.useTimeline,lineDate:app.v.lineDate,lineRange:app.v.lineRange});
@@ -200,6 +265,12 @@ function route(){
   const calendar=name==='calendar'&&origin==='calendar'?app.v:{};
   const tab=name==='calendar'&&['day','planner','month'].includes(id)?id:'';
   app.v={...calendar,name,id,date:selected||app.s?.today,tab,project:'',filter:''};
+  if(name==='records'&&id==='cards'&&openRecord)Object.assign(app.v,openRecord);
+  if(name==='item'){
+    if(origin==='fitness'&&isWorkout(app.s?.map.get(id)))app.v.fitReturn=fitnessReading(originView);
+    if(origin==='review')app.v.reviewReturn=true;
+    if(origin==='records'&&originView.id==='cards')app.v.cardsReturn=true;
+  }
   if(name==='goals'){
     const key=goalPage(id);
     const previous=views.get(key);
@@ -225,6 +296,7 @@ function route(){
   }
   if(name==='calendar'){
     Object.assign(app.v,workspacePane?.takeCalendarView());
+    if(openDate){app.v.date=openDate;app.v.reviewReturn=true;app.v.calendarList=false}
     const minute=app.v.initialMinute;
     if(Number.isInteger(minute)){
       const first=monday(app.v.date);
@@ -256,15 +328,21 @@ function route(){
     if(selected)app.v.date=selected;
     if(id!=='classic')app.v.google=homeCalendar;
   }
-  const previous=views.get(app.v.name);
-  if(previous&&(name==='tasks'||origin==='item'&&['projects','records','feedback'].includes(name)))Object.assign(app.v,previous);
-  const resumeList=origin==='item'&&originView.id&&originView.id===previous?.itemId&&
-    (name==='review'||name==='panorama'&&!id);
-  if(resumeList){
-    app.v.date=previous.date;
-    if(name==='review')app.v.tab=previous.tab;
-    else app.v.pnFocus=previous.pnFocus;
+  const previous=views.get(viewKey(app.v));
+  if(previous&&(name==='tasks'||name==='records'||origin==='item'&&['projects','feedback'].includes(name)))Object.assign(app.v,previous);
+  if(name==='fitness'&&previous){
+    Object.assign(app.v,fitnessReading(previous));
+    if(origin==='item'&&originView.fitReturn)app.v.scroll=previous.scroll;
   }
+  const resumeList=panoramaView(app.v)&&previous&&(revisiting||originView.panoramaBack===[name,id].filter(Boolean).join('/'));
+  const resumeReview=name==='review'&&!openReview&&previous&&originView.reviewReturn;
+  if(resumeReview){
+    app.v.date=previous.date;app.v.tab=previous.tab;app.v.reviewSelected=previous.reviewSelected;
+    app.v.panoramaBack=previous.panoramaBack;
+  }
+  if(resumeList)Object.assign(app.v,panoramaReading(previous));
+  if(['records','review','fitness'].includes(name))Object.assign(app.v,workspacePane?.takeSectionView?.(name));
+  if(name==='review'&&openReview)Object.assign(app.v,openReview);
   closeMobileRail();
   if(dlg.open)dlg.close();
   if(name==='settings'||window.innerWidth<950&&name!=='assistant')app.ai.close();
@@ -278,18 +356,8 @@ function route(){
   else if(name==='item')desk.innerHTML='<p class="loading" role="status">正在打开记录…</p>';
   return refresh(cached?current:null).then(()=>{
     if(current!==app.v)return;
-    if(resumeList){
-      const section=previous.section&&desk.querySelector('details[data-section="'+CSS.escape(previous.section)+'"]');
-      if(section)section.open=true;
-      window.scrollTo(0,previous.scroll);
-      const owner=name==='review'?'.review-data':previous.slot?
-        '#pn-slots [data-pn-slot="'+CSS.escape(previous.slot)+'"]':'#pn-tasks';
-      const link=desk.querySelector(owner+' a[href="#item/'+CSS.escape(originView.id)+'"]');
-      if(link?.getClientRects().length){
-        link.focus({preventScroll:true});
-        link.scrollIntoView({block:'nearest'});
-      }
-    }
+    if(resumeReview)restoreReview(previous,previous.itemId);
+    if(resumeList)restorePanorama(previous.position,desk);
     if(current.scroll)window.scrollTo(0,current.scroll);
     if(name==='goals')restoreGoalReading(desk,current.goalReading);
     if(name==='goals'&&jump?.section&&current.goalSelected===jump.goalSelected){
@@ -529,6 +597,8 @@ function render(){
  if(isFolio(v))bindFolio(app,desk,v.folio);
  if(v.name==='panorama')bindPanorama(app,desk,v.panorama);
  if(v.name==='fitness')bindFitnessPage(app,desk);
+ if(v.name==='feedback')bindFeedback(app,desk);
+ if(v.name==='review')bindReview(app,desk);
  if(v.name==='settings')bindSettingsPage(app,desk);
  document.body.dataset.screen=v.name;
  if(v.name==='calendar'){
@@ -692,6 +762,9 @@ function step(d,n,mode){
 }
 document.addEventListener('click',async e=>{
  if(e.target.closest('#rail a, #rail button'))closeMobileRail();
+ const reviewLink=e.target.closest('.review-data a[href^="#item/"],.review-data [data-do=review-calendar]');
+ if(reviewLink&&app.v.name==='review'&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)
+   app.v.reviewPosition=reviewPosition(reviewLink);
  const goal=e.target.closest('[data-goal-page][data-id]');
  if(goal&&!e.defaultPrevented&&!e.button&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
    e.preventDefault();return openGoalPage(goal.dataset.goalPage,goal.dataset.id,goal.dataset.goalSection)
@@ -728,6 +801,32 @@ document.addEventListener('click',async e=>{
   if(type==='dismiss'){dlg.close();return}
   if(type==='nav')return toggleNav(app);
   if(type==='layout-menu')return openLayoutMenu(app,sourceMode(s,v),enterLayout,workspacePane);
+  if(type==='open-library')return openLibrary(id,{source:b.dataset.source==='1'});
+  if(type==='panorama-review'&&panoramaView(v)){
+    const unit=b.dataset.unit;
+    if(!['day','week','month'].includes(unit)||id!==(v.date||s.today))return;
+    const from=[v.name,v.id].filter(Boolean).join('/');
+    const panoramaBack=/^(?:panorama|folio|(?:panorama\/)?periods(?:\/(?:day|week|month))?)$/.test(from)?from:'panorama';
+    reviewJump={date:id,tab:unit,panoramaBack};
+    return navigate('review');
+  }
+  if(type==='create'&&id==='note'&&v.name==='records'&&v.id==='cards'&&libraryNote(app,desk))return;
+  if(type==='review-calendar'&&v.name==='review'){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(id)||!Number.isFinite(Date.parse(id)))return;
+    calendarJump=id;
+    return navigate(b.dataset.unit==='week'?'calendar':'calendar/day');
+  }
+  if((type==='edit'||type==='complete-training')&&isWorkout(s.map.get(id)))
+    return editTraining(app,s.map.get(id),{complete:type==='complete-training'});
+  if(v.name==='item'&&(type==='schedule'||type==='slotedit')){
+    const item=s.map.get(v.id);
+    if(isWorkout(item)){
+      if(type==='schedule'&&id===item.id)
+        return openCalendarSlot(app,{item,date:item.details.on,length:item.details.trainingMinutes});
+      if(type==='slotedit'&&s.activeSlots.some(x=>x.id===id&&x.target===item.id))
+        return openCalendarSlot(app,{prev:id});
+    }
+  }
   if(type.startsWith('g-'))return await calendarAction(app,type);
   if(v.name==='calendar'&&(type==='calendar-display'||type==='tab'))return await changeCalendarView(type,id);
   if(type==='appearance')return workspacePane?workspacePane.appearance():look(app);

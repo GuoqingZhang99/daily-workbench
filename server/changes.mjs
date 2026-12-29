@@ -1,7 +1,8 @@
 // Browser owner only. A paired device must use restrictedState(), never this
 // projection: journal, reviews and pending proposals may contain private data.
 import {range} from './domain.mjs';
-import {privacyProjection,maskHistory,maskProgress,maskReview,visiblePending,taskUpdates,projectUpdates,itemColumns,readItem} from './read.mjs';
+import {privacyProjection,maskHistory,maskProgress,maskReview,visiblePending,taskUpdates,projectUpdates,
+  itemColumns,readItem,activityColumns,readActivity} from './read.mjs';
 
 const maxBatches=128, maxAffected=120, maxHistory=250;
 const reset=reason=>({mode:'reset',reason});
@@ -17,7 +18,7 @@ const specs={
   items:      ['item','updated DESC,rowid DESC',['id'],readItem],
   edges:      ['edge','rowid',['src','dst']],
   progress:   ['progress','confirmed DESC,rowid DESC',['project']],
-  activities: ['activity','at DESC,rowid DESC',['target']],
+  activities: ['activity','at DESC,rowid DESC',['target'],readActivity],
   bodies:     ['body','rowid',['target']],
   slots:      ['slot','day,time,rowid',['target']],
   commitments:['commitment','joined,rowid',['target']],
@@ -36,7 +37,7 @@ const scopes={
   attempt:['activities'],reading:['activities'],follow:['activities'],
   start:['activities'],stop:['activities'],body:['bodies'],
   slot:['slots'],unslot:['slots'],commit:['commitments'],
-  freeze:['baselines'],review:['reviews']
+  freeze:['baselines'],review:['reviews'],'review-decision':[]
 };
 
 function subset(store,key,targets,append,completedOn){
@@ -54,7 +55,7 @@ function subset(store,key,targets,append,completedOn){
   }
   // The browser doesn't know SQLite rowids. Send final positions instead.
   // For one task, counting preceding timestamps avoids sorting every item.
-  const columns=key==='items'&&completedOn?itemColumns:'t.*';
+  const columns=key==='items'&&completedOn?itemColumns:key==='activities'?activityColumns:'t.*';
   const sql=key==='items'&&targets.length<=4?
     `SELECT (SELECT count(*) FROM item p WHERE p.updated>t.updated
           OR (p.updated=t.updated AND p.rowid>t.rowid)) AS ordinal,${columns}

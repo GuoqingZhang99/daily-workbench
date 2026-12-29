@@ -3,6 +3,7 @@ import {createServer, request} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname,join} from 'node:path';
+import {listenForBrowser} from '../../server/http-listen.mjs';
 
 const host='127.0.0.1',here=dirname(fileURLToPath(import.meta.url));
 const live='http://127.0.0.1:43130';
@@ -102,10 +103,7 @@ export async function startApple({port=43218,upstream=live,shared=true}={}){
     try {forward(req,res,source,server.address().port,shared)}
     catch {fail(res,400,'无法处理请求。')}
   });
-  await new Promise((resolve,reject)=>{
-    server.once('error',reject);
-    server.listen(port,host,()=>{server.off('error',reject);resolve()});
-  });
+  await listenForBrowser(server,port,host);
   return {origin:'http://'+host+':'+server.address().port,close:()=>new Promise(done=>{
     server.close(done);server.closeAllConnections();
   })};

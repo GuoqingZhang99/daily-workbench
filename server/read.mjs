@@ -1,4 +1,4 @@
-import {range,day,itemRow,localDay,offset} from './domain.mjs';
+import {range,day,itemRow,localDay,offset,trainingStatus} from './domain.mjs';
 
 const asRow=r=>({...r,snapshot:JSON.parse(r.snapshot)});
 
@@ -31,9 +31,17 @@ export function maskProgress(row,policy){
     actor:row.actor,result:'进展依据已转为私密',evidence:'来源受限',blocker:'',
     source:null,source_rev:null,source_hash:null,privateSource:true};
 }
+function privateTime({day,kind,minutes}){
+  return {id:null,target:null,title:'私密反馈',day,kind,minutes};
+}
 export function maskReview(review,policy){
-  if(!policy.facts.size||!Array.isArray(review.snapshot?.progress))return review;
-  return {...review,snapshot:{...review.snapshot,progress:review.snapshot.progress.filter(p=>!policy.facts.has(p.id))}};
+  if(!policy.facts.size&&!policy.feedback.size)return review;
+  const snapshot={...review.snapshot};
+  if(policy.facts.size&&Array.isArray(snapshot.progress))
+    snapshot.progress=snapshot.progress.filter(p=>!policy.facts.has(p.id));
+  if(policy.feedback.size&&Array.isArray(snapshot.timeEntries))
+    snapshot.timeEntries=snapshot.timeEntries.map(row=>policy.feedback.has(row.target)?privateTime(row):row);
+  return {...review,snapshot};
 }
 export function visiblePending(s,policy){
   const pending=s.pending();
@@ -43,6 +51,94 @@ export function visiblePending(s,policy){
   const restricted=a=>[a.id,a.project,a.target,a.source,a.parent,a.nextId,a.feedback,...(a.links||[])].some(id=>feedback.has(id));
   return pending.filter(p=>!p.actions.some(restricted)&&!p.summary.some(restricted));
 }
+// Missed work is historical. A later completion or booking only changes what
+// still needs a decision today, never the baseline or the period's results.
+function reviewDecisions(s,{unit,first,last},tasks,planned,original,done,confirmed){
+  const pending=[],resolved=[];
+  const candidates=new Set([...original,...planned.filter(c=>c.active).map(c=>c.target)]);
+  for(const id of done)candidates.delete(id);
+  if(!candidates.size)return {pending,resolved};
+  const ids=JSON.stringify([...candidates]),key=unit+':'+first;
+  const skipped=new Set(),destination=new Map();
+  for(const row of s.all(`SELECT target,state FROM journal WHERE op='review-decision'
+    AND target IN (SELECT value FROM json_each(?)) AND (state=? OR was=?) ORDER BY seq`,ids,key,key)){
+    if(row.state===key)skipped.add(row.target);else skipped.delete(row.target);
+  }
+  // Prefer an explicit commitment. A local appointment is a separate kind
+  // of destination and does not make the task part of a later plan.
+  for(const {target,unit,first} of s.all(`SELECT target,unit,first FROM commitment
+    WHERE active=1 AND first>? AND target IN (SELECT value FROM json_each(?)) ORDER BY first,unit`,last,ids)){
+    if(!destination.has(target))destination.set(target,{unit,day:first});
+  }
+  for(const {target,id,day,time} of s.all(`SELECT target,id,day,time FROM slot
+    WHERE day>? AND target IN (SELECT value FROM json_each(?)) ORDER BY day,time,rowid`,last,ids)){
+    if(!destination.has(target))destination.set(target,{unit:'slot',day,time,id});
+  }
+  for(const id of candidates){
+    const t=tasks.get(id);
+    const origin=original.has(id)?'original':confirmed?'added':'planned';
+    const reason=t.details.trashedAt?'trashed':t.archived?'archived':t.state==='cancelled'?'cancelled':
+      t.state==='done'?'done':skipped.has(id)?'skipped':destination.has(id)?'carried':'pending';
+    const showDestination=reason==='carried'||reason==='skipped';
+    const row={id,title:t.title,origin,reason,destination:showDestination?destination.get(id)??null:null};
+    if(reason==='done')row.completedOn=t.completed_day;
+    (reason==='pending'?pending:resolved).push(row);
+  }
+  return {pending,resolved};
+}
+
+function reviewActivities(s,{first,last}){
+  // A timer may start before this period and finish in it. Discard old
+  // endings in SQL with one day of slack for the workspace's UTC offset.
+  const rows=s.all(`SELECT a.id,a.target,a.kind,a.day,a.minutes,a.value,a.start_at,a.end_at,
+      i.title,u.unit,json_extract(i.details,'$.private') AS private
+    FROM activity a JOIN item i ON i.id=a.target LEFT JOIN reading_unit u ON u.activity_id=a.id
+    WHERE a.day<=? AND
+      ((a.kind='timer' AND julianday(a.end_at)>=julianday(?)-1) OR (a.kind<>'timer' AND a.day>=?))
+    ORDER BY a.day,a.at,a.rowid`,last,first,first);
+  const timeEntries=[],readingEntries=[];
+  let elapsed=0,manualMinutes=0,attempts=0,followups=0;
+  for(const row of rows){
+    const {id,target,title,day,kind,minutes}=row;
+    function addTime(day,minutes){
+      if(!minutes)return;
+      const entry={id,target,title,day,kind,minutes};
+      timeEntries.push(row.private?privateTime(entry):entry);
+    }
+    if(kind!=='timer'){
+      manualMinutes+=minutes;
+      addTime(day,minutes);
+      if(kind==='attempt')attempts++;
+      if(kind==='follow')followups++;
+      if(kind==='reading')readingEntries.push({id,target,title,day,position:row.value,unit:row.unit,minutes});
+      continue;
+    }
+    const start=Date.parse(row.start_at),end=Date.parse(row.end_at);
+    const endDay=localDay(end,s.zone);
+    if(endDay<first)continue;
+    const startDay=localDay(start,s.zone);
+    const split=date=>{
+      if(startDay>=date)return start;
+      if(endDay<date)return end;
+      let lo=start,hi=end;
+      while(hi-lo>1){const mid=Math.floor((lo+hi)/2);if(localDay(mid,s.zone)<date)lo=mid;else hi=mid}
+      return hi;
+    };
+    let at=startDay<first?first:startDay,lo=split(at);
+    while(at<=last&&at<=endDay){
+      const next=offset(at,1),hi=split(next);
+      // Round the cumulative duration only once, as in the period total.
+      const before=Math.round(elapsed/60000);
+      elapsed+=Math.max(0,hi-lo);
+      addTime(at,Math.round(elapsed/60000)-before);
+      at=next;lo=hi;
+    }
+  }
+  const timerMinutes=Math.round(elapsed/60000);
+  return {minutes:manualMinutes+timerMinutes,timerMinutes,manualMinutes,timeEntries,
+    attempts,followups,readings:readingEntries.length,readingEntries};
+}
+
 export function report(s,unit,at){
   const period=range(unit,day(at)),{first,last}=period;
   const plan=unit==='month'?null:s.get('SELECT * FROM baseline WHERE unit=? AND first=?',unit,first);
@@ -64,36 +160,29 @@ export function report(s,unit,at){
     ? s.all("SELECT DISTINCT target FROM journal WHERE op='commit' AND state=? AND seq>?",key,sealed.seq)
     : planned.filter(c=>!plan||c.active||c.changed>plan.created);
   const origIds=new Set(original.map(t=>t.id)),addedIds=new Set(addedAfter.map(c=>c.target)),done=new Set(actual);
-  const activities=s.all('SELECT id,target,kind,minutes,project,start_at,end_at FROM activity WHERE day BETWEEN ? AND ? AND (kind<>? OR end_at IS NOT NULL)',first,last,'timer');
-  const timed=s.all("SELECT * FROM activity WHERE kind='timer' AND end_at IS NOT NULL AND day<=?",last);
-  let totalMs=0;
-  for(const t of timed){
-    const start=Date.parse(t.start_at),end=Date.parse(t.end_at);
-    if(localDay(end,s.zone)<first)continue;
-    const split=date=>{
-      if(localDay(start,s.zone)>=date)return start;
-      if(localDay(end,s.zone)<date)return end;
-      let lo=start,hi=end;
-      while(hi-lo>1){const mid=Math.floor((lo+hi)/2);if(localDay(mid,s.zone)<date)lo=mid;else hi=mid}
-      return hi;
-    };
-    totalMs+=Math.max(0,split(offset(last,1))-split(first));
-  }
-  const realMins=activities.filter(e=>e.kind!=='timer').reduce((v,e)=>v+e.minutes,0);
   const progress=s.all(`SELECT p.id,p.project,p.result,p.evidence,p.blocker,p.effective FROM progress p
     LEFT JOIN item src ON src.id=p.source WHERE p.effective BETWEEN ? AND ?
     AND coalesce(json_extract(src.details,'$.private'),0)=0 ORDER BY p.effective DESC,p.confirmed DESC`,first,last);
-  const records=s.all("SELECT id,kind,title FROM item WHERE kind IN ('note','life') AND json_extract(details,'$.on') BETWEEN ? AND ?",first,last);
+  const records=[],trainingEntries=[],today=s.today();
+  for(const row of s.all(`SELECT id,kind,title,details,archived,created,updated FROM item
+    WHERE kind IN ('note','life') AND json_extract(details,'$.on') BETWEEN ? AND ?`,first,last)){
+    const item=itemRow(row),{id,kind,title}=item;
+    const status=trainingStatus(item,today,s.zone);
+    records.push({id,kind,title,...(status?{trainingStatus:status}:{})});
+    if(status==='completed')trainingEntries.push({id,title,day:item.details.on,minutes:item.details.trainingMinutes});
+  }
+  trainingEntries.sort((a,b)=>a.day.localeCompare(b.day));
   const ids=[...new Set([...actual,...planned.map(c=>c.target),...origIds])];
-  const names=Object.fromEntries(ids.map(id=>[id,s.item(id).title]));
+  const tasks=new Map(s.all(`SELECT ${itemColumns} FROM item t WHERE t.id IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(ids)).map(row=>[row.id,itemRow(row)]));
+  const names=Object.fromEntries(ids.map(id=>[id,tasks.get(id).title]));
   return {...period,zone:s.zone,cutoff:s.epoch(),generated:s.now(),baselineAt:plan?.created||null,
     original,planned,actual,names,completedProjects,done:actual.filter(id=>origIds.has(id)),missed:[...origIds].filter(id=>!done.has(id)),
     added:actual.filter(id=>!origIds.has(id)&&addedIds.has(id)),
     spontaneous:actual.filter(id=>!addedIds.has(id)&&!origIds.has(id)),
     delivered:final.map(e=>({id:e.target,project:e.parent,day:e.day})),
-    minutes:realMins+Math.round(totalMs/60000),timerMinutes:Math.round(totalMs/60000),manualMinutes:realMins,
-    attempts:activities.filter(e=>e.kind==='attempt').length,readings:activities.filter(e=>e.kind==='reading').length,
-    followups:activities.filter(e=>e.kind==='follow').length,progress,records};
+    ...reviewDecisions(s,period,tasks,planned,origIds,done,plan),...reviewActivities(s,period),
+    trainingEntries,trainingMinutes:trainingEntries.reduce((n,row)=>n+row.minutes,0),progress,records};
 }
 
 // These are immutable task events, not a second set of project conclusions.
@@ -170,6 +259,16 @@ export function readItem({completed_day,...row},completedOn){
   return item;
 }
 
+// A missing unit on a legacy reading stays null. Keep the original shape for
+// timers and other non-reading rows in both the full and incremental views.
+export const activityColumns=`t.*,CASE WHEN t.kind='reading' THEN (
+  SELECT unit FROM reading_unit WHERE activity_id=t.id
+) END AS unit`;
+export function readActivity(row){
+  if(row.kind!=='reading')delete row.unit;
+  return row;
+}
+
 export function summary(s,at){
   const {first,last}=range('month',at),wk=range('week',at);
   const policy=privacyProjection(s),completedOn={};
@@ -180,7 +279,7 @@ export function summary(s,at){
     taskUpdates:taskUpdates(s),
     projectUpdates:projectUpdates(s),
     progress:s.all('SELECT * FROM progress ORDER BY confirmed DESC,rowid DESC').map(p=>maskProgress(p,policy)),
-    activities:s.all('SELECT * FROM activity ORDER BY at DESC,rowid DESC'),
+    activities:s.all(`SELECT ${activityColumns} FROM activity t ORDER BY t.at DESC,t.rowid DESC`).map(readActivity),
     bodies:s.all('SELECT * FROM body ORDER BY rowid'),
     slots:s.all('SELECT * FROM slot ORDER BY day,time,rowid'),
     commitments:s.all('SELECT * FROM commitment ORDER BY joined,rowid'),
