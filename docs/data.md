@@ -93,7 +93,13 @@ node server.mjs --root "../recovered-workbench"
 
 工作台申请 [Google 日历只读权限](https://developers.google.com/workspace/calendar/api/auth)，权限标识为 `https://www.googleapis.com/auth/calendar.events.owned.readonly`。授权范围覆盖本人拥有的日历事件，工作台只通过[事件列表接口](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)查询主日历 `primary`，每次最多读取 62 天。外部事件只读，不写入本机业务记录或备份。标为「空闲」的事件不会占用可排时间。
 
-默认只显示忙闲。勾选「本次显示事件标题」仅在当前标签页生效，关闭图层时清除。图层开启且页面可见时约每 30 秒检查一次，切回页面或恢复网络后重新检查。隐藏图层后，外部忙时不参与冲突判断。读取失败时保留最近一次成功检查的时间，清空外部事件并重试。此时显示的空档可能与 Google 日历里的安排重叠。
+连接并开启图层后，默认显示 Google 允许读取的事件标题。只想看忙闲时，在「设置与数据」的「Google 日历」里取消勾选「显示 Google 事件标题」。隐藏标题仍会检查外部占用。关闭图层后，Google 忙时不参与冲突判断，重新开启时沿用原选择。
+
+同一浏览器和工作区中，正式版和 Apple 版分别记住选择。同一界面的标签页共享偏好，刷新和重新连接后仍保留。浏览器只记住显示偏好，不保存事件标题。
+
+例如在[周进度](http://127.0.0.1:43130/#timeline)点 Google 事件，再点「添加会前准备任务」，当天计划中会增加「15:00 日程的会前准备」这类任务，不复制事件标题，也不新排时段。
+
+图层开启且日历可见时约每 30 秒检查一次，切回页面或恢复网络后重新检查。读取失败时保留最近一次成功检查的时间，清空外部事件并重试。此时显示的空档可能与 Google 日历里的安排重叠。
 
 ### 断开连接与撤销授权
 
@@ -109,6 +115,8 @@ node server.mjs --root "../recovered-workbench"
 服务需要支持 [`:local` 来源标记](https://github.com/ollama/ollama/blob/main/internal/modelref/modelref.go)。工作台用[模型详情接口](https://docs.ollama.com/api-reference/show-model-details)检查本地来源和 `completion` 能力。模型还需要返回符合要求的 [JSON 结构化输出](https://docs.ollama.com/capabilities/structured-outputs)。仅提供向量的模型、云模型、远程别名和未通过检查的模型不会列为可用选项。工作台不自动下载模型，也不切换到云端服务。
 
 选择「自动 · 按任务」后，助手按当前请求从可用的本机模型中选择。总结项目和改写文字可能使用不同模型，回复会标出本次使用的模型。两套界面共用工作区内的连接状态、地址和模型偏好。点「断开 Ollama」会停用工作台连接并保留地址和模型选择。独立运行的 Ollama 服务仍在运行。
+
+在[日历排期](./planning.md#给一项任务找时间)里，规则先找空档。选择请模型推荐时，发给本机模型的是你填写的时间偏好、安排方式、优先级、截止日、候选时段和对应日期的占用分钟数。工作台不会附上任务名、笔记、记录编号或 Google 事件标题。模型返回推荐和理由，不会保存预约。
 
 ### 检查引用和修改提案
 

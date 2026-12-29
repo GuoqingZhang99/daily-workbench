@@ -149,12 +149,26 @@ function workspace({store:s,daily,release,example=false,folio,folioPrefix=folio?
       const reply=s.execute({actions:data.actions,base:data.base,requestId:data.requestId},device?'obsidian':'manual');
       return send(res,200,device?{version:reply.version,result:reply.result,replay:reply.replay}:reply)
     }
-    if(verb==='POST'&&path==='/api/ask'){
+    if(verb==='POST'&&(path==='/api/ask'||path==='/api/planning-advice')){
+      const scheduling=path==='/api/planning-advice';
+      if(scheduling)check(!device&&!example&&!s.demo&&!s.showcase,'排期建议仅供本机工作台使用。',403);
       check(!busy.has('model'),'助手还在处理上一条请求，请稍后再试',429);
-      const {provider,allowExternal}=modelRequest(data,device);
+      const {provider,allowExternal}=scheduling?{}:modelRequest(data,device);
       busy.add('model');
       try{
         const adapter=ai||await import('./assistant.mjs');
+        if(scheduling){
+          check(typeof adapter.planningAdvice==='function','本机排期助手不可用。',503);
+          if(res.destroyed)return;
+          const controller=new AbortController();
+          const cancel=()=>controller.abort();
+          res.once('close',cancel);
+          try{
+            const result=await adapter.planningAdvice(s,data,{signal:controller.signal});
+            if(!res.destroyed)send(res,200,result);
+            return;
+          }finally{res.off('close',cancel)}
+        }
         const result=await adapter.ask(s,{message:str(data.message,6000,true),contextId:data.contextId,history:data.history,
           refs:data.refs,selection:str(data.selection,8000),provider,model:data.model},{readBodies:device?.scope!=='agent',allowExternal});
         if(device)check(s.get('SELECT 1 FROM device WHERE id=?',device.id),'设备已撤销',401);

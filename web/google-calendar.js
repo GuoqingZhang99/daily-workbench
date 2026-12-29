@@ -6,8 +6,19 @@ export const calendarTitleSetting=s=>calendarSetting(s)+':titles';
 const demo=s=>s.demo||s.example;
 export function calendarTitles(s){
   if(demo(s))return false;
-  try{return localStorage.getItem(calendarSetting(s))!=='off'&&sessionStorage.getItem(calendarTitleSetting(s))==='on'}
-  catch{return false}
+  try{
+    const key=calendarTitleSetting(s);
+    let preference=localStorage.getItem(key);
+    // Older builds kept the choice in the current tab. Preserve an explicit
+    // hide on upgrade, but never overwrite a newer choice from another tab.
+    const legacy=globalThis.sessionStorage?.getItem(key);
+    if(preference===null&&legacy==='off'){
+      localStorage.setItem(key,'off');
+      preference='off';
+    }
+    if(legacy!=null)sessionStorage.removeItem(key);
+    return localStorage.getItem(calendarSetting(s))!=='off'&&preference!=='off';
+  }catch{return false}
 }
 // Only known errors are safe to display; provider text can contain identifiers.
 const problems={
@@ -25,27 +36,21 @@ const problems={
 };
 export const calendarProblem=code=>Object.hasOwn(problems,code)?problems[code]:'';
 
-// The workspace pane and the eight layouts share one browser session. A new
-// authorization revokes the old tab's title opt-in, even across frames. Only
-// the workspace identifier travels over this channel, never events or tokens.
+// A grant change invalidates event data, not the workspace preference.
+// Only the workspace identifier travels here, never events or tokens.
 let channel;
 const sessionListeners=new Set();
-function clearTitles(s){
-  try{sessionStorage.removeItem(calendarTitleSetting(s))}catch{}
-}
 export function bindCalendarSession(getState,onClear){
   const storage=event=>{
     const s=getState();
     if(!s||demo(s))return;
     if(event.key===calendarSetting(s)+':grant')return changed(s.workspace);
-    if(event.key!==calendarSetting(s)&&event.key!==calendarTitleSetting(s))return;
-    if(event.key===calendarSetting(s)&&event.newValue==='off')clearTitles(s);
+    if(event.key!==calendarSetting(s)&&event.key!==calendarTitleSetting(s)&&event.key!==null)return;
     onClear();
   };
   const changed=workspace=>{
     const s=getState();
     if(!s||demo(s)||s.workspace!==workspace)return;
-    clearTitles(s);
     onClear();
     document.querySelector('#settings-page')?.dispatchEvent(new Event('calendar-session-changed'));
     document.querySelector('#google-connection')?.dispatchEvent(new Event('google-settings-changed'));
@@ -92,7 +97,7 @@ export async function readCalendar(app,v,s){
   if(!enabled)return v.google={mode:'hidden',enabled:false,events:[]};
   const month=v.tab==='month'&&(!v.name||v.name==='calendar');
   const first=month?monday(v.date.slice(0,7)+'-01'):monday(v.date),last=shift(first,month?42:7);
-  const titles=v.gShowTitle===true;
+  const titles=v.gShowTitle===undefined?calendarTitles(s):v.gShowTitle===true;
   const key=[s.workspace,s.zone,first,last,titles].join('@');
   const prior={key,timeZone:s.zone,checked:lastCheck(key)};
   if(app.offline)return v.google={...prior,mode:'failed',enabled:false,events:[],message:'本机连接中断，暂时只显示本地日程。'};
@@ -114,7 +119,13 @@ async function fetchCalendar(app,{first,last,force,titles,key,prior,automatic}){
     if(automatic)params.set('auto','1');
     const data=await app.api('/google-calendar?'+params);
     if(data.mode==='live')recordCheck(key,data.checked);
-    return {...data,timeZone:data.timeZone||prior.timeZone,enabled:data.mode==='live',key,received:Date.now(),
+    // Normalize at the shared boundary so every calendar and home layout
+    // gets the same label, including events without a readable title.
+    const events=data.mode==='live'?(data.events||[]).map(event=>{
+      const title=titles&&!data.titlesUnavailable&&!event.private&&typeof event.title==='string'&&event.title.trim();
+      return {...event,title:title||(event.busy===false?'Google 日历 · 空闲':'Google 日历 · 已占用')};
+    }):[];
+    return {...data,events,timeZone:data.timeZone||prior.timeZone,enabled:data.mode==='live',key,received:Date.now(),
       partial:first<data.start||last>data.end,unavailable:last<=data.start||first>=data.end};
   }catch(e){
     const problem=calendarProblem(e.data?.calendarError);
@@ -130,7 +141,8 @@ export function calendarBar(v){
   const last=when?'上次成功检查 '+(ymd(when)===ymd(new Date())?'':ymd(when)+' ')+
     when.toLocaleTimeString('zh-CN',{...zone,hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'尚未成功检查';
   const reason=g.mode==='failed'?'更新失败，正在重试 · '+last:g.mode==='hidden'?'已隐藏，不参与冲突计算':
-    g.mode==='loading'?'正在检查 · '+last:g.mode==='live'?'只读 · '+last:'尚未连接';
+    g.mode==='loading'?'正在检查 · '+last:g.mode==='live'?
+      (g.titlesUnavailable?'只读 · 当前连接仅提供忙闲 · ':'只读 · ')+last:'尚未连接';
   const show=g.mode!=='hidden',connect=g.manageable&&['off','failed'].includes(g.mode);
   return `<div class="gc-band" data-google-mode="${h(g.mode)}">
     ${connect&&g.mode==='off'?'':`<button data-do="g-toggle" type="button" aria-pressed="${show}" class="gc-toggle">${art('calendar',15)}Google 日历<i></i></button>`}
@@ -146,8 +158,7 @@ export async function calendarAction(app,type){
   if(type==='g-connect'&&g.manageable)return app.navigate('settings/google');
   if(type==='g-toggle'){
     try{localStorage.setItem(calendarSetting(s),g.mode==='hidden'?'on':'off')}catch{throw Error('浏览器不能保存日历可见性')}
-    clearTitles(s);
-    v.gShowTitle=false;return app.refreshCalendar(true);
+    v.gShowTitle=calendarTitles(s);return app.refreshCalendar(true);
   }
   if(type==='g-refresh'){
     if(g.mode==='loading'||g.mode==='hidden')return;

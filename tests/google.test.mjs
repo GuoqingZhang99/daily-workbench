@@ -171,6 +171,36 @@ test('simultaneous accounts never exchange tokens, reads or disconnects', async 
   await assert.rejects(read(first), err => err.code === 409);
 });
 
+test('over-returned fields are hidden on manual and automatic busy-only reads', async t => {
+  const fields = [];
+  const layer = create(t, async (url, init) => {
+    if (init.method === 'POST') return grant();
+    fields.push(new URL(url).searchParams.get('fields'));
+    // Return details even for a request that excluded the summary field.
+    return Response.json({items: [
+      {...event, location: 'sample-room', attendees: [{email: 'sample-user@example.org'}]},
+      {...event, id: 'sample-free', summary: 'sample-other', transparency: 'transparent',
+        start: {dateTime: '2026-10-07T10:00:00Z'}, end: {dateTime: '2026-10-07T10:15:00Z'}},
+      {...event, id: 'sample-blank', summary: '  ',
+        start: {dateTime: '2026-10-07T11:00:00Z'}, end: {dateTime: '2026-10-07T11:15:00Z'}}
+    ]});
+  });
+  assert.equal(await callback(authorization(await layer.connect({client}))), 200);
+  const busy = 'Google 日历 · 已占用', free = 'Google 日历 · 空闲';
+  for (const automatic of [false, true]) {
+    const named = await layer.get({...range, titles: true, automatic});
+    assert.match(fields.at(-1), /summary/);
+    assert.deepEqual(named.events.map(row => row.title), [event.summary, 'sample-other', busy]);
+    assert.doesNotMatch(JSON.stringify(named), /sample-description|sample-room|sample-user|sample-id|sample-free/);
+    const hidden = await layer.get({...range, titles: false, automatic});
+    assert.doesNotMatch(fields.at(-1), /summary/);
+    assert.deepEqual(hidden.events.map(row => row.title), [busy, free, busy]);
+    assert.deepEqual(hidden.events.map(row => row.busy), [true, false, true]);
+    assert(hidden.events.every(row => row.readOnly));
+    safe(hidden);
+  }
+});
+
 test('a late exchange or read cannot restore a cancelled, disconnected or expired session', {timeout: 7000}, async t => {
   const started = Promise.withResolvers(), exchange = Promise.withResolvers();
   const layer = create(t, async () => {started.resolve(); return exchange.promise;});

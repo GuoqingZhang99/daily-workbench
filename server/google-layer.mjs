@@ -191,17 +191,17 @@ export class CalendarLayer {
     const entry = this.#sessions.get(session);
     const range = {start, end, timeZone: this.#store.zone, hideTitles: titles !== true};
     const key = JSON.stringify([this.#store.workspace, start, end, range.timeZone, range.hideTitles]);
-    return this.#batches.read({session, key, automatic}, batch=>this.#read(session, entry, range, batch));
+    return this.#batches.read({session, key, automatic}, ()=>this.#read(session, entry, range));
   }
 
-  async #read(session, entry, range, batch) {
+  async #read(session, entry, range) {
     check(this.#reads < 5, '还有日历请求正在进行中，请稍后重试', 429);
     this.#reads++;
     try {
       let data = await entry.oauth.read(range);
       this.#check(session);
       if (this.#sessions.get(session) !== entry) throw failure('CALENDAR_CANCELLED');
-      if (batch && range.hideTitles) data = busyOnly(data);
+      if (range.hideTitles) data = busyOnly(data);
       return {...data, checked: this.#store.now(), mode: 'live', enabled: true, live: true, provider: 'google'};
     } catch (err) {
       if (err instanceof Problem) throw err;

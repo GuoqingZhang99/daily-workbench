@@ -51,6 +51,34 @@ export function calendarSlices(events){
   });
 }
 
+// Normal repaints wait for a draft, an open drawer or a drag to finish.
+// A visibility change cannot wait. Forget projected labels in place and
+// touch only the read-only event controls, never editable user content.
+function clearCalendarLabels(f){
+  const labels=new Set(),fallback='Google 日历';
+  for(const data of [f.data,f.before])for(const slot of data?.slots||[]){
+    if(!slot.google)continue;
+    labels.add(slot.title);
+    slot.title=fallback;
+  }
+  if(!labels.size)return;
+  const buttons='[data-key^="s:google:"],[data-cmd^="google:"],[data-action^="google:"],'+
+    '[data-id^="google:"],[data-v^="slot:google:"]';
+  for(const el of f.doc.querySelectorAll(buttons)){
+    const text=f.doc.createTreeWalker(el,4); // SHOW_TEXT
+    for(let node=text.nextNode();node;node=text.nextNode()){
+      if(labels.has(node.data.trim()))node.data=fallback;
+    }
+    for(const name of ['title','aria-label'])if(el.hasAttribute(name))el.setAttribute(name,fallback);
+  }
+  for(const panel of f.doc.querySelectorAll('dialog,aside#detail')){
+    if(!panel.textContent.includes(fallback))continue;
+    for(const heading of panel.querySelectorAll('h2,h3')){
+      if(labels.has(heading.textContent.trim()))heading.textContent=fallback;
+    }
+  }
+}
+
 // Aliases belong to one frame and survive only until it reloads. Change keys
 // and references, never titles, note text, or user-supplied descriptions.
 function translate(data,map){
@@ -283,6 +311,11 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
     active:()=>!example&&!!shown()&&!['hidden','off','demo'].includes(google?.mode),
     load:()=>refreshCalendar(shown()?.hooks?.day?.()||state.today,true,true)
   });
+  function updateCalendar(next,clearLabels=false){
+    // Polling can discover a lost grant before another tab announces it.
+    if(clearLabels)for(const frame of frames.values())clearCalendarLabels(frame);
+    if(!equal(next,calendar)){calendar=next;++calendarVersion;redraw()}
+  }
   async function refreshCalendar(day,force=false,automatic=false){
     if(example||!day||!force&&calendarDate===day)return;
     const ticket=++calendarRequest;
@@ -290,10 +323,10 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
     const view={date:day,google,gReload:force,gAutomatic:automatic,gShowTitle:calendarTitles(state)};
     const current=await readCalendar(app,view,state);
     if(calendarDate!==day||ticket!==calendarRequest)return;
+    const lostTitles=current.titlesUnavailable&&!google?.titlesUnavailable;
     google=current;
     calendarSync.observed(current);
-    const next=current.enabled?calendarSlices(current.events||[]):[];
-    if(!equal(next,calendar)){calendar=next;++calendarVersion;redraw()}
+    updateCalendar(current.enabled?calendarSlices(current.events||[]):[],!current.enabled||lostTitles);
     return current;
   }
   async function commit(f,prev,next,timer){
@@ -563,8 +596,9 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
   });
   window.addEventListener('focus',()=>{foreground();update()});
   if(!example)bindCalendarSession(()=>state,()=>{
-    calendarDate='';++calendarRequest;google=undefined;calendar=[];++calendarVersion;
-    redraw();foreground();
+    calendarDate='';++calendarRequest;google=undefined;
+    calendarSync.observed({mode:'hidden'});
+    updateCalendar([],true);foreground();
   });
   window.addEventListener('beforeunload',event=>{
     if(writing){event.preventDefault();event.returnValue=''}

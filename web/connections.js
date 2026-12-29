@@ -19,7 +19,7 @@ export function connectionsPanel(s,v,calendarOptions){
   if(s.demo||s.example)return '';
   return `<div id="connections">
     ${service('google','calendar','Google 日历',`
-      <p>只读主日历。默认仅显示忙闲时段，连接后可在这里开启标题。</p>
+      <p>只读主日历。连接后默认显示事件标题，可在这里改为只看忙闲。</p>
       <div data-config hidden>
         <label>桌面应用 JSON
           <input type="file" accept=".json,application/json" autocomplete="off" id="google-file">

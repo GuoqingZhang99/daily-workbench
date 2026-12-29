@@ -153,13 +153,20 @@ export function editors(app){
    form.onsubmit=async e=>{
      e.preventDefault();if(!onSubmit)return;
      const error=dlg.querySelector('.form-error');error.hidden=true;
-     const submitBtn=form.querySelector('[type=submit]');submitBtn.disabled=true;
+     const submitBtn=form.querySelector('[type=submit]');
+     if(submitBtn.disabled)return;
+     submitBtn.disabled=true;
      try{
        const f=new FormData(form);
        const response=await onSubmit(Object.fromEntries(f),f,form);
        if(response!==false&&form.isConnected)dlg.close()
      }catch(err){error.textContent=err.message;error.hidden=false;error.scrollIntoView({block:'nearest'})}
-     finally{submitBtn.disabled=false}
+     finally{
+       submitBtn.disabled=false;
+       // Some previews change while validating the submission. Reapply the
+       // current eligibility after releasing this form's in-flight lock.
+       form.dispatchEvent(new Event('desk:submit-end'));
+     }
    };
    dlg.querySelector('input:not([type=checkbox],[type=hidden]):enabled,textarea:enabled,select:enabled')?.focus();
  };

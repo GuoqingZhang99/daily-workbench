@@ -1,6 +1,6 @@
 import {btn, h, iconBtn, labels, ref, stamp} from './ui.js';
 import {art} from './desk-icons.js';
-import {calendarSetting, calendarTitleSetting, readCalendar} from './google-calendar.js';
+import {calendarSetting, calendarTitleSetting, calendarTitles, readCalendar} from './google-calendar.js';
 import {apiRoot,isExample} from './desk-endpoint.js';
 
 const action=(id,text,attrs='')=>`<button type="button" class="btn outline" data-sp-action="${id}" ${attrs}>${text}</button>`;
@@ -21,9 +21,9 @@ function calendarOptions(){
   return `<div class="sp-visibility"><div>显示日历图层<small>隐藏后，外部时段不参与排期冲突检查。</small></div>
       <button type="button" data-sp-action="visibility" role="switch" aria-label="显示 Google 日历图层" aria-checked="false" disabled></button></div>
     <div class="sp-calendar-options">
-      <label><input type="checkbox" data-sp-action="titles" aria-describedby="sp-title-scope" disabled>本次显示事件标题</label>
+      <label><input type="checkbox" data-sp-action="titles" aria-describedby="sp-title-scope" disabled>显示 Google 事件标题</label>
       <a class="sp-calendar-link" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener noreferrer">打开 Google 日历 <span aria-hidden="true">↗</span></a>
-      <small id="sp-title-scope">默认关闭，仅在当前标签页生效。</small>
+      <small id="sp-title-scope">默认显示标题，关闭后只看忙闲。本浏览器的正式版和 Apple 版分别记住选择。</small>
     </div>`;
 }
 function connections(s,v){
@@ -130,7 +130,13 @@ export function bindSettingsPage(app,desk){
   const toggle=control('visibility'),titles=control('titles');
   let revision=0;
   function syncCalendar(event){
-    if(!current()||!toggle||event?.key&&event.key!==calendarSetting(s))return;
+    if(!current()||!toggle)return;
+    // A title change in another tab has no bearing on a busy-only check.
+    if(event?.key===calendarTitleSetting(s)){
+      titles.checked=!titles.disabled&&calendarTitles(s);
+      return;
+    }
+    if(event?.key&&event.key!==calendarSetting(s))return;
     ++revision;
     const check=control('google');
     // A provider may restrict title visibility to an active connection.
@@ -147,14 +153,8 @@ export function bindSettingsPage(app,desk){
       if(check)check.disabled=true;
       show('google','无法读取偏好','warn');
     }
-    titles.checked=false;
     titles.disabled=!enabled||!authorized;
-    try{
-      // A fast hide/show in another tab can queue two storage events before
-      // the first handler runs. A hide always cancels this tab's opt-in.
-      if(!enabled||event?.newValue==='off')sessionStorage.removeItem(calendarTitleSetting(s));
-      if(enabled&&authorized)titles.checked=sessionStorage.getItem(calendarTitleSetting(s))==='on';
-    }catch{titles.disabled=true}
+    titles.checked=!titles.disabled&&calendarTitles(s);
   }
   if(toggle){
     calendarUpdates.set(page,syncCalendar);
@@ -169,10 +169,10 @@ export function bindSettingsPage(app,desk){
     titles.onchange=()=>{
       try{
         if(localStorage.getItem(calendarSetting(s))==='off')return syncCalendar();
-        sessionStorage.setItem(calendarTitleSetting(s),titles.checked?'on':'off');
+        localStorage.setItem(calendarTitleSetting(s),titles.checked?'on':'off');
       }catch{
         syncCalendar();
-        app.toast('无法保存当前标签页的标题偏好。');
+        app.toast('浏览器无法保存事件标题偏好。');
       }
     };
   }
@@ -191,7 +191,7 @@ export function bindSettingsPage(app,desk){
     };
   };
   probe('google',async()=>{
-    // Never pass the workbench view, which may have opted in to showing titles.
+    // A connection check only needs availability, regardless of the display preference.
     const data=await readCalendar(app,{name:'settings',date:s.today,gReload:true,gShowTitle:false},s);
     if(data.mode==='live')return ['读取成功','ok'];
     if(data.mode==='off')return ['未配置'];

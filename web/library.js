@@ -5,6 +5,7 @@ import {workspaceProfile as profile} from './workspace-profile.js';
 
 const types=['note','book','life'];
 const defaults={kind:'',group:'kind',related:'',status:''};
+const textSizes=[15,16,17,18,19,20,21,22];
 const pageSize=70;
 const workspaces=new Map();
 const dirty=d=>!!d?.ready&&d.text!==d.base;
@@ -31,8 +32,10 @@ const getViews=s=>{
 function workspace(s){
   if(!workspaces.has(s.workspace)){
     const pins=pref(s,'libraryPins',[]);
+    const size=pref(s,'libraryFontSize',17);
     workspaces.set(s.workspace,{...defaults,docs:new Map(),drafts:new Map(),side:new Map(),
-      pins:new Set(Array.isArray(pins)?pins:[]),query:'',view:'',offset:0,limit:pageSize,scroll:0});
+      pins:new Set(Array.isArray(pins)?pins:[]),query:'',view:'',offset:0,limit:pageSize,scroll:0,
+      fontSize:textSizes.includes(size)?size:17,focusReader:false,notesId:''});
   }
   return workspaces.get(s.workspace);
 }
@@ -75,6 +78,25 @@ function libraryGroups(index,state,zone){
   const ordered=[...groups].sort(([a],[b])=>(b==='置顶')-(a==='置顶'));
   return {ordered,n,counts};
 }
+// A stable, locally drawn jacket ties the selected book to its shelf row.
+// No book titles are sent to an image service or saved as preferences.
+const jackets=[
+  ['#244960','#9ad5c5','<circle cx="37" cy="28" r="13"/><path d="M4 59Q26 23 57 38V74H4Z" fill="#528a92"/><path d="M3 70Q26 38 56 48V74H3Z"/>'],
+  ['#9b4c37','#ffdaa0','<path d="M12 64V37a19 19 0 0 1 38 0v27h-7V37a12 12 0 0 0-24 0v27z"/><circle cx="31" cy="45" r="8" fill="#ef9967"/>'],
+  ['#365f54','#d4e6af','<path d="M11 56 30 17l10 22-8 17Z"/><path d="m24 56 16-26 13 26Z" fill="#8bba92"/><circle cx="45" cy="21" r="5"/>'],
+  ['#585483','#e3d8ff','<circle cx="26" cy="40" r="18"/><circle cx="40" cy="32" r="15" fill="#9d99d5"/><path d="M15 63h35v2H15z"/>'],
+  ['#a86c28','#ffe7b7','<path d="M9 56V26h7v30zm11 0V38h7v18zm11 0V18h7v38zm11 0V32h7v24Z"/><path d="m8 42 13-9 11 6 18-14" stroke="#c3733a" stroke-width="2" fill="none"/>'],
+  ['#275a83','#9fcdec','<path d="M6 28q12-11 24 0t26 0v9q-14 11-26 0T6 37zm0 16q12-11 24 0t26 0v9q-14 11-26 0T6 53z"/><circle cx="43" cy="16" r="5" fill="#ffe1b8"/>']
+];
+function jacket(book){
+  let n=0;
+  for(const c of book.title)n=(31*n+c.codePointAt(0))>>>0;
+  const [base,ink,art]=jackets[n%jackets.length];
+  return `<svg class="lib-cover" viewBox="0 0 56 74" aria-hidden="true" fill="${ink}">
+    <rect width="56" height="74" fill="${base}"/>${art}
+    <path d="M0 0h6v74H0z" fill="#000" opacity=".14"/><path d="M6 0h1v74H6zM12 8h20v1.6H12zM12 12h11v1H12z" fill="#fff" opacity=".72"/>
+  </svg>`;
+}
 function card(s,w,i){
   const body=w.index.bodies.get(i.id),doc=w.docs.get(i.id);
   const pinned=w.pins.has(i.id),current=i.id===w.id;
@@ -84,11 +106,11 @@ function card(s,w,i){
   const marker=body&&body.status!=='ok'?'检查文件':dirty(doc)?'草稿':'';
   return `<article class="lib-card is-${i.kind}${current?' current':''}" data-lib-card="${h(i.id)}" draggable="${!current}">
     <button type="button" class="lib-open" data-lib="open" data-lib-id="${h(i.id)}" aria-pressed="${current}">
-      <span class="lib-kind">${I(kinds[i.kind],15)}</span>
+      ${i.kind==='book'?jacket(i):`<span class="lib-kind">${I(kinds[i.kind],15)}</span>`}
       <span><strong>${h(i.title)}</strong>${excerpt?`<span class="lib-excerpt">${h(excerpt)}</span>`:''}
         <span class="lib-card-info"><time>${date===s.today?'今天':date.slice(5).replace('-','/')}</time>
           ${secondary?`<span>${h(secondary)}</span>`:''}<em data-lib-flag>${marker}</em>
-        </span>
+        </span>${i.kind==='book'&&i.details.pages?meter(i.details.position||0,i.details.pages):''}
       </span>
     </button>
     <div class="lib-card-ops">${mini('pin','saved',(pinned?'取消置顶':'置顶')+' · '+i.title,i.id,'aria-pressed="'+pinned+'"')}
@@ -203,16 +225,29 @@ function sourceAction(note){
 function draftAt(w,id=w.id){
   return w.drafts.get(w.side.get(id));
 }
+function notesOpen(w,i){
+  const draft=draftAt(w,i.id);
+  return draft?!draft.collapsed:w.notesId===i.id;
+}
+function noteCount(w,i){
+  return w.index.neighbours.get(i.id).filter(t=>t.kind==='note').length;
+}
 function writing(s,w,i){
   const draft=draftAt(w,i.id);
   const other=[...w.drafts.values()].filter(x=>x.book===i.id&&x!==draft&&!x.id);
   const notes=w.index.neighbours.get(i.id).filter(t=>t.kind==='note'&&t.id!==draft?.id);
   const rows=other.map(t=>cmd('resume',h(t.title||'无标题')+' <small>草稿</small>','edit',t.key,'lib-side-link'))
-    .concat(notes.map(t=>cmd('open',h(t.title),'note',t.id,'lib-side-link')));
-  const related=rows.length?`<section class="lib-side-notes"><h3>本书笔记 <span>${rows.length}</span></h3>${rows.join('')}</section>`:'';
-  if(!draft)return `<aside class="lib-writing" aria-label="读书笔记">
-    <div class="lib-side-head"><h3>读书笔记</h3>${cmd('new-draft','写笔记','plus')}</div>
-    <p class="lib-side-empty">选中原文写笔记，会带上原句、书名和页码。</p>${related}</aside>`;
+    .concat(notes.map(t=>{
+      const mark=t.details.excerpt;
+      const origin=mark?.book===i.id?pageLabel(i,mark.position):t.details.on;
+      return cmd('open',`<span>${h(t.title)}</span>${origin?`<small>${h(origin)}</small>`:''}`,'note',t.id,'lib-side-link');
+    }));
+  const related=rows.length?`<section class="lib-side-notes"><h3>${draft?'其他笔记':'本书笔记'} <span>${rows.length}</span></h3>${rows.join('')}</section>`:'';
+  const panel=`id="lib-notes" aria-label="读书笔记" ${notesOpen(w,i)?'':'hidden'}`;
+  const head=`<div class="lib-side-bar"><h3>${draft?draft.id?'已保存的笔记':'写笔记':'读书笔记'}</h3>${mini('hide-notes','close','收起笔记栏')}</div>`;
+  if(!draft)return `<aside class="lib-writing" ${panel}>${head}
+    ${cmd('blank-draft','写一篇笔记','plus','','lib-start-note')}
+    ${related||'<p class="lib-side-empty">选中一段原文再写笔记，会自动带上原句、书名和页码。</p>'}</aside>`;
   const doc=w.docs.get(draft.id),item=s.map.get(draft.id);
   const locked=draft.packet||draft.id?'disabled':'';
   const projects=s.byKind.project.filter(active);
@@ -225,7 +260,7 @@ function writing(s,w,i){
   const error=draft.error||doc?.error;
   const stale=!draft.id&&draft.mark&&draft.mark.hash!==w.docs.get(i.id)?.hash;
   const conflict=doc?.remote?`<div class="lib-alert">另一处修改了笔记。${cmd('compare-draft','对照两版')}</div>`:'';
-  return `<aside class="lib-writing" aria-label="读书笔记" data-lib-composer="${h(draft.key)}">
+  return `<aside class="lib-writing" ${panel} data-lib-composer="${h(draft.key)}">${head}
     <div class="lib-side-head">${inputs}<small data-lib-draft-status>${doc?docStatus(doc):draft.creating?'正在创建…':'草稿'}</small></div>
     <div class="lib-origin-row"><span title="${h(i.title)}">${h(i.title)}</span>${page}</div>
     ${draft.quote?`<blockquote class="lib-citation" tabindex="0">${h(draft.quote)}</blockquote>`:''}
@@ -383,19 +418,38 @@ function clipRange(text,mark,quote,same){
 }
 function showRange(ta,[start,end]){
   ta.focus({preventScroll:true});ta.setSelectionRange(start,end);
+  revealSelection(ta,true);
+  ta.scrollIntoView({block:'nearest'});
+}
+function revealSelection(ta,center=false){
+  const {selectionStart:start,selectionEnd:end}=ta;
+  if(!ta.clientHeight||!ta.value||start===end&&!center)return;
   // Native textareas expose a scroll position but no caret rectangle. Measure
   // the same wrapped lines to reveal passages deep inside a chapter.
   const mirror=document.createElement('div'),style=getComputedStyle(ta);
-  for(const key of ['font','lineHeight','letterSpacing','padding','whiteSpace','wordBreak','overflowWrap','tabSize'])
+  for(const key of ['fontFamily','fontSize','fontWeight','fontStyle','lineHeight','letterSpacing',
+    'wordSpacing','padding','whiteSpace','wordBreak','overflowWrap','tabSize','direction'])
     mirror.style[key]=style[key];
   Object.assign(mirror.style,{position:'fixed',top:'0',left:'0',visibility:'hidden',width:ta.clientWidth+'px',boxSizing:'border-box'});
   mirror.textContent=ta.value;document.body.append(mirror);
   try{
     const range=document.createRange();
-    range.setStart(mirror.firstChild,start);range.setEnd(mirror.firstChild,start+1);
-    ta.scrollTop=Math.max(0,range.getBoundingClientRect().top-mirror.getBoundingClientRect().top-ta.clientHeight/3);
+    range.setStart(mirror.firstChild,start);range.setEnd(mirror.firstChild,Math.min(ta.value.length,Math.max(start+1,end)));
+    const rect=range.getBoundingClientRect(),y=rect.top-mirror.getBoundingClientRect().top;
+    const bottom=y+Math.min(rect.height,ta.clientHeight);
+    if(center||y<ta.scrollTop||bottom>ta.scrollTop+ta.clientHeight){
+      ta.scrollTop=Math.max(0,y-Math.max(0,Math.min(ta.clientHeight/3,ta.clientHeight-rect.height-4)));
+    }
   }finally{mirror.remove()}
-  ta.scrollIntoView({block:'nearest'});
+}
+// Resizing or changing type should not move a passage off the page. Without
+// a selection, keep the same relative reading position in the document.
+function reflow(ta,doc,change){
+  const progress=ta.scrollTop/Math.max(1,ta.scrollHeight-ta.clientHeight);
+  change();
+  if(ta.selectionStart!==ta.selectionEnd)revealSelection(ta);
+  else ta.scrollTop=progress*(ta.scrollHeight-ta.clientHeight);
+  keepPosition(ta,doc);
 }
 async function locateClip(app,w,ta,doc,location){
   const {mark}=location;
@@ -427,28 +481,69 @@ function goToSource(app,w,note,draft){
   w.id=mark.book;w.revealCurrent=true;
   redraw(app,w);
 }
+// Jump to printed page labels or Markdown headings without editing the
+// source, creating a reading activity, or changing the saved bookmark.
+function bookOutline(doc){
+  if(!doc.ready||!doc.base)return '';
+  const sections=[];
+  let fence='';
+  for(const line of doc.base.matchAll(/^.{1,180}$/gm)){
+    const title=line[0].trim();
+    const marker=title.match(/^(?:\x60{3,}|~{3,})/)?.[0];
+    if(marker){
+      if(!fence)fence=marker;
+      else if(marker.startsWith(fence)&&title===marker)fence='';
+      continue;
+    }
+    if(fence||!/^(?:#{1,6}\s+\S|第\s*[0-9一二三四五六七八九十百千万零〇]+\s*[页章节卷篇](?:$|[\s·、：:]))/u.test(title))continue;
+    sections.push(option(line.index,title.replace(/^#{1,6}\s+/,''),''));
+  }
+  if(sections.length<2)return '';
+  return `<select data-lib-jump aria-label="书内目录" title="跳转到原文位置，不更改书签" ${dirty(doc)?'hidden':''}>
+    <option value="">书内目录</option>${sections.join('')}</select>`;
+}
 function reader(s,w,i,doc){
   const reading=i.kind==='book';
   const back=w.returnNote&&w.index.neighbours.has(w.returnNote)&&reading?
     cmd('open','返回笔记','back',w.returnNote):'';
   const sub=[sourceOf(i),i.details.on].filter(Boolean);
+  const draft=draftAt(w),isDraft=draft&&(!draft.id||pending(w.docs.get(draft.id)));
+  const total=reading?noteCount(w,i):0;
+  const notes=reading?cmd('notes','本书笔记 <b data-total="'+total+'">'+(isDraft?'草稿':total)+'</b>','note','','lib-note-button',
+    'aria-controls="lib-notes" aria-expanded="'+notesOpen(w,i)+'"'):'';
   const title=`<div class="lib-title"><div class="lib-meta">${I(kinds[i.kind],15)}<span>${labels[i.kind]}${sub.map(t=>' · <span>'+h(t)+'</span>').join('')}</span></div>
-    <div>${cmd('top','资料列表','list','','lib-top')}${iconBtn('edit','edit','编辑资料',i.id)}${iconBtn('chatitem','ai','与助手讨论已保存的记录',i.id)}<a class="btn icon" title="打开详情" aria-label="打开详情" href="#item/${h(i.id)}">${I('expand',16)}</a></div></div>
-    <h2>${h(i.title)}</h2>${readerSummary(i.details.summary,doc)}`;
+    <div>${cmd('top','资料列表','list','','lib-top')}${iconBtn('edit','edit','编辑资料',i.id)}${iconBtn('chatitem','ai','与助手讨论已保存的记录',i.id)}<a class="btn icon" title="打开详情" aria-label="打开详情" href="#item/${h(i.id)}">${I('expand',16)}</a></div></div>`;
+  const focusText=w.focusReader?'退出专注阅读':'专注阅读';
+  const tools=`<div class="lib-typeset" role="group" aria-label="阅读显示">
+    ${cmd('font-down','A−','','','','aria-label="减小字号" title="减小字号"'+(w.fontSize===textSizes[0]?' disabled':''))}
+    <output data-lib-size aria-label="当前字号">${w.fontSize}</output>
+    ${cmd('font-up','A+','','','','aria-label="增大字号" title="增大字号"'+(w.fontSize===textSizes.at(-1)?' disabled':''))}
+    ${cmd('focus-reader',`<span>${w.focusReader?'退出专注':'专注'}</span>`,'peek','','lib-focus-btn',
+      'aria-label="'+focusText+'" aria-pressed="'+w.focusReader+'" title="'+focusText+' · Esc 退出"')}
+    </div>`;
   return `<section class="lib-reader" data-lib-editor="${h(i.id)}" aria-label="资料正文">
-    <header>${title}${reading?book(s,i):''}${linkedItems(w,i)}</header>
+    <header>
+      <div class="lib-heading">${reading?jacket(i):''}<div>${title}<h2>${h(i.title)}</h2>${reading?book(s,i):''}</div></div>
+      ${readerSummary(i.details.summary,doc)}
+      <div class="lib-associations">${linkedItems(w,i)}${notes}</div>
+    </header>
     <div class="lib-editor-head">
-      <span>Markdown 原文</span><span class="lib-meter" data-lib-count></span><span class="grow"></span>
-      ${doc.versions?.some(v=>v.hash!==doc.hash)?cmd('history','历史','clock'):''}
-      ${cmd('reset-body','撤销修改','','','lib-reset',dirty(doc)&&!doc.remote?'':'hidden')}
+      ${reading?bookOutline(doc):''}
+      <span class="lib-format">正文</span><span class="lib-meter" data-lib-count></span>
+      ${reading?'<button class="lib-picked lib-act" data-lib="take-quote" data-lib-picked type="button" title="用选段写笔记 · Ctrl / ⌘ + Enter" hidden></button>':
+        '<span class="lib-picked" data-lib-picked hidden></span>'}<span class="grow"></span>
+      ${tools}
     </div>
     ${notice(doc)}
-    <textarea spellcheck="false" data-lib-text aria-label="Markdown 原文" placeholder="${doc.ready?'从这里开始写，或插入其他卡片的链接和摘录。':doc.error?'正文暂时无法读取。':'正在读取原文…'}" ${doc.ready?'':'disabled'}></textarea>
+    <textarea spellcheck="false" data-lib-text aria-label="Markdown 原文" placeholder="${doc.ready?'写下正文，或拖入左侧资料作为引用…':doc.error?'正文暂时无法读取。':'正在读取原文…'}" ${doc.ready?'':'disabled'}></textarea>
     ${reading?`<div class="lib-clip-tools">
-      ${cmd('excerpt','用选段写笔记','edit','','primary')}${cmd('copy','复制引文','link')}${back}
+      ${cmd('excerpt','用选段写笔记','edit','','primary','aria-keyshortcuts="Control+Enter Meta+Enter" title="先选中一段原文 · Ctrl / ⌘ + Enter"')}${cmd('copy','复制引文','link')}${back}
+      <span class="grow"></span>${cmd('new-draft','写笔记','plus','','lib-plain-note')}
     </div>${readingTools(s,i)}`:i.kind==='note'?`<div class="lib-clip-tools">${sourceAction(i)}${evidenceButton(i,w,doc)}</div>`:''}
     <div class="lib-footer">
       <span data-lib-status role="status">${docStatus(doc)}</span><span class="grow"></span>
+      ${doc.versions?.some(v=>v.hash!==doc.hash)?cmd('history','历史','clock'):''}
+      ${cmd('reset-body','撤销修改','','','lib-reset',dirty(doc)&&!doc.remote?'':'hidden')}
       <span class="lib-shortcut">Ctrl / ⌘ S</span>
       ${cmd('save','保存正文','check','','primary',cannotSave(doc)?'disabled':'')}
     </div>
@@ -462,7 +557,15 @@ function keepPosition(ta,doc){
   // Release the temporary end space once the last page is out of view.
   if(ta.style.paddingBottom&&(!ta.scrollTop||ta.scrollHeight-ta.clientHeight-ta.scrollTop>=parseFloat(ta.style.paddingBottom)))ta.style.paddingBottom='';
   doc.padding=ta.style.paddingBottom;
+  doc.width=ta.clientWidth;
   doc.start=ta.selectionStart;doc.end=ta.selectionEnd;doc.direction=ta.selectionDirection;doc.scroll=ta.scrollTop;
+}
+function selectionStatus(el,ta){
+  const badge=el.querySelector('[data-lib-picked]');
+  const n=ta.selectionEnd-ta.selectionStart;
+  badge.hidden=n===0;
+  const label=n?(badge.tagName==='BUTTON'?'摘录选段 · ':'选中 ')+n+' 字符':'';
+  if(badge.textContent!==label)badge.textContent=label;
 }
 function toggleSummary(el,button,ta,doc,value){
   const full=el.querySelector('#lib-summary-text'),open=full.hidden;
@@ -529,7 +632,7 @@ function library(s,v={}){
   const recover=lost.length||orphaned.length?`<div class="lib-alert">来源已归档或不可用。
     ${[...lost,...orphaned].map(d=>cmd('rescue','取回草稿 · '+h(d.title),'',d.id||d.key)).join('')}</div>`:'';
   const reading=i?.kind==='book';
-  const content=i?`<div class="lib-split${reading?' lib-reading':''}">${sources(s,w)}${reader(s,w,i,getDoc(w,i))}${reading?writing(s,w,i):''}</div>`:
+  const content=i?`<div class="lib-split${reading?' lib-reading':''}${w.focusReader?' lib-focused':''}" style="--lib-type-size:${w.fontSize}px">${sources(s,w)}${reader(s,w,i,getDoc(w,i))}${reading?writing(s,w,i):''}</div>`:
     `<div class="lib-start">${I('book',30)}<h2>从一条笔记开始</h2><p>可以单独写下想法，也可以在阅读时把摘录关联到书籍和项目。</p>${btn('create','新建笔记','plus','primary','note')}</div>`;
   return `<div data-library class="lib-work">${recover}${content}</div>`;
 }
@@ -753,6 +856,7 @@ function restorePosition(w,el,d){
   }
   ta.value=d.text;ta.setSelectionRange(d.start,d.end,d.direction);
   ta.style.paddingBottom=d.padding||'';ta.scrollTop=d.scroll;
+  if(d.width&&ta.clientWidth!==d.width)revealSelection(ta);
   if(w.focus==='text')ta.focus({preventScroll:true});
   if(w.focus==='draft')el.querySelector('[data-lib-draft]')?.focus({preventScroll:true});
   if(w.focus==='query'){q.focus({preventScroll:true});q.setSelectionRange(w.caret,w.caret)}
@@ -762,6 +866,8 @@ function editorStatus(el,d){
   el.querySelector('[data-lib-status]').textContent=docStatus(d);
   el.querySelector('[data-lib-count]').textContent=d.text.length+' 字符';
   el.querySelector('[data-lib=save]').disabled=!!cannotSave(d);
+  const jump=el.querySelector('[data-lib-jump]');
+  if(jump)jump.hidden=dirty(d);
   el.querySelector('.lib-reset').hidden=!dirty(d)||!!d.remote||d.saving;
   const marker=el.querySelector('.lib-card.current [data-lib-flag]');
   if(marker&&!d.blocked)marker.textContent=dirty(d)?'草稿':'';
@@ -770,6 +876,8 @@ function editorStatus(el,d){
 }
 function writingStatus(el,doc){
   const side=el.querySelector('.lib-writing');
+  const badge=el.querySelector('[data-lib=notes] b');
+  if(badge)badge.textContent=pending(doc)?'草稿':badge.dataset.total;
   side.querySelector('[data-lib-draft-status]').textContent=docStatus(doc);
   side.querySelector('[data-lib=save-draft]').disabled=!!cannotSave(doc);
   const proof=side.querySelector('[data-do=progress]');
@@ -840,6 +948,30 @@ function bindLibrary(app,root){
     const reader=root.querySelector('.lib-reader');
     if(reader&&reader.offsetLeft===root.querySelector('.lib-source').offsetLeft)reader.scrollIntoView({block:'start'});
   };
+  const notes=visible=>{
+    if(!i||i.kind!=='book')return;
+    const side=el.querySelector('.lib-writing');
+    if(draft)draft.collapsed=!visible;
+    w.notesId=visible?i.id:'';
+    reflow(ta,d,()=>{side.hidden=!visible});
+    el.querySelector('[data-lib=notes]').setAttribute('aria-expanded',String(visible));
+    const target=visible?side.querySelector('[data-lib-draft]')||side.querySelector('[data-lib=blank-draft]'):ta;
+    target.focus({preventScroll:true});
+    if(visible)side.scrollIntoView({block:'nearest'});
+    else ta.scrollIntoView({block:'nearest'});
+  };
+  const focusReader=()=>{
+    w.focusReader=!w.focusReader;
+    if(w.focusReader&&i.kind==='book'&&notesOpen(w,i))notes(false);
+    const split=el.querySelector('.lib-split'),button=el.querySelector('[data-lib=focus-reader]');
+    reflow(ta,d,()=>split.classList.toggle('lib-focused',w.focusReader));
+    const label=w.focusReader?'退出专注阅读':'专注阅读';
+    button.setAttribute('aria-label',label);button.title=label+' · Esc 退出';
+    button.setAttribute('aria-pressed',String(w.focusReader));
+    button.querySelector('span').textContent=w.focusReader?'退出专注':'专注';
+    ta.focus({preventScroll:true});
+    ta.scrollIntoView({block:'nearest'});
+  };
   const run=async({lib:type,libId:id})=>{
     if(type==='rescue'){
       const doc=w.docs.get(id)||w.drafts.get(id);
@@ -866,18 +998,36 @@ function bindLibrary(app,root){
     if(type==='open'){
       w.id=id;w.location=null;w.returnNote=null;redraw(app,w);reveal();return;
     }
-    if(type==='excerpt')return libraryNote(app,root)||app.toast('请先在正文中选择一段文字。');
+    if(type==='focus-reader')return focusReader();
+    if(type==='notes')return notes(!notesOpen(w,i));
+    if(type==='hide-notes')return notes(false);
+    if(type==='font-up'||type==='font-down'){
+      const size=w.fontSize+(type==='font-up'?1:-1);
+      if(!textSizes.includes(size))return;
+      w.fontSize=size;
+      reflow(ta,d,()=>el.querySelector('.lib-split').style.setProperty('--lib-type-size',size+'px'));
+      el.querySelector('[data-lib-size]').textContent=size;
+      el.querySelector('[data-lib=font-up]').disabled=size===textSizes.at(-1);
+      el.querySelector('[data-lib=font-down]').disabled=size===textSizes[0];
+      writePref(s,'libraryFontSize',size);
+      return;
+    }
+    if(type==='excerpt'||type==='take-quote')return libraryNote(app,root)||app.toast('请先在正文中选择一段文字。');
     if(type==='copy')return copyPassage(app,ta,i);
-    if(type==='new-draft')return libraryNote(app,root)||composeClip(app,w,i,d,false);
+    if(type==='new-draft'||type==='blank-draft')return libraryNote(app,root)||composeClip(app,w,i,d,false);
     if(type==='reselect'){capture(w,el);return composeClip(app,w,i,d,true,draft)}
     if(type==='save-draft')return saveDraft(app,w,i,draft);
     if(type==='cancel-draft')return removeDraft(app,w,draft);
     if(type==='compare-draft')return compare(app,w,w.docs.get(draft.id));
     if(type==='open-draft'){w.id=id;w.revealCurrent=true;redraw(app,w);reveal();return}
     if(type==='source')return goToSource(app,w,s.map.get(id),draft);
-    if(type==='resume'){w.side.set(i.id,id);w.focus='draft';redraw(app,w);return}
+    if(type==='resume'){w.side.set(i.id,id);w.drafts.get(id).collapsed=false;w.focus='draft';redraw(app,w);return}
     if(type==='summary')return toggleSummary(el,toggle,ta,d,i.details.summary);
-    if(type==='top'){el.querySelector('.lib-source').scrollIntoView({block:'start'});return}
+    if(type==='top'){
+      if(w.focusReader)focusReader();
+      el.querySelector('.lib-source').scrollIntoView({block:'start'});
+      el.querySelector('[data-lib-query]').focus({preventScroll:true});return;
+    }
     if(type==='save')return saveDoc(app,w,d);
     if(type==='reset-body')return resetBody(app,w,d);
     if(type==='retry')return loadDoc(app,w,d,true);
@@ -895,11 +1045,33 @@ function bindLibrary(app,root){
   if(!i)return;
   bindDraft(app,w,el,draft);
   restorePosition(w,el,d);
+  selectionStatus(el,ta);
+  // Opening the outer sidebar or rotating the device rewraps the original
+  // independently of the reader controls. Summary folding changes only height.
+  let lastWidth=ta.clientWidth;
+  const resize=new ResizeObserver(()=>{
+    if(!ta.isConnected){resize.disconnect();return}
+    if(!ta.clientWidth||lastWidth===ta.clientWidth)return;
+    lastWidth=ta.clientWidth;
+    if(d.ready&&ta.selectionStart!==ta.selectionEnd){
+      revealSelection(ta);
+      keepPosition(ta,d);
+    }
+  });
+  resize.observe(ta);
   void loadDoc(app,w,d);
   if(w.location&&w.location.mark.book===i.id&&d.ready&&!d.loading)void locateClip(app,w,ta,d,w.location).catch(fail);
   editorStatus(el,d);
   if(w.query||w.search)searchBodies(app,w,el);
   el.onchange=e=>{
+    if(e.target.matches('[data-lib-jump]')){
+      if(e.target.value!==''&&!dirty(d)){
+        const offset=Number(e.target.value);
+        showRange(ta,[offset,offset]);
+        keepPosition(ta,d);selectionStatus(el,ta);
+      }
+      e.target.value='';return;
+    }
     if(e.target.matches('[data-lib-project]')){
       e.target.closest('.lib-proof').querySelector('[data-do=progress]').dataset.id=e.target.value;
       return;
@@ -926,13 +1098,26 @@ function bindLibrary(app,root){
     }
   };
   el.onkeydown=e=>{
+    if(e.isComposing||e.defaultPrevented)return;
+    if(e.key==='Escape'&&i.kind==='book'&&notesOpen(w,i)){
+      e.preventDefault();e.stopPropagation();notes(false);return;
+    }
+    if(e.key==='Escape'&&w.focusReader){
+      e.preventDefault();e.stopPropagation();focusReader();return;
+    }
+    if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&e.target===ta&&i.kind==='book'){
+      e.preventDefault();e.stopPropagation();run({lib:'excerpt'}).catch(fail);return;
+    }
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'&&!e.isComposing){
       e.preventDefault();
       if(e.target.closest('[data-lib-composer]'))saveDraft(app,w,i,draft).catch(fail);
       else saveDoc(app,w,d).catch(fail);
     }
   };
-  ta.onselect=ta.onkeyup=ta.onclick=ta.onscroll=()=>keepPosition(ta,d);
+  ta.onselect=ta.onkeyup=ta.onclick=ta.onselectionchange=()=>{
+    keepPosition(ta,d);selectionStatus(el,ta);
+  };
+  ta.onscroll=()=>keepPosition(ta,d);
   const drop=el.querySelector('.lib-reader');
   const mime='application/x-desk-card';
   el.ondragstart=e=>{

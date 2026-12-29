@@ -761,6 +761,7 @@ function scheduleHeader(s,v,m,mode,tools){
       ${list?'':'<button type="button" class="pl-link" data-plan="range" aria-pressed="'+!!v.planAllDay+'">'+(v.planAllDay?'聚焦日程':'显示全天')+'</button>'}
     </div>
     ${tools?`<div class="pl-panel-tools">
+      <button type="button" data-plan="advice" aria-haspopup="dialog" title="从空档选择排期，可请本机模型推荐">${I('ai',15)}AI 排期</button>
       <button type="button" class="pl-drawer-btn" data-plan="drawer" aria-controls="plan-pool" aria-expanded="${!v.planFolded}" title="${v.planFolded?'展开':'收起'}任务栏">
         ${icon('menu',15)}<span>待排 ${n}</span>
         <span class="pl-fold-summary" ${v.planFolded?'':'hidden'}>${m.capacity.period==='past'?'已结束':'可排 '+duration(m.capacity.free)}</span>
@@ -1487,6 +1488,12 @@ export function bindPlanner(app,desk){
   root.onclick=ev=>{
     const btn=ev.target.closest('[data-plan]');if(!btn)return;
     const action=btn.dataset.plan;
+    if(action==='advice'){
+      const target=v.planPick||find('.pl-card[data-pl-task]')?.dataset.plTask;
+      return import('./planning-advice.js').then(({openPlanningAdvice})=>{
+        if(app.v===v&&btn.isConnected&&!document.querySelector('#modal[open]'))openPlanningAdvice(app,target);
+      }).catch(err=>app.toast(err.message));
+    }
     if(action==='capture')return openCalendarSlot(app,{item:btn.dataset.plTask,date:btn.dataset.plOn||v.date,length:Number(btn.dataset.plMinutes)||undefined});
     if(action==='pick-task')return choose(btn);
     if(action==='cancel-pick'){choose(null);drawerOpen(true,true);return}

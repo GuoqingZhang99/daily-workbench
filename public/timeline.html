@@ -744,7 +744,7 @@ const PANE={
   ${ns.length||bk.length?`<h3>记录与阅读</h3>${ns.map(n=>B('open','note:'+n.id,`${ic('note',14)}<span class="grow el">${esc(n.title)}</span><span class="sub">${md(n.date)}</span>`,{c:'mini'})).join('')}${bk.map(b=>B('open','book:'+b.id,`${ic('book',14)}<span class="grow el">${esc(b.title)}</span><span class="sub">${b.page}/${b.pages}</span>`,{c:'mini'})).join('')}`:''}</div>`},
  slot(s){
   const t=task(s.taskId),f=k=>`slot:${k}:${s.id}`,p=P(s.projectId);
-  return `<h2>${esc(s.title)}</h2><p class="sub" style="margin:3px 0 6px">${rel(s.date)} · ${span(mm(s.end)-mm(s.start))}${s.google?(d.live?' · Google 日历，只读':' · Google 日历模拟时段，只读'):''}</p><div class="props">${s.google?`<span class="k">开始</span><span>${s.start}</span><span class="k">结束</span><span>${s.end}</span>`:fr(f('start'),'开始',inp(f('start'),'time',s.start))+fr(f('end'),'结束',inp(f('end'),'time',s.end==='24:00'?'00:00':s.end))}${p?`<span class="k">项目</span>${tag(p.id)}`:''}</div>${s.google?B('slotask',s.id,ic('plus',14)+'添加会前准备任务',{c:'bt'}):`<div class="btns">${t?B('toggle',t.id,ic('check',14)+(t.done?'恢复待办':'完成任务'),{c:'bt pri'})+B('open','task:'+t.id,'打开任务',{c:'bt'}):B('slotd',s.id,ic('check',14)+(s.done?'恢复':'完成'),{c:'bt pri'})}${B('slotx',s.id,'移除时段',{c:'bt warn'})}</div>`}${t?.note?`<h3>备注</h3><p style="line-height:1.65">${esc(t.note)}</p>`:''}`},
+  return `<h2>${esc(s.title)}</h2><p class="sub" style="margin:3px 0 6px">${rel(s.date)} · ${span(mm(s.end)-mm(s.start))}${s.google?(d.live?' · Google 日历，只读':' · Google 日历模拟时段，只读'):''}</p><div class="props">${s.google?`<span class="k">开始</span><span>${s.start}</span><span class="k">结束</span><span>${s.end}</span>`:fr(f('start'),'开始',inp(f('start'),'time',s.start))+fr(f('end'),'结束',inp(f('end'),'time',s.end==='24:00'?'00:00':s.end))}${p?`<span class="k">项目</span>${tag(p.id)}`:''}</div>${s.google?B('slotask',s.id,ic('plus',14)+'添加会前准备任务',{c:'bt','data-slot-at':s.date+' '+s.start}):`<div class="btns">${t?B('toggle',t.id,ic('check',14)+(t.done?'恢复待办':'完成任务'),{c:'bt pri'})+B('open','task:'+t.id,'打开任务',{c:'bt'}):B('slotd',s.id,ic('check',14)+(s.done?'恢复':'完成'),{c:'bt pri'})}${B('slotx',s.id,'移除时段',{c:'bt warn'})}</div>`}${t?.note?`<h3>备注</h3><p style="line-height:1.65">${esc(t.note)}</p>`:''}`},
  feedback(f){
   return `<h2>${esc(f.title)}</h2><p class="sub" style="margin:4px 0 8px">${esc(f.from)} · ${md(f.date)}</p><div class="ev" style="--c:${esc(col(f.projectId))}">${esc(f.body)}</div><div class="props">${P(f.projectId)?`<span class="k">项目</span>${tag(f.projectId)}`:''}${fr('feedback:status:'+f.id,'状态',slc('feedback:status:'+f.id,opts([...new Set(['待处理','跟进中','已处理',f.status])].map(x=>[x,x]),f.status)))}</div><div class="btns">${task(f.taskId)?B('open','task:'+f.taskId,'打开关联任务',{c:'bt'}):B('conv',f.id,ic('plus',14)+'转成任务',{c:'bt pri'})}</div>`},
  note(n){
@@ -764,6 +764,7 @@ function detail(){
  let D=S.detail;const own=D&&['plan','ai'].includes(D.type);
  if(D&&!own&&!find(D.type,D.id))D=S.detail=null;
  const el=$('#detail');el.hidden=!D;document.body.classList.toggle('dopen',!!D);
+ if(!D)el.replaceChildren();
  if(D)el.innerHTML=`<div class="dt0"><span class="grow">${{task:'任务',project:'项目',slot:'时段',feedback:'反馈',note:'笔记',book:'阅读',plan:'日计划',ai:'助手'}[D.type]}</span>${B('close','',ic('plus',17),{c:'ib x',l:'关闭详情'})}</div>`+PANE[D.type](own?null:find(D.type,D.id));
 }
 
@@ -913,7 +914,15 @@ const A={
  booktask(v){const b=find('book',v);act('已添加阅读任务',()=>{const t=d.addTask(`阅读${b.title}`,b.projectId||'',T);if(t&&d.live)t.bookId=b.id})},
  newnote(){act('已新建笔记',()=>{const n={id:d.live?crypto.randomUUID():'nx'+(++seq),title:'未命名笔记',body:'',projectId:S.focus?.t==='project'?S.focus.id:'',date:T};d.notes.unshift(n);S.lib.note=n.id})},
  notetask(v){const n=find('note',v);act('已添加跟进任务',()=>{const t=d.addTask('跟进：'+n.title,n.projectId||'',T);if(t&&d.live){t.sourceId=n.id;t.sourceKind=n.kind||'note'}})},
- slotask(v){const s=find('slot',v);act('已添加准备任务',()=>{d.addTask('准备：'+s.title,'',s.date)})},
+ slotask(v,el){
+  const s=find('slot',v);
+  if(!s?.google||el.dataset.slotAt!==s.date+' '+s.start||d.live&&!d.live.calendarChecked(s.date)){
+   closeD();toast('日程已变化，请重新打开后再添加。');return;
+  }
+  // An external caption is only for display. A local task and its history persist.
+  const title=d.live?(s.allDay?'全天':s.start+' ')+'日程的会前准备':'准备：'+s.title;
+  act('已添加准备任务',()=>{d.addTask(title,'',s.date)});
+ },
  slotd(v){const s=find('slot',v);act('已更新时段',()=>{s.done=!s.done})},
  slotx(v){const s=find('slot',v);act('已移除时段：'+s.title,()=>{const t=task(s.taskId);if(t&&slotOf(t.id)===s)t.time='';d.slots.splice(d.slots.indexOf(s),1)})},
  plan(v,el){openD('plan','',el)},

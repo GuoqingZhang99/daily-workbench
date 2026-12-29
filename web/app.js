@@ -170,12 +170,12 @@ const session=singleSession(async()=>{
     });
   }
 });
-async function api(path,method='GET',data,retry=true){
+async function api(path,method='GET',data,retry=true,signal){
   const timed=method==='GET'&&/^\/(?:state|changes|bodies|capabilities)(?:[/?]|$)/.test(path);
   const report=method==='GET'&&path.startsWith('/report?');
   const timeout=report?5000:timed?(path==='/capabilities'?20000:10000):0;
   const r=await fetch(endpoint+path,{method,headers:{'Content-Type':'application/json','x-desk-token':token},
-    signal:timeout?AbortSignal.timeout(timeout):undefined,
+    signal:timeout?AbortSignal.timeout(timeout):signal,
     body:data?JSON.stringify(data):undefined}).catch(()=>{throw Object.assign(Error(method==='GET'?'暂时无法读取本机数据，请重试。':'本机服务未连接，变更尚未确认。保留当前输入并重试。'),{code:0})});
   let obj;
   try{obj=await r.json()}
@@ -184,7 +184,7 @@ async function api(path,method='GET',data,retry=true){
     throw Object.assign(Error('复盘数据暂时无法读取。'),{code:r.ok?0:r.status});
   }
   if(!r.ok){
-    if(retry&&sessionRejected(r.status,obj)){await session();return api(path,method,data,false)}
+    if(retry&&!signal?.aborted&&sessionRejected(r.status,obj)){await session();return api(path,method,data,false,signal)}
     const e=Error(obj.error||'请求失败');e.code=r.status;e.data=obj;throw e
   }
   return obj;
@@ -514,7 +514,7 @@ async function refreshCalendar(force=false,automatic=false){
  const target=automatic?{...v,gAutomatic:true}:v;
  target.gReload=force;
  const request=readCalendar(app,target,s),current=v.google;
- if(force&&!automatic&&v.name==='calendar'&&desk.querySelector('.gc-band'))redrawCalendar();
+ if(force&&!automatic&&(v.name==='calendar'&&desk.querySelector('.gc-band')||before?.enabled))redrawCalendar();
  const result=await request;
  if(v!==app.v||current!==v.google||v.date!==date||s.workspace!==app.s.workspace)return;
  v.google=result;
@@ -902,6 +902,9 @@ desk.ondrop=async e=>{
 window.addEventListener('hashchange',route);
 if(!example)bindCalendarSession(()=>app.s,()=>{
  const {v}=app;
+ calendarSync.observed({mode:'hidden'});
+ // A picker or a draft can outlive the current calendar request.
+ if(v.google?.enabled)v.google.events=[];
  v.gShowTitle=false;
  if(hasCalendar(v)||calendarPanel())refreshCalendar(true).catch(fault);
  else delete v.google;
