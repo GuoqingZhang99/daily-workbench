@@ -157,7 +157,7 @@ function navigation(){
     ${nav('项目','folder','projects',d.projects.length)}
     ${nav('目标与规划','goal','goals')}
     <h3>收集与回顾</h3>
-    ${nav('阅读与记录','records','books')}
+    ${nav('阅读与笔记','records','books')}
     ${nav('反馈','feedback','inbox',pending().length)}
     ${nav('复盘','review','report')}
     <h3>项目快捷入口</h3>
@@ -497,7 +497,7 @@ export function setup(cfg){
         <div class="actions">${tag(f.status==='待处理'?'标为跟进中':'移回待处理','track:'+id,'plain')+tag(f.taskId?'查看任务':'转为任务',f.taskId?'task:'+f.taskId:'convert:'+id,'primary')}</div>`);break;
       case 'track':f.status=f.status==='待处理'?'跟进中':'待处理';if(f.resolved)f.resolved=false;finish('已更新反馈状态');break;
       case 'convert':edit(null,f.projectId,f);break;
-      case 'books':modal('阅读与记录',`<div>${d.books.map(b=>list(b.title,'book:'+b.id,bookProgress(b),'book')).join('')}</div>${link('全部笔记','notes')}`);break;
+      case 'books':modal('阅读与笔记',`<div>${d.books.map(b=>list(b.title,'book:'+b.id,bookProgress(b),'book')).join('')}</div>${link('全部笔记','notes')}`);break;
       case 'book':modal(b.title,`<form><label>${!b.unit||b.unit==='页'?'已读页码':'阅读进度'}，共 ${b.pages||'—'} ${h(b.unit||'页')}<input autofocus type="number" name="page" min="0" ${b.pages?'max="'+b.pages+'"':''} required value="${b.page}"></label>${formEnd('更新阅读进度')}</form>${relatedProject(b)}`,v=>{b.page=+v.page;finish('已更新阅读进度')});break;
       case 'report':modal(dateText(s.day)+'　复盘',`<p>还有 ${rows('open').length} 项当日待办，已完成 ${rows('done').length} 项。</p><div>${rows('done').map(item).join('')||empty('当天没有完成记录。')}</div>`);break;
       default:hooks.action(cmd,id,control,e);

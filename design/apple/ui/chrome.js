@@ -90,8 +90,7 @@ function install(){
     $('#workspace-view').setAttribute('aria-label',name+'工作区');
     const home=$('#review-home');
     if(home&&!home.querySelector('svg')){
-      home.innerHTML=art('arrow',15)+'<span>工作台</span>';
-      describe(home,'返回工作台');
+      home.innerHTML=art('arrow',15)+'<span>返回原排版</span>';
     }
     const pane=visiblePane();
     for(const frame of document.querySelectorAll('body>iframe,#workspace-pane')){

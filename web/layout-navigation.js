@@ -85,7 +85,7 @@ export function openLayoutMenu(app,mode,enterLayout,workspacePane){
     <h3>${layout.name}${trial&&!live?'试用':''}操作</h3>${commands}
     <h3>工作</h3>
     ${quick('任务','jobs','tasks')}${quick('计划与日历','calendar','calendar')}${quick('项目','folder','projects')}
-    ${link('目标与规划','goal','#goals')}${quick('阅读与记录','records','records')}${link('复盘','review','#review')}
+    ${link('目标与规划','goal','#goals')}${quick('阅读与笔记','records','records')}${link('复盘','review','#review')}
     <h3>工作区</h3>
     ${link(sectionNames.panorama,'layout','#panorama')}${link(profile.title,'folder','#'+profile.route)}${link(sectionNames.fitness,'today','#fitness')}
     ${link(sectionNames.settings,'settings','#settings')}${action('工作台助手','sparkles','data-do="chat"')}

@@ -268,7 +268,10 @@ function taskRow(m,t){
     running?action('taskdialog',t.id,art('timer',16),'ah-check ah-timing','专注计时中 · 打开任务详情') :
     action('toggle',t.id,'<i></i>','ah-check'+(t.state==='doing'?' ah-doing':''),'完成 '+t.title);
   const when=tab==='late'?smallDate(t.due):start||estimate||'未排';
-  const deadline=t.due&&!finished&&t.due<=s.today;
+  // Same rule as the live layouts: only a deadline is coloured.
+  const overdue=t.due&&!finished&&t.due<s.today,dueToday=t.due===s.today&&!finished;
+  const brief=overdue?smallDate(t.due):when;
+  const briefTint=overdue?'ah-danger':dueToday?'ah-due-today':'';
   const timer=running?icon('timer',t.id,'stop','结束专注','ah-stop'):
     finished||s.busy?'':icon('timer',t.id,'play','开始专注 · '+t.title);
   const controls=`<span class="ah-flow-actions">${timer}${finished?
@@ -276,19 +279,19 @@ function taskRow(m,t){
   const title=narrow(t.title)+badges;
   if(m.daily){
     const entry=tab==='week'?m.weekly.get(t.id):null;
-    const label=finished?'完成':tab==='late'?'已逾期':entry&&entry.day!==m.day.d?smallDate(entry.day)||'本周':when;
+    const label=finished?'完成':tab==='late'||overdue?'已逾期':entry&&entry.day!==m.day.d?smallDate(entry.day)||'本周':when;
     const runningDot=t.state==='doing'?'<i class="ah-running-dot" title="进行中"></i>':'';
     return `<div ${attrs} class="ah-task ah-line ${finished?'ah-finished':''} ${running?'ah-working':''}" style="--ah-tone:${m.color(t)}">
       ${check}${action('taskdialog',t.id,title+runningDot,'ah-task-title',t.title)}
       ${scopeChip(p)}${stageCell(t,'ah-change-stage')}
-      ${action('taskdialog',t.id,h(label),'ah-when'+(t.due<s.today&&t.due&&!finished?' ah-danger':''),t.due?'截止 '+fmt(t.due):'查看任务日期')}
+      ${action('taskdialog',t.id,h(label),'ah-when '+briefTint,t.due?'截止 '+fmt(t.due):'查看任务日期')}
       <span class="ah-flow-actions">${timer}${stageButton(t,art('more',15))}</span></div>`;
   }
   if(m.digest){
     const expanded=m.v.atlasStep===t.id;
     return `<div ${attrs} class="ah-task ah-flow ${finished?'ah-finished':''} ${t.state==='doing'?'ah-doing':''}" style="--ah-tone:${m.color(t)}">
       ${check}<button type="button" data-atlas="step:${h(t.id)}" class="ah-task-title" title="${h(t.title)}" aria-expanded="${expanded}">${title}</button>
-      ${projectChip(p)}${stageCell(t,'ah-flow-state')}<small class="ah-when ${deadline?'ah-danger':''}">${h(when)}</small>
+      ${projectChip(p)}${stageCell(t,'ah-flow-state')}<small class="ah-when" title="${t.due?'截止 '+fmt(t.due):'未设置截止日期'}"><span class="${briefTint}">${h(brief)}</span></small>
       ${controls}
       ${expanded?inlineTask(m,t,p):''}
     </div>`;
@@ -296,10 +299,10 @@ function taskRow(m,t){
   return `<div ${attrs} class="ah-task ${finished?'ah-finished':''}" style="--ah-tone:${m.color(t)}">
     ${check}${action('taskdialog',t.id,narrow(t.title)+badges,'ah-task-title',t.title)}
     ${projectChip(p)}${stageCell(t)}
-    <small class="ah-when ${deadline?'ah-danger':''}" title="${t.due?'截止 '+fmt(t.due):'未设置截止日期'}">
-      <span class="ah-short">${h(when)}</span><span class="ah-wide">${h(start||'未排')}</span>
+    <small class="ah-when" title="${t.due?'截止 '+fmt(t.due):'未设置截止日期'}">
+      <span class="ah-short ${briefTint}">${h(brief)}</span><span class="ah-wide">${h(start||'未排')}</span>
     </small><small class="ah-wide">${h(estimate||'未估')}</small>
-    <small class="ah-wide ${deadline?'ah-danger':''}">${h(smallDate(t.due)||'未定')}</small>${controls}</div>`;
+    <small class="ah-wide ${overdue?'ah-danger':dueToday?'ah-soon':''}">${h(smallDate(t.due)||'未定')}</small>${controls}</div>`;
 }
 function capture({v,lists,daily,digest}){
   // app.js owns submission, daily commitments and privacy defaults.

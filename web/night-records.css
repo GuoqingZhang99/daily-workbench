@@ -241,7 +241,7 @@ body[data-screen=review] main{padding-top:16px}
 :root[data-wb-surface=dark] #chat .ai-pick-head #context-select{background:transparent}
 :root[data-wb-surface=dark] #chat .btn.outline{background:var(--wb-panel);border-color:var(--wb-stroke);color:var(--wb-ink)}
 :root[data-wb-surface=dark] #chat .btn.outline:hover{background:var(--wb-chosen);color:var(--wb-fg)}
-:root[data-wb-surface=dark] #chat #ask-form button[type=submit]:disabled{
+:root[data-wb-surface] #chat #ask-form button[type=submit]:disabled{
   background:var(--wb-soft);color:var(--wb-dim);opacity:1;cursor:not-allowed
 }
 :root[data-wb-surface=dark] #toast .bin-undo{color:var(--wb-done)}

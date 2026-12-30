@@ -1,14 +1,19 @@
 import {layouts,layoutById} from './layout-catalog.js';
 import {workspaceProfile as profile} from './workspace-profile.js';
 
-export const defaults=[
-  ['tasks','任务','jobs'],['calendar','计划与日历','calendar'],['projects','项目','projects'],
-  ['goals','目标与规划','goal'],['records/cards','阅读与笔记','records'],['fitness','健身','training'],['feedback','反馈','feedback'],
-  ['review','复盘','review'],['panorama','全景工作区','overview'],[profile.route,profile.title,'layout'],
-  ['database',profile.labels.database,'database'],['trash','回收站','repeat'],['settings','设置与数据','settings']
+// The default rail keeps this order. A rail the user has edited is stored as
+// their own flat list and never picks up these groups.
+export const groups=[
+  {name:'日常',links:[['tasks','任务','jobs'],['calendar','计划与日历','calendar'],['projects','项目','projects'],['feedback','反馈','feedback']]},
+  {name:'记录',links:[['records/cards','阅读与笔记','records'],['fitness','健身','training'],['review','复盘','review']]},
+  {name:'规划',links:[['goals','目标与规划','goal']]},
+  {name:'更多',folded:true,links:[['panorama','全景工作区','overview'],[profile.route,profile.title,'layout'],
+    ['database',profile.labels.database,'database']]},
+  {name:'',links:[['trash','回收站','repeat'],['settings','设置与数据','settings']]}
 ];
+export const defaults=groups.flatMap(group=>group.links);
 export const optional=[
-  ['calendar/planner','周排期','calendar'],['records','阅读与记录','book'],['periods','复盘中心','today'],
+  ['calendar/planner','周排期','calendar'],['records','阅读与笔记 · 列表','book'],['periods','复盘中心','today'],
   ['monitor',profile.labels.monitor,'goal'],['domains',profile.labels.domains,'records'],['rules',profile.labels.rules,'rules'],
   ...layouts.map(m=>['home/'+m.id,'工作台 · '+m.name,'layout'])
 ];
@@ -232,8 +237,18 @@ export function mountWorkspace({rail,activeLayout,month}){
   const clock=document.querySelector('body > header .clock'),label=clock?.querySelector('span');
   const homeLabel=label?.textContent,homeHint=clock?.title;
   const home=document.createElement('button');
-  home.id='review-home';home.type='button';home.textContent='工作台';
-  home.title=example?'返回示例工作台':'返回个人工作台';home.setAttribute('aria-label',home.title);
+  home.id='review-home';home.type='button';home.innerHTML='<span>返回原排版</span>';
+  // Eight layout tabs belong to the home view. On a section page they wait
+  // behind one button, next to the way back to the layout in use.
+  const chooser=document.createElement('button');
+  chooser.id='review-layouts';chooser.type='button';chooser.textContent='切换排版';
+  nav.id||='layout-tabs';chooser.setAttribute('aria-controls',nav.id);
+  function chooseLayout(on){
+    document.body.classList.toggle('choosing-layout',on);
+    chooser.setAttribute('aria-expanded',String(on));
+    chooser.title=on?'收起八套排版':'选择另一套排版';
+  }
+  chooseLayout(false);
   const calendar=document.createElement('button');
   calendar.id='live-calendar';calendar.type='button';calendar.textContent=example?'示例日历':'个人日历';
   calendar.title='在这里打开'+library+'的计划与日历';
@@ -247,7 +262,7 @@ export function mountWorkspace({rail,activeLayout,month}){
   document.body.append(view);
   const status=view.querySelector('#workspace-status'),retry=view.querySelector('button');
   let pane,ready=false,route='',pending='',initial='',timeout,focus,calendarStart;
-  let homeDay;
+  let homeDay,shown='';
   const initialView=mountViewSwitch({rail,activeLayout,currentPane:()=>pane,currentDay:()=>homeDay?.date});
   calendarStart=initialView?.calendar;
   let sectionStart=initialView?.section;
@@ -270,9 +285,15 @@ export function mountWorkspace({rail,activeLayout,month}){
       a.removeAttribute('target');a.removeAttribute('referrerpolicy');
       a.querySelector('span + svg')?.remove();
       a.dataset.route=key;
-      if(key===route)a.setAttribute('aria-current','page');
-      else a.removeAttribute('aria-current');
+      if(key===route){
+        a.setAttribute('aria-current','page');
+        // Reveal the open page once. The user may then fold the group again.
+        const fold=a.closest('details');
+        if(fold&&shown!==route)fold.open=true;
+        shown=route;
+      }else a.removeAttribute('aria-current');
     }
+    if(!route)shown='';
     if(route){
       document.title=library+' · '+workspaceTitle(route,location.hash.slice(1));
       if(pane)pane.title=document.title;
@@ -284,7 +305,7 @@ export function mountWorkspace({rail,activeLayout,month}){
     if(!route)return;
     address();
     clearTimeout(timeout);
-    route=pending='';view.hidden=true;home.remove();
+    route=pending='';view.hidden=true;home.remove();chooser.remove();chooseLayout(false);
     if(label){label.textContent=homeLabel;clock.title=homeHint}
     document.title=document.querySelector('body > iframe.show')?.title||
       (document.documentElement.hasAttribute('data-live-desk')?'日常工作台':'试用排版')+' · '+layoutById.get(activeLayout()).name;
@@ -361,7 +382,9 @@ export function mountWorkspace({rail,activeLayout,month}){
     if(!calendarRoute(route)&&homeDay)month?.update(homeDay);
     address(workspaceBookmark(key)||section);
     view.hidden=false;
-    if(!home.isConnected)(again||calendar).after(home);
+    if(!home.isConnected)nav.before(home,chooser);
+    chooseLayout(false);
+    home.title='返回'+layoutById.get(activeLayout()).name;home.setAttribute('aria-label','返回原排版 · '+layoutById.get(activeLayout()).name);
     document.body.classList.add('workspace-active');
     sync();
     if(!supported){message('当前版本需刷新浏览器才能在这里切换。刷新前请先保存当前编辑。');return}
@@ -486,6 +509,14 @@ export function mountWorkspace({rail,activeLayout,month}){
   rail.querySelector('#review-desk').onclick=()=>{dismissNarrow();close()};
   calendar.onclick=()=>{dismissNarrow();open('calendar')};
   home.onclick=()=>close();
+  chooser.onclick=()=>{
+    chooseLayout(chooser.getAttribute('aria-expanded')!=='true');
+    if(document.body.classList.contains('choosing-layout'))nav.querySelector('a[aria-current=page]')?.focus();
+  };
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||!document.body.classList.contains('choosing-layout')||document.querySelector('dialog[open]'))return;
+    chooseLayout(false);chooser.focus();
+  });
   retry.onclick=()=>load(initial||route);
   nav.addEventListener('click',event=>{
     const a=event.target.closest('a[href]');

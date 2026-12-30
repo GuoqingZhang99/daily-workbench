@@ -50,6 +50,8 @@ body[data-screen=home] .main main:has(> .atlas-home[data-home=daily]){padding-in
 .atlas-home .ah-ruler{display:flex;gap:15px;font-size:11.5px;color:var(--ah-muted);margin:5px 0;padding:2px 1px;min-height:41px}
 .ah-ruler>span:first-child{white-space:nowrap;display:flex;align-items:center;gap:6px}
 .ah-ruler time,.atlas-home .ah-danger{color:#b4402d}
+.atlas-home .ah-soon{color:var(--wb-warm,#985416)}
+.atlas-home .ah-due-today::after{content:"";display:inline-block;width:5px;height:5px;margin-left:4px;border-radius:50%;background:var(--wb-warm,#985416);vertical-align:2px}
 .ah-ruler time{font-weight:600}
 .ah-track{flex:1;position:relative;height:10px;background:var(--ah-soft);border:1px solid var(--ah-line);border-radius:3px;margin:12px 3px 0}
 .ah-ticks{position:absolute;left:0;top:-17px;display:flex;justify-content:space-between;width:100%;font-size:11px}

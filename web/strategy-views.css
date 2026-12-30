@@ -32,6 +32,10 @@
 .strategy-views .sv-count{display:inline-grid;place-items:center;min-width:18px;background:#f1f3f7;padding:0 5px;font:550 11px/18px "Segoe UI",sans-serif;color:#57677c;border-radius:5px}
 .strategy-views .sv-dot{height:7px;width:7px;display:inline-block;border-radius:2px;background:var(--sv-tone)}
 .strategy-views .sv-red{color:var(--sv-red)}
+.strategy-views .sv-soon{color:var(--wb-warm,#985416)}
+/* Where a deadline does not fit, a dot beside the time keeps its colour. */
+.sv-task{--sv-dot:5px}
+.sv-task .sv-row-tools{order:2}
 .strategy-views :is(.sv-head,.sv-tools,.sv-header,.sv-tabs,.sv-summary,.sv-quick,.sv-group,.sv-quadrant-head,.sv-filtered,.sv-task,.sv-row-tools,.sv-chart-key,.sv-feedback,.sv-book,.sv-totals,.sv-timer,.sv-caption){display:flex;align-items:center}
 .strategy-views .sv-head{gap:5px;padding:11px 0 10px}
 .strategy-views .sv-head h1{font-size:22px;font-weight:700;line-height:1.28;margin:0 5px 0 0;color:var(--sv-ink);white-space:nowrap;letter-spacing:0}
@@ -199,7 +203,8 @@
 .sv-event.sv-past>span{background:#f2f4f9;border-color:#acb6ca;color:#5c6d83}
 .sv-event.sv-past .sv-cut{text-decoration:line-through}
 .sv-event.sv-current>span{box-shadow:inset 0 0 0 1px var(--sv-blue)}
-.sv-task.sv-future .sv-task-title svg,.sv-task.sv-future .sv-due{display:none}
+.sv-task.sv-future .sv-task-title svg,.sv-task.sv-future .sv-due:not(.sv-red,.sv-soon){display:none}
+.sv-task.sv-future .sv-due:is(.sv-red,.sv-soon){order:1;flex:none;font-size:0;width:var(--sv-dot);height:var(--sv-dot);border-radius:50%;background:currentColor}
 @container svsection (max-width:270px){
  .sv-task.sv-future .sv-owner{display:none}
  .sv-task.sv-future{gap:3px}
@@ -260,7 +265,7 @@
  [data-sv-view=timeline] .sv-list .sv-task-title{flex:1 0 102px}
 }
 @container svsection (max-width:405px){
- [data-sv-view=timeline] .sv-list .sv-due{display:none}
+ [data-sv-view=timeline] .sv-list .sv-due{order:1;flex:none;font-size:0;width:var(--sv-dot);height:var(--sv-dot);border-radius:50%;background:currentColor}
 }
 @container svsection (max-width:355px){
  .strategy-views .sv-stage:not(.sv-lead .sv-stage) span{display:none}
@@ -273,7 +278,8 @@
  .strategy-views .sv-switch button{font-size:11.5px;padding-inline:5px}
  .strategy-views .sv-project-line{grid-template-columns:7px minmax(0,1fr) minmax(0,1fr) 36px 27px;gap:5px}
  [data-sv-view=timeline] .sv-project-line{grid-template-columns:21px minmax(0,1fr) minmax(0,1fr) 32px 25px 36px;gap:4px}
- .sv-summary small,.sv-task .sv-due{display:none}
+ .sv-summary small,.sv-task .sv-due:not(.sv-red,.sv-soon){display:none}
+ .sv-task .sv-due:is(.sv-red,.sv-soon){order:1;flex:none;font-size:0;width:var(--sv-dot);height:var(--sv-dot);border-radius:50%;background:currentColor}
  .sv-task .sv-owner{max-width:68px}
  .strategy-views .sv-quick select{max-width:70px}
 }
@@ -302,7 +308,8 @@
  .sv-quadrant-head{min-height:30px}
  .sv-task{min-height:max(33px,var(--sv-row))}
  .sv-task.sv-matrix .sv-task-title{font-size:13px}
- .sv-task .sv-due{display:none}
+ .sv-task .sv-due:not(.sv-red,.sv-soon){display:none}
+ .sv-task .sv-due:is(.sv-red,.sv-soon){order:1;flex:none;font-size:0;width:var(--sv-dot);height:var(--sv-dot);border-radius:50%;background:currentColor}
  .sv-task .sv-owner{max-width:70px}
  .strategy-views .sv-row-tools .sv-icon{width:27px;height:30px}
  .sv-section{--sv-grip-size:17px}
@@ -344,7 +351,8 @@
  .strategy-views .sv-quick input{grid-column:1/3;grid-row:1;width:100%;background:#f6f7f9}
  .strategy-views .sv-quick select{max-width:100%;width:100%}
  .strategy-views .sv-quick button{grid-column:3;grid-row:1}
- .sv-task .sv-owner,.sv-lead-copy .sv-red,.sv-task-title svg{display:none}
+ .sv-task .sv-owner,.sv-task-title svg{display:none}
+ .sv-lead-copy :is(.sv-red,.sv-soon){flex:none;font-size:0;width:var(--sv-dot);height:var(--sv-dot);border-radius:50%;background:currentColor}
  .sv-task .sv-row-tools{gap:0}
  .sv-lead-copy>div{flex-wrap:wrap}
  .strategy-views .sv-project-line{grid-template-columns:7px minmax(0,1fr) 41px 31px;gap:5px}

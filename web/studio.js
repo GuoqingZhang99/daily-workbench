@@ -175,7 +175,7 @@ export function look(){
 }
 const destinations=[
   ['home','今天','home'],['tasks','任务与看板','jobs'],['calendar/planner','周排期','calendar'],['projects','项目','folder'],['goals','目标规划','goal'],
-  ['records/cards','卡片工作区','records'],['records','阅读与记录','book'],['feedback','反馈','feedback'],['review','复盘','review'],
+  ['records/cards','阅读与笔记','records'],['records','阅读与笔记 · 列表','book'],['feedback','反馈','feedback'],['review','复盘','review'],
   ['home/atlas','分区总台','layout'],['fitness',sectionNames.fitness,'today'],['panorama',sectionNames.panorama,'layout'],
   [profile.route,profile.title,'folder'],['domains',sectionNames.domains,'life'],['monitor',sectionNames.monitor,'monitor'],['periods',sectionNames.periods,'today'],
   ['database',sectionNames.database,'database'],['rules',sectionNames.rules,'rules'],['trash',sectionNames.trash,'repeat'],

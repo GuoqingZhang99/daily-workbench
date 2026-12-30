@@ -251,7 +251,7 @@ main[data-wb-layout]:not([data-wb-palette=original]){
  color:var(--wb-done)!important;background-color:var(--wb-confirm)!important
 }
 :root[data-wb-surface=dark] :is(.ah-event time,.event time,.wh-gap time,.wh-event time,.slot time,.gap time,.wh-task small,.wh-project .wh-next,.project-key,.state-indicator,.gutter,.due,.sv-task .sv-time,.goals .hint,.slot .time,.goal-hint){color:var(--wb-dim)}
-:root[data-wb-surface=dark] :is(.ah-labels,.p-labels,.column-names,.grid-line.labels,.sv-switch,.strip,.day-strip,.week,.quick input,.filtered,.wh-strip,.sv-quadrant:first-child,.q:first-child,.sv-quick input,.wh-switch,.tv-grid-head,.tv-tree-head){
+:root[data-wb-surface=dark] :is(.ah-labels,.p-labels,.column-names,.grid-line.labels,.sv-switch,.strip,.day-strip,.week,.quick input,.filtered,.wh-strip,.sv-quadrant:first-child,.qs>.q:first-child,.sv-quick input,.wh-switch,.tv-grid-head,.tv-tree-head){
  background-color:var(--wb-soft);border-color:var(--wb-rule)
 }
 :root[data-wb-surface=dark] :is(.ah-task,.ah-project,.ah-note,.ah-inbox,.ah-book,.tv-tree-task,.tv-grid-task,.tv-children,.wh-task,.wh-project,.wh-resource,.sv-task,.task-row,.note-row,.feed-row,.project-row,.book-row,.task,.grid-line,.receipt,.filter,.day-summary,#quick,.sec,.slot,.style-row,.event,.panel-inner,.record,.wh-gap,.week,.sv-project,.tv-summary,.taskrows,.cap,.actions,.cover,.pane){
@@ -320,7 +320,7 @@ main[data-wb-layout]:not([data-wb-palette=original]){
  border-color:var(--wb-rule)
 }
 :root[data-wb-surface=dark] :is(.sv-gap,.wh-gap,.gap,.slot) ::after,:root[data-wb-surface=dark] :is(.sv-gap,.wh-gap,.gap)::after{border-color:var(--wb-stroke)}
-:root[data-wb-surface=dark] :is(.gap,.wh-gap,.sv-gap,.sl.g .sb .m,.tabs .tb[aria-pressed=true],.nav.here svg,.nav-row[aria-current] svg,.navs [aria-pressed=true] svg){color:var(--wb-fg)!important}
+:root[data-wb-surface=dark] :is(.gap:not([class^="s-"]),.wh-gap,.sv-gap,.sl.g .sb .m,.tabs .tb[aria-pressed=true],.nav.here svg,.nav-row[aria-current] svg,.navs [aria-pressed=true] svg){color:var(--wb-fg)!important}
 :root[data-wb-surface=dark] :is(.lane.running,.state-进行中,.state-indicator[data-state="进行中"],.wh-agenda .wh-fit,.panel-inner .status-select[data-value="进行中"]){color:var(--wb-done);background-color:var(--wb-confirm)}
 :root[data-wb-surface=dark] :is(.lane.waiting,.state-等待,.state-indicator[data-state="等待"],.panel-inner .status-select[data-value="等待"]){color:var(--wb-warm);background-color:var(--wb-caution)}
 :root[data-wb-surface=dark] :is(.task-list,.slot,.heading,.quick-entry,.workspace,h2) em{color:var(--wb-dim);background:var(--wb-stroke)}

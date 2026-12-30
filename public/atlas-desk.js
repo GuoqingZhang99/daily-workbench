@@ -268,7 +268,7 @@ function menu(transaction=false){
     ${nav('list:agenda','计划与日历','calendar')}${nav('list:progress','项目','projects',d.projects.length)}
     ${nav('goals','目标与规划','goal')}
     <h3>收集与回顾</h3>
-    ${nav('library','阅读与记录','records')}${transaction?'':nav('list:inbox','反馈','feedback',feedbacks().length)}
+    ${nav('library','阅读与笔记','records')}${transaction?'':nav('list:inbox','反馈','feedback',feedbacks().length)}
     ${nav('review','复盘','review')}
     <h3>工作区</h3>
     ${nav('search','全部资料库','database')}${nav('layout','分区布局','layout')}${nav('theme','本模板外观','theme')}
@@ -393,7 +393,10 @@ function check(t){
 const projectButton=(id,cls='')=>id?`<button type="button" class="project-tag ${cls}" title="${h(titleOf(id))}" data-key="p:${id}">${dot(id)}<span>${h(compactName(id))}</span></button>`:'<small class="project-tag">独立</small>';
 const titleButton=(action,name,cls='',extra='')=>`<button type="button" data-key="${action}" class="row-title ${cls}" title="${h(name)}"><span>${h(name)}</span>${extra}</button>`;
 function taskRow(t,flat=false) {
-  const hot=t.due===d.today&&!t.done;
+  // Colour marks a deadline only: red when overdue, amber when due today. A
+  // planned date or a clock time stays neutral, with a dot when due today.
+  const tint=late(t)?'red':t.due===d.today&&!t.done&&t.state!=='已取消'?'soon':'';
+  const shown=d.live&&onDay(t,v.date)?v.date:keyDate(t);
   const time=taskTime(t),date=late(t)?short(t.due):time||estimateText(t);
   const badges=Object.entries(markers).filter(([key])=>t[key]).map(([,m])=>
     `<span class="${m.badge}" role="img" aria-label="${m.name}" title="${m.name}">${glyph(m.icon,13)}</span>`);
@@ -417,8 +420,8 @@ function taskRow(t,flat=false) {
     ${check(t)}${mode==='flow'?`<button type="button" class="row-title" data-key="step:${t.id}" aria-expanded="${expanded}" title="${h(t.title)}"><span>${h(t.title)}</span>${badge}</button>`:titleButton('t:'+t.id,t.title,'',badge)}
     ${!flat?projectButton(t.projectId):''}
     ${!flat?`<button type="button" class="status row-status ${stateOf(t)[0]==='question'?'wait':''}" data-key="rowState:${t.id}" ${stageAttributes(t)}>${stateOf(t)[1]}</button>`:''}
-    <small class="when ${late(t)||hot?'red':''}" title="${t.due?'截止 '+short(t.due):'未设截止日'}">${flat?(isPaused(t)?t.state:dateLabel(d.live&&onDay(t,v.date)?v.date:keyDate(t))):`<span class="compact-when">${date}</span><span class="wide-when">${time||'未排'}</span>`}</small>
-    ${!flat?`<small class="wide-data">${estimateText(t)}</small><small class="wide-data ${late(t)||hot?'red':''}">${t.due?short(t.due):'未定'}</small>`:''}
+    <small class="when ${flat&&!isPaused(t)&&shown===t.due?tint:''}" title="${t.due?'截止 '+short(t.due):'未设截止日'}">${flat?(isPaused(t)?t.state:dateLabel(shown)):`<span class="compact-when ${late(t)?'red':tint?'due-today':''}">${date}</span><span class="wide-when">${time||'未排'}</span>`}</small>
+    ${!flat?`<small class="wide-data">${estimateText(t)}</small><small class="wide-data ${tint}">${t.due?short(t.due):'未定'}</small>`:''}
     <div class="task-tools">${!flat&&actionable(t)?action:''}${taskMore(t)}</div>
     ${quick}
   </div>`;
@@ -1074,7 +1077,7 @@ function openPage(key,remember=true){
     case 'switchFocus':switchFocus(id);break;
     case 'review':review();break;
     case 'goals':openPanel('目标与规划',d.goals.map(g=>`<div class="goal">${btn('g:'+g.id,g.title,'goal','sublink')}${rows(d.plans.filter(l=>l.goalId===g.id),'l',l=>d.projects.filter(p=>p.planId===l.id).length+' 个项目')}</div>`).join(''));break;
-    case 'library':openPanel('阅读与记录',sub('继续阅读')+d.books.map(bookRow).join('')+sub('笔记')+notes().map(noteRow).join(''));break;
+    case 'library':openPanel('阅读与笔记',sub('继续阅读')+d.books.map(bookRow).join('')+sub('笔记')+notes().map(noteRow).join(''));break;
     case 'read':openPanel('阅读进度',`<form data-form="read" data-id="${id}"><h3>${h(book(id).title)}</h3>
       <label>当前页码${book(id).pages?'，共 '+book(id).pages+' 页':''}<input name="page" type="number" value="${book(id).page}" min="0" ${book(id).pages?'max="'+book(id).pages+'"':''} required></label>
       ${formEnd('保存进度')}</form>`,{focus:'input'});break;

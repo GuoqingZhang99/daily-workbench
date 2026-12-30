@@ -1,4 +1,4 @@
-# Daily Workbench v0.7.0 · 安装要求与版本兼容
+# Daily Workbench v0.7.1 · 安装要求与版本兼容
 
 [项目首页](README.md) · [使用指南](docs/USER_GUIDE.md) · [功能验收](docs/ACCEPTANCE.md)
 

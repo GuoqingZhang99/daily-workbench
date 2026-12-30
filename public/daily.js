@@ -129,7 +129,7 @@ function row(t){
     <button type="button" data-act="task" data-id="${t.id}" class="task-name" title="${h(t.title)}"><span class="daily-title">${h(t.title)}</span>${t.state==='进行中'?'<span class="running"></span>':''}${markerIcons(t)}</button>
     <button type="button" class="project-key" data-act="scope" data-id="${h(p?.id||'independent')}" title="筛选 · ${h(p?.title||'独立任务')}">${mark(p)}<span>${h(p?.title?.split(' · ')[0]||'独立')}</span></button>
     <button type="button" class="state-indicator" data-act="status" data-id="${t.id}" title="更改状态" data-state="${h(t.state)}" ${stageAttributes(t)}>${h(stageLabel(t))}</button>
-    <button type="button" data-act="task" data-id="${t.id}" class="due ${flag?'red':''}" title="${h(t.due?'截至 '+t.due:'未定期限')}">${h(dayLabel)}</button>
+    <button type="button" data-act="task" data-id="${t.id}" class="due ${flag?'red':t.due===d.today&&!t.done&&t.state!=='已取消'?'due-today':''}" title="${h(t.due?'截至 '+t.due:'未定期限')}">${h(dayLabel)}</button>
     <span class="task-ops">${focusButton(t)}${icon('status','任务状态与操作 '+t.title,t.id,'more','more',15)}</span>
   </div>`;
 }
@@ -417,7 +417,7 @@ function detailTask(id,slotId=''){
    const time=s?.start||taskTime(item);
    return `${breadcrumb(p)}<h3>${h(item.title)}</h3>
    <div class="statline">${stateControl(item)}<span>${dailyLabel(s?.date||displayDay(item))} ${time}</span><span>${s?slotMinutes(s)+' 分钟':estimateLabel(item,' 分钟')}</span>
-   ${item.due?`<span class="${item.due<d.today&&!item.done?'red':''}">截止 ${shortDate(item.due)}</span>`:''}</div>
+   ${item.due?`<span class="${item.done?'':item.due<d.today?'red':item.due===d.today?'soon':''}">截止 ${shortDate(item.due)}</span>`:''}</div>
    ${item.note?`<p>${h(item.note)}</p>`:''}${taskActions(item)}
    ${active(item)?btn('slot',time?'调整日程':'加入日程',id,'sublink','calendar'):''}
    ${active(item)&&p?p.nextId!==id?btn('promote','设为项目下一项',id,'sublink','flag'):'<small class="next-mark">项目下一项</small>':''}

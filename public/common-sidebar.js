@@ -1,7 +1,7 @@
 import {art} from './icons.js';
 import {layoutById,layoutAtAddress} from './layout-catalog.js';
 import {mountRailEditor} from './rail-editor.js';
-import {calendarDay,defaults,optional,mountWorkspace} from './workspace-switch.js';
+import {calendarDay,groups,optional,mountWorkspace} from './workspace-switch.js';
 
 const head=document.querySelector('body > header');
 const example=document.documentElement.hasAttribute('data-example-desk');
@@ -227,7 +227,15 @@ function install(){
     '<footer></footer>';
   const refresh=describeRail(rail);
   const container=rail.querySelector('.review-links'),button=rail.querySelector('#review-edit');
-  container.append(...defaults.map(link));
+  for(const group of groups){
+    if(!group.folded){
+      const title=document.createElement(group.name?'h3':'hr');
+      title.textContent=group.name;container.append(title,...group.links.map(link));
+      continue;
+    }
+    const fold=document.createElement('details'),title=document.createElement('summary');
+    title.textContent=group.name;fold.append(title,...group.links.map(link));container.append(fold);
+  }
   const extra=optional.map(link);
   const changeMode=()=>{
     const mode=activeLayout();

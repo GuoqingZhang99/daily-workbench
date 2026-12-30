@@ -162,6 +162,8 @@ h1{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:.01em;margin-r
 .drop-summary .sublink{margin-left:auto}
 .when{justify-self:center}
 .red,.error{color:var(--bad)}
+.soon{color:var(--warm,#8f5a10)}
+.due-today::after{content:"";display:inline-block;width:5px;height:5px;margin-left:4px;border-radius:50%;background:var(--warm,#8f5a10);vertical-align:2px}
 .doing .status{color:#137666}
 .wait,.pending{color:#985821}
 .play svg{stroke-width:1.7}

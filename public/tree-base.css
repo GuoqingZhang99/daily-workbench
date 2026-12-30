@@ -248,3 +248,6 @@ dialog .navs button{width:100%}
   .pills{gap:8px}.pills button{gap:3px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+/* Night: an unfinished track stays darker than its finished part. */
+:root[data-wb-surface=dark] .meter{background:var(--wb-stroke)!important}
+:root[data-wb-surface=dark] :is(.grid-line,.proj-grid){border-color:var(--wb-rule)}

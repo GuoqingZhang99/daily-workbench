@@ -86,7 +86,7 @@ export function quickPanel(app,kind){
   const chosen=buttons.find(b=>b[0]===kind);
   if(!chosen||kind==='home')return;
   const day=v.date||s.today;
-  const titles={tasks:'任务',projects:'项目进展',calendar:'当日日程',records:'阅读与记录'};
+  const titles={tasks:'任务',projects:'项目进展',calendar:'当日日程',records:'阅读与笔记'};
   const pages={tasks:'tasks',projects:'projects',calendar:'calendar',records:'records/cards'};
   const all=s.byKind.task,work=all.filter(active);
   const scheduled=s.activeSlots.filter(t=>t.day===day);

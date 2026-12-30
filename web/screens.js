@@ -235,7 +235,7 @@ function records(s,v){
   const tab=v.tab||'all';
   const cards=v.id==='cards';
   const title=`<div class="record-head"><header class="page-head">
-    <h1>${cards?'阅读与笔记':'阅读与记录'}</h1>
+    <h1>阅读与笔记</h1>
     <div class="sd-library-switch" role="navigation" aria-label="切换阅读视图">
       <a ${cards?'':'class="on" aria-current="page"'} href="#records">${I('list',15)}全部记录</a>
       <a ${cards?'class="on" aria-current="page"':''} href="#records/cards">${I('peek',15)}卡片工作区</a>

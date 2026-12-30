@@ -103,4 +103,4 @@ export function projectInfo(s,p){
 export const stateChoices=i=>i.kind==='task'?Object.keys(stages):i.kind==='book'?['unread','reading','done','paused']:['planned','active','paused','done','cancelled'];
 export const relationTitles={related:'关联',supports:'支持',responds:'反馈跟进',depends:'前置'};
 export {goalTotals as totals} from './goal-model.js';
-export const sectionNames={home:'今天',tasks:'任务',calendar:'计划与日历',projects:'项目',goals:'目标与规划',records:'阅读与记录',feedback:'反馈',review:'复盘',settings:'设置与数据',assistant:'助手',[profile.route]:profile.title,...profile.labels,periods:'复盘中心',record:'记录详情',trash:'回收站',panorama:'全景工作区',fitness:'健身'};
+export const sectionNames={home:'今天',tasks:'任务',calendar:'计划与日历',projects:'项目',goals:'目标与规划',records:'阅读与笔记',feedback:'反馈',review:'复盘',settings:'设置与数据',assistant:'助手',[profile.route]:profile.title,...profile.labels,periods:'复盘中心',record:'记录详情',trash:'回收站',panorama:'全景工作区',fitness:'健身'};

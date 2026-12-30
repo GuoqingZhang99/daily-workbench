@@ -117,8 +117,8 @@ function taskRow(m,t,mode='list',date=''){
    draggable="${activeTask}" ${compact&&activeTask?'title="拖到象限或按 Alt + Shift + 方向键调整标记。Shift + 左右键移动日计划，Alt + Enter 安排时段。"':''} style="--sv-tone:${m.color(t)};--sv-position:${100*(col+.5)/6}%">
    ${grab(t.title,activeTask)}${check(t)}
    ${lead?`<div class="sv-lead-copy">${titleButton}<div>${owner}${stageButton}<small>${svg('clock',12)} ${slot?slot.time+' 至 '+clock(minute(slot.time)+slot.minutes):durationLabel}</small>
-     ${due?`<small class="sv-red">${t.due===m.s.today?'今天到期':'已逾期'}</small>`:''}</div></div>`:
-     `${titleButton}${!compact&&(due||!m.timeline&&t.due)?`<small class="${due?'sv-red ':''}sv-due">${t.due===m.s.today?'今天到期':short(t.due)+' 到期'}</small>`:''}
+     ${due?`<small class="${t.due===m.s.today?'sv-soon':'sv-red'}" title="截止 ${short(t.due)}">${t.due===m.s.today?'今天到期':'已逾期'}</small>`:''}</div></div>`:
+     `${titleButton}${!compact&&(due||!m.timeline&&t.due)?`<small class="${due?(t.due===m.s.today?'sv-soon ':'sv-red '):''}sv-due" title="截止 ${short(t.due)}">${t.due===m.s.today?'今天到期':short(t.due)+' 到期'}</small>`:''}
      ${owner}${stageButton}
      <small class="sv-time" title="${h(dueLabel(t))}">${date?short(date):compact?durationLabel:when}</small>`}
    <span class="sv-row-tools">

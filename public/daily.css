@@ -27,6 +27,8 @@ h2,h3,strong,button span,.record,.receipt,.task-name,p,blockquote,.btn{min-width
 .skip{position:fixed;top:-60px;left:8px;background:white;padding:8px;z-index:3}
 .skip:focus{top:5px}
 .red,.error:not(:empty){color:var(--red)}
+.soon{color:var(--warm,#8f5a10)}
+.due-today::after{content:"";flex:none;width:5px;height:5px;margin-left:4px;border-radius:50%;background:var(--wb-warm,#8f5a10)}
 .quiet{font-size:12px;text-align:center;padding:14px 5px;color:var(--muted)}
 .ic{width:26px;height:26px;min-height:26px;padding:0;flex:none;color:var(--muted)}
 .prev svg{transform:rotate(180deg)}
@@ -366,3 +368,7 @@ main.compact{--row:29px;--event:33px;--scale:13px}
 .daily-watch{white-space:nowrap;font-variant-numeric:tabular-nums}
 .event .daily-watch b{font:inherit}
 @media(max-width:385px){.task{grid-template-columns:18px minmax(0,1fr) 20% 36px 45px;gap:2px}.task .project-key span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+/* Night: an unfinished track stays darker than its finished part. */
+:root[data-wb-surface=dark] .bar{background:color-mix(in srgb,var(--tone) 16%,var(--wb-stroke))}
+:root[data-wb-surface=dark] .p-title i.project-color{background:var(--t)!important}
+:root[data-wb-surface=dark] .task .check:not(.yes){background:transparent!important;border-color:#8292aa}

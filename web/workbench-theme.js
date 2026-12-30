@@ -28,7 +28,9 @@ function paint(root,palette,mode,dark){
   root.dataset.wbPalette=palette;
   root.dataset.wbMode=mode;
   root.dataset.wbSurface=dark?'dark':'light';
-  root.toggleAttribute('data-wb-tinted',dark||palette!=='original');
+  // Section pages share one accent in daylight too. The eight layouts keep
+  // their own daylight colours when the original palette is selected.
+  root.toggleAttribute('data-wb-tinted',dark||palette!=='original'||location.pathname==='/workspace-pane.html');
 }
 
 function createPicker(){

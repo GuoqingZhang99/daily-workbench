@@ -457,3 +457,29 @@
     backdrop-filter:none;
   }
 }
+
+/* On a section page the layout tabs open from the switch beside the way back. */
+:root[data-apple-shell] #apple-chrome #review-layouts{
+  order:3;flex:none;height:32px;padding:0 11px;font-size:13px;color:var(--apple-mid);
+  background:transparent;border:0;border-radius:20px;box-shadow:0 0 0 .5px var(--apple-edge)
+}
+:root[data-apple-shell] #apple-chrome #review-layouts:is(:hover,[aria-expanded=true]){color:var(--apple-accent);background:var(--apple-hover)}
+:root[data-apple-shell] #review-rail .review-links details{display:grid;gap:2px}
+:root[data-apple-shell] #review-rail .review-links :is(h3,summary){color:var(--apple-dim)}
+@media(max-width:1199px){
+  :root[data-apple-shell] body.workspace-active>header #review-home{width:auto;padding:0 10px 0 8px}
+  :root[data-apple-shell] body.workspace-active>header #review-home span{display:inline}
+}
+@media(min-width:676px) and (max-width:1280px){
+  :root[data-apple-shell] body.choosing-layout>header{height:92px;min-height:92px;align-items:flex-start;padding-top:8px}
+  :root[data-apple-shell] body.choosing-layout>header nav{top:auto;bottom:6px;transform:translateX(-50%);max-width:calc(100% - 24px)}
+}
+@media(max-width:675px){
+  :root[data-apple-shell] body.workspace-active>header :is(#review-home,#review-layouts){
+    position:absolute;bottom:6px;width:calc(50% - 13px);justify-content:center
+  }
+  :root[data-apple-shell] body.workspace-active>header #review-home{left:10px}
+  :root[data-apple-shell] body.workspace-active>header #review-layouts{right:10px;height:36px}
+  :root[data-apple-shell] body.choosing-layout>header{height:126px;min-height:126px}
+  :root[data-apple-shell] body.choosing-layout>header :is(#review-home,#review-layouts){bottom:47px}
+}

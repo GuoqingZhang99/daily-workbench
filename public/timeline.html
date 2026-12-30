@@ -121,7 +121,7 @@ section{min-width:0}
 .tb[aria-pressed=true]{color:var(--ac)!important;font-weight:650}
 .tb[aria-pressed=true] .n{background:var(--ac-s);color:var(--ac)}
 .tb[aria-pressed=true]:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--ac)}
-.tb.ov .n{background:#fdf0ec;color:var(--warm)}
+.tb.ov .n{background:#fdf0ec;color:var(--red)}
 .gl{display:flex;align-items:flex-end;gap:7px;height:23px;padding-bottom:3px;font-size:12px;color:var(--t3)}
 .gl:after{content:"";flex:1;height:1px;background:var(--ln2);margin-bottom:7px;order:1}
 .gl span{order:2}
@@ -138,7 +138,7 @@ section{min-width:0}
 .tt{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px;height:var(--row)}
 .tt .ic{color:#cf5a48}
 .done .tt{color:var(--t3)}.done .tt .el{text-decoration:line-through;text-decoration-color:#a5abba}
-.due{font-size:11.5px;color:var(--warm);white-space:nowrap;flex:none}
+.due{font-size:11.5px;color:#8f5a10;white-space:nowrap;flex:none}
 .tag{display:inline-flex;align-items:center;gap:5px;max-width:92px;font-size:12px;color:var(--t2);border-radius:5px;flex:0 1 auto;min-width:0;height:22px}
 .tag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button.tag:hover,.tag.hot{color:color-mix(in srgb,var(--c) 75%,#14182a)}
@@ -152,7 +152,9 @@ button.tag:hover,.tag.hot{color:color-mix(in srgb,var(--c) 75%,#14182a)}
 @container(max-width:440px){
  .task:not(.lead){gap:4px}
  .task:not(.lead) .tag{max-width:72px}
- .task:not(.lead) .due{display:none}
+ .task:not(.lead) .due{order:2;font-size:0;width:5px;height:5px;border-radius:50%;background:currentColor}
+ .task:not(.lead) .end{order:1;width:auto;min-width:36px}
+ .task:not(.lead) .acts{order:3}
 }
 @container(max-width:345px){
  .task:not(.lead) .tag{display:none}
@@ -187,7 +189,12 @@ button.tag:hover,.tag.hot{color:color-mix(in srgb,var(--c) 75%,#14182a)}
 .pm b{font-weight:600;white-space:nowrap;max-width:155px}.pm .project-meter{display:grid;gap:2px;min-width:0;align-self:center}.project-meter small{color:var(--t2);font-size:11px;line-height:1.1;text-align:right}.pm .project-meter .segs{width:100%}
 .pm .nx{font-size:12px;color:var(--t3)}
 .pm .dd{font-size:12px;color:var(--t2);text-align:right;white-space:nowrap}
-.near{color:var(--warm)!important}
+:root[data-wb-surface=dark] .segs i:not(.f){background:color-mix(in srgb,var(--c) 20%,var(--wb-stroke))}
+:root[data-wb-surface=dark] .lg i{background:#a3adc2}
+:root[data-wb-surface=dark] .due:not(.over){color:var(--wb-warm)!important}
+:root[data-wb-surface=dark] .due.over{color:var(--wb-urgent)!important}
+:root[data-wb-surface=dark] .tb.ov .n{color:var(--wb-urgent)!important;background:var(--wb-caution)!important}
+.near{color:var(--warm)!important}.over{color:var(--red)!important}
 .pex{padding:1px 8px 9px 35px;font-size:12.5px;color:var(--t2)}
 .pex .rowb{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
 .pex .bt{height:26px}
@@ -505,13 +512,13 @@ const check=(t,on)=>B('toggle',t.id,`<i>${ic('check',10)}</i>`,{c:'ck'+(on?' on'
 
 function row(t,o={}){
  const time=taskTime(t);
- const run=S.run?.id===t.id,due=isOpenTask(t)&&t.due===T?'<span class="due">今天到期</span>':'';
+ const run=S.run?.id===t.id,due=isOver(t)?`<span class="due over" title="截止 ${md(t.due)}">${+t.due.slice(5,7)}/${+t.due.slice(8)} 逾期</span>`:isOpenTask(t)&&t.due===T?'<span class="due" title="今天到期">今天到期</span>':'';
  const cls=['task',o.lead&&'lead',t.done&&'done',S.detail?.type==='task'&&S.detail.id===t.id&&'sel',PV.has(t.id)&&'pv'].filter(Boolean).join(' ');
  const flag=isOpenTask(t)?((t.important??t.priority===3)?ic('flag',12):'')+(t.urgent?ic('bolt',12):''):'';
  const title=B('open','task:'+t.id,`<span class="el">${esc(t.title)}</span>${flag}`,{c:'tt',title:t.title});
  const acts=`<span class="acts">${isOpenTask(t)?B('play',t.id,ic(run?'stop':'play',13),{c:'ib sm pl'+(run?' on':''),l:(run?'停止计时 ':'开始计时 ')+t.title}):''}${B('more',t.id,ic('more',15),{c:'ib sm',l:'更多操作 '+t.title})}</span>`;
  if(o.lead)return `<div class="${cls}" ${ops.attr('tasks',t.id,'lead')}>${ops.grip(t.title)}${check(t)}<div class="bd2">${title}<div class="mt">${ops.stage(t)}${tag(t.projectId)}<span>${ic('clock',12)}${time?esc(time)+' – '+hm(mm(time)+t.minutes):t.minutes+' 分'}</span>${due}</div></div>${acts}</div>`;
- const end=o.date?`<span class="end${isOver(t)?' near':''}">${rel(o.at||planDay(t))}</span>`:`<span class="end${time?' tm':''}">${time?esc(time):t.minutes+' 分'}</span>`;
+ const end=o.date?`<span class="end">${rel(o.at||planDay(t))}</span>`:`<span class="end${time?' tm':''}">${time?esc(time):t.minutes+' 分'}</span>`;
  return `<div class="${cls}" ${ops.attr('tasks',t.id,o.group||'')}>${ops.grip(t.title)}${check(t)}${title}${ops.stage(t)}${due}${o.notag?'':tag(t.projectId)}${end}${acts}</div>`;
 }
 const sec=(cls,title,n,right,body)=>`<section class="${cls}"><div class="sh2"><h2>${title}</h2>${n===''?'':`<span class="n">${n}</span>`}<span class="grow"></span>${right}</div>${body}</section>`;
@@ -659,7 +666,7 @@ function slotList(){
 }
 function fbRow(f,two){
  const linked=task(f.taskId);
- return `<div ${ops.attr('feedback',f.id)} class="fb${two?' two':''}${S.detail?.type==='feedback'&&S.detail.id===f.id?' sel':''}" style="--c:${esc(col(f.projectId))}">${ops.grip(f.title)}<span class="av" aria-hidden="true">${esc(String(f.from||'').slice(0,1))}</span>${B('open','feedback:'+f.id,`<span class="el">${esc(f.title)}</span><span class="sub${two?' el':''}">${two?`${esc(f.from)} · ${esc(f.status)} · ${md(f.date)}`:esc(f.from)}</span>`,{c:'fm',title:f.title})}${B('conv',f.id,ic(linked?'peek':'plus',14),{c:'ib sm cvb',l:linked?'打开关联任务 '+linked.title:'转成任务 '+f.title})}</div>`;
+ return `<div ${ops.attr('feedback',f.id)} class="fb${two?' two':''}${S.detail?.type==='feedback'&&S.detail.id===f.id?' sel':''}" style="--c:${esc(col(f.projectId))}">${ops.grip(f.title)}<span class="av" aria-hidden="true">${esc(String(f.from||'').slice(0,1))}</span>${B('open','feedback:'+f.id,`<span class="el">${esc(f.title)}</span><span class="sub${two?' el':''}">${two?`${esc(f.from)} · ${esc(f.status)} · ${md(f.date)}`:esc(f.from)}</span>`,{c:'fm',title:f.title})}${B(linked?'conv':'convask',f.id,ic(linked?'peek':'plus',14),{c:'ib sm cvb',l:linked?'打开关联任务 '+linked.title:'转成任务 '+f.title,'aria-haspopup':linked?undefined:'dialog'})}</div>`;
 }
 const noteBtn=(n,a='open',on)=>B(a,'note:'+n.id,`${ops.grip(n.title)}<span class="a"><i class="dot"></i><b class="el">${esc(n.title)}</b><span class="sub">${md(n.date)}</span></span><span class="b el" style="display:block">${esc(String(n.body).replace(/\s+/g,' '))}</span>`,{...ops.attributes('notes',n.id),c:'nt',style:'--c:'+col(n.projectId),'aria-pressed':on===undefined?undefined:String(on)});
 function home(){
@@ -680,7 +687,7 @@ function home(){
  ${sec('s-proj sp gap','进行中的项目',d.projects.length,B('psort','',S.psort==='due'?'按期限':'按规划',{c:'lk',l:'切换项目排列：当前'+(S.psort==='due'?'按期限':'按规划')})+more('view','projects','查看全部'),projList())}</div>
  <div class="cb">${slotList()}
  ${sec('s-fb gap','待处理反馈',fb.length,more('quickl','feedback','收件箱'),ops.order('feedback',fb).map((f,i)=>fbRow(f,i<2)).join('')||'<div class="empty">没有关联的反馈</div>')}
- ${sec('s-book gap','继续阅读',d.books.length,more('quickl','book','书架'),ops.order('books',d.books).map(b=>`<div ${ops.attr('books',b.id)} class="bk${F&&!F.includes(b.projectId)?' dim':''}" style="--c:${esc(col(b.projectId))}">${ops.grip(b.title)}${B('open','book:'+b.id,`<span class="el">${esc(b.title)}</span><span class="sub">${b.page} / ${b.pages}</span><span class="bar"><i style="width:${readPercent(b)}%"></i></span>`,{c:'bm'})}${B('read',b.id,ic('plus',14),{c:'ib sm',l:b.title+' 记录阅读 10 页'})}</div>`).join(''))}</div>
+ ${sec('s-book gap','继续阅读',d.books.length,more('quickl','book','书架'),ops.order('books',d.books).map(b=>`<div ${ops.attr('books',b.id)} class="bk${F&&!F.includes(b.projectId)?' dim':''}" style="--c:${esc(col(b.projectId))}">${ops.grip(b.title)}${B('open','book:'+b.id,`<span class="el">${esc(b.title)}</span><span class="sub">${b.page} / ${b.pages}</span><span class="bar"><i style="width:${readPercent(b)}%"></i></span>`,{c:'bm'})}${B('readask',b.id,ic('plus',14),{c:'ib sm',l:'记录阅读 '+b.title,'aria-haspopup':'dialog'})}</div>`).join(''))}</div>
  <div class="cc">${sec('s-up','接下来七天',up.length,more('view','tasks','全部任务'),[...new Set(up.map(t=>t.date))].flatMap(day=>ops.order('tasks',up.filter(t=>t.date===day))).slice(0,12).map(t=>row(t,{date:true,group:t.date,at:t.date})).join('')||'<div class="empty">接下来七天没有安排</div>')}
  ${sec('s-note','最近记录',nts.length,more('view','note','全部笔记'),ops.order('notes',nts).slice(0,8).map(n=>noteBtn(n)).join('')||'<div class="empty">没有关联的记录</div>')}
  ${sec('sg','目标与规划',d.goals.length,'',`<div class="goals">${d.goals.map(g=>{const ids=idsOf('goal',g.id),s=stat(ids);return `<div class="gc">${B('focus','goal:'+g.id,`${ic('goal',15)}<span class="grow el">${esc(g.title)}</span><span class="sub">${progressText(s)}</span>`,{'aria-pressed':String(S.focus?.t==='goal'&&S.focus.id===g.id)})}<div>${d.plans.filter(l=>l.goalId===g.id).map(l=>B('focus','plan:'+l.id,esc(l.title),{c:'chip','aria-pressed':String(S.focus?.t==='plan'&&S.focus.id===l.id)})).join('')}</div></div>`}).join('')}</div>`)}</div></div></div>`;
@@ -911,6 +918,11 @@ const A={
  goday(v){if(!validDay(v)){toast('日期范围为 1900 至 2199 年。');return}S.focus=null;S.detail=null;S.view='home';S.tab='open';A.date(v);scrollTo(0,0)},
  conv(v){const f=find('feedback',v);if(f.taskId&&task(f.taskId)){openD('task',f.taskId);return}act('已转成今天的任务：'+f.title,()=>{toTask(f)})},
  read(v){const b=find('book',v);if(b.pages>0&&b.page>=b.pages){toast('这本书已经读完');return}const page=b.pages>0?Math.min(b.pages,b.page+10):b.page+10;act(`${b.title} 读到第 ${page} 页`,()=>{b.page=page})},
+ convask(v){const f=find('feedback',v);if(!f)return;
+  dlgOpen(dlgHead('转成任务')+`<p><b>${esc(f.title)}</b></p><p class="sub" style="margin:6px 0 12px">确认后会新建一项今天的任务，归入${esc(P(f.projectId)?.title||'独立')}，反馈改为「跟进中」。</p><div class="btns">${B('convmake',v,'建立任务',{c:'bt pri'})}${B('dclose','','取消',{c:'bt'})}</div>`)},
+ convmake(v){A.dclose();if(find('feedback',v))A.conv(v)},
+ readask(v){const b=find('book',v);if(!b)return;
+  dlgOpen(dlgHead('记录阅读')+`<form data-form="read" data-id="${esc(v)}"><p><b>${esc(b.title)}</b></p><p class="sub" style="margin:6px 0">现在记到第 ${b.page} ${esc(b.unit||'页')}${b.pages>0?`，共 ${b.pages} ${esc(b.unit||'页')}`:''}</p><div class="props">${fld('r1',(b.unit||'页')==='页'?'读到第几页':'阅读进度',`<input id="r1" name="page" type="number" required autofocus min="0" step="1"${b.pages>0?` max="${b.pages}"`:''} value="${b.page}">`)}</div><div class="btns"><button class="bt pri">保存</button>${B('dclose','','取消',{c:'bt'})}</div></form>`)},
  booktask(v){const b=find('book',v);act('已添加阅读任务',()=>{const t=d.addTask(`阅读${b.title}`,b.projectId||'',T);if(t&&d.live)t.bookId=b.id})},
  newnote(){act('已新建笔记',()=>{const n={id:d.live?crypto.randomUUID():'nx'+(++seq),title:'未命名笔记',body:'',projectId:S.focus?.t==='project'?S.focus.id:'',date:T};d.notes.unshift(n);S.lib.note=n.id})},
  notetask(v){const n=find('note',v);act('已添加跟进任务',()=>{const t=d.addTask('跟进：'+n.title,n.projectId||'',T);if(t&&d.live){t.sourceId=n.id;t.sourceKind=n.kind||'note'}})},
@@ -949,6 +961,11 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f)),k=f.dataset.form,t=(v.t??v.title??'').trim();
+ if(k==='read'){
+  $('#dlg').close();const b=find('book',f.dataset.id),page=+v.page;
+  if(b&&b.page!==page)act(`${b.title} 读到第 ${page} ${b.unit||'页'}`,()=>{b.page=page});
+  return;
+ }
  if(k!=='proj'&&!t){f.querySelector('input')?.focus();return}
  if(k==='quick'){const date=v.d||S.date;S.quick.t='';act(`已添加到${rel(date)}：${t}`,()=>{d.addTask(t,v.p,date)});$('#main [data-k="q:t"]')?.focus({preventScroll:true})}
  if(k==='ptask'){act('已添加关联任务：'+t,()=>{d.addTask(t,f.dataset.id,S.date)});$('#detail [data-k=pt]')?.focus()}
@@ -1010,7 +1027,12 @@ document.addEventListener('pointerover',over);document.addEventListener('focusin
 
 document.addEventListener('keydown',e=>{
  if(e.isComposing)return;
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();A.search();return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
+  e.preventDefault();
+  // Search shares this dialog and would discard a page number being typed.
+  if(!$('#dlg[open] form[data-form=read]'))A.search();
+  return
+ }
  const dl=$('#dlg');
  if(dl.open){
   const l=[...dl.querySelectorAll('#res button')];if(!l.length)return;const i=l.indexOf(document.activeElement);
