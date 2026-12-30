@@ -338,7 +338,7 @@ function taskMenu(app,m,t){
     ...['important','urgent'].map((key,i)=>control(key,t.id,art(i?'bolt':'flag',16)+(f[key]?'取消':'标为')+(i?'紧急':'重要'),'','',`aria-pressed="${f[key]}"`)),
     active(t)?action('schedule',t.id,art('calendar',16)+'加入日程'):'',
     active(t)&&projectOf(m.s,t)&&!m.daily.next.has(t.id)?action('setnext',t.id,art('goal',16)+'设为项目下一步'):'',
-    control('trash',t.id,art('repeat',16)+'移到回收站','tv-danger')
+    control('trash',t.id,art('trash',16)+'移到回收站','tv-danger')
   ];
   app.editor.show('任务操作',`<div class="tv-dialog tv-actions"><b>${h(t.title)}</b>${items.join('')}</div>`);
   const area=document.querySelector('#modal .tv-actions');

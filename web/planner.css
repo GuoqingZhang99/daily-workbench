@@ -755,9 +755,13 @@ body[data-screen=calendar] main{
   .cal-overview-stack>.calendar.month{padding:3px; gap:2px}
   .cal-overview-stack>.calendar.month .cal-day{padding-inline:1px}
 }
+/* Keep each count and chevron inside its own column as the number grows. */
+@container calendar-content (max-width:375px){
+  .cal-summaries:not(.cm-plans) summary{flex-wrap:wrap; align-content:center; row-gap:0; padding-block:2px}
+  .cal-summaries:not(.cm-plans) summary span{flex-basis:100%; text-align:center}
+}
 @container calendar-content (max-width:335px){
-  .cal-summaries{grid-template-columns:1.14fr 1fr 1fr}
-  .cal-summaries summary{font-size:11px; gap:2px; padding-inline:1px}
+  .cal-summaries summary{font-size:11px; column-gap:2px; padding-inline:1px}
   .cal-summaries summary svg{width:11px}
   .cal-summaries .phead h2{font-size:12px}
   .cal-summaries .phead .btn{padding-inline:5px}

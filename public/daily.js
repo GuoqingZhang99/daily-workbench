@@ -1,15 +1,19 @@
 import {makeDesk,countsForProgress,isOpenTask as active} from './dense.js';
 import {dailyDrag} from './daily-drag.js';
+import {guardDialogDraft} from './dialog-draft.js';
 import {createAgendaWindow} from './agenda-window.js';
+import {placeDialog} from './dialog-position.js';
 import {timeLanes} from './schedule-picker.js';
 if(window.frameElement?.ownerDocument.querySelector('#review-rail')){
  const css=document.createElement('link');
  css.id='daily-embedded';css.rel='stylesheet';css.href='./daily-embedded.css';document.head.append(css);
 }
 import {art} from './icons.js';
+import {destinations,menuToggle,templateTabs,fullPage,bindMenuKeys} from './template-nav.js';
 import {previewStages,stageAttributes,stageLabel,stageChoices} from './preview-stage.js';
 import {openPreviewTheme,roomyRows,rememberRows} from './preview-theme.js';
 const d=makeDesk(),root=document.querySelector('#app'),dialog=document.querySelector('#detail'),toast=document.querySelector('#toast');
+bindMenuKeys(dialog);
 const h=value=>String(value??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
 const shift=(t,n)=>new Date(Date.parse(t)+n*864e5).toISOString().slice(0,10);
 const weekday=t=>'日一二三四五六'[new Date(t).getUTCDay()];
@@ -20,6 +24,9 @@ const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStar
 let day=d.today,tab='open',scope='',focus='',order='priority',slim=!roomyRows(),showGoogle=true,undo=null,toastId;
 const expanded=new Set(),selected='daily';
 const agendaWindow=createAgendaWindow(),visibleSlots=9;
+// These three lists span all days. Each keeps its own place through repaint.
+const materialWindows=['notes','feedback','books'].map(id=>({id,view:createAgendaWindow()}));
+const visibleMaterials=4;
 let privateSeq=0;
 const task=id=>d.tasks.find(t=>t.id===id);
 const first=id=>d.project(id);
@@ -77,16 +84,19 @@ function week(){
   }).join('')}</div>`
 }
 function menu(){
- const links=[['daily','工作台','home'],['tasks','任务','jobs'],['projects','项目','folder'],['calendar','日历','calendar'],['notes','笔记','book'],['feedback','反馈','feedback'],['review','复盘','review']];
- const nav=(items)=>items.map(([k,t,s])=>btn('goto',t,k,k===selected?'nav on':'nav',s)).join('');
+ const links=[...destinations,['feedback','反馈','feedback'],['review','复盘','review']];
+ const page=key=>key==='home'?'daily':key;
+ const nav=links.map(([k,t,s])=>btn('goto',t,page(k),page(k)===selected?'nav on':'nav',s)).join('');
  return `<header class="shell">
-    ${icon('drawer','展开导航','','menu','menu',17)}
+    ${menuToggle('精排','data-act="drawer"','ic menu')}
     <button type="button" class="logo" data-act="goto" data-id="daily">${art('supervise',20)}日常工作台</button>
-    <nav>${nav(links.slice(0,5))}</nav>
+    <nav class="template-tabs" aria-label="主要页面">${templateTabs(key=>`data-act="goto" data-id="${page(key)}"`)}</nav>
     <span class="desktop-title">${art('home',16)} 工作台</span>
     <div class="head-tools"><button type="button" data-act="find" class="search" aria-label="搜索所有记录" aria-keyshortcuts="Control+k Meta+k">${art('search',16)}<span>搜索任务、项目或笔记</span><kbd>Ctrl K</kbd></button>${btn('ask','工作台助手','','soft','sparkles')}</div>
   </header>
-  <aside class="rail"><div>${nav(links)}${btn('theme','本模板外观','','nav','theme')}</div>
+  <aside class="rail"><div><h3>精排操作</h3>
+    ${btn('density',slim?'切换舒展行距':'切换紧凑行距','','nav','list')}${btn('tab','本周任务','week','nav','calendar')}${btn('theme','本模板外观','','nav','theme')}
+    <h3>工作</h3>${nav}</div>
     <h3>目标与规划</h3>
     ${d.goals.map(g=>`<button type="button" data-act="goal" data-id="${g.id}">${art('goal',14)}${h(g.title)}</button>`).join('')}
     <h3>进行中的项目</h3>
@@ -208,11 +218,12 @@ function schedule(){
 }
 function moreList(name,id,set){
  return `<section id="${id}">${heading(name,set.length,btn('goto',id==='books'?'书架':id==='notes'?'全部笔记':'收件箱',id,'text'))}
-  ${moves.order(id,set).slice(0,4).map(x=>`<button class="receipt" type="button" data-id="${x.id}" data-act="material">
+  <div class="receipt-list" style="--visible-rows:${visibleMaterials}"${set.length>visibleMaterials?` tabindex="0" role="region" aria-label="${name} ${set.length} 项，可上下滚动"`:''}>
+  ${moves.order(id,set).map(x=>`<button class="receipt" type="button" data-id="${x.id}" data-act="material">
      ${id==='feedback'?`<i style="--c:${first(x.projectId)?.color||'#718196'}">${h((x.from||'').slice(0,1))}</i>`:art(id==='notes'?'note':'book',14)}
-     <span>${h(x.title)}</span>
+     <span class="receipt-title" title="${h(x.title)}">${h(x.title)}</span>
      <small>${x.status?h(x.status):id==='books'?readingPosition(x,'/'):shortDate(x.date)}</small>
-   </button>`).join('')||'<p class="quiet">已处理完</p>'}</section>`;
+   </button>`).join('')||'<p class="quiet">已处理完</p>'}</div></section>`;
 }
 const pinKey=id=>'desk:live:pin:'+id;
 function pinned(n){
@@ -227,6 +238,7 @@ const split=()=>`<div class="split"><div class="left">${tasks()}${projects()}${m
 function render(){
  d.live?.changed();
  agendaWindow.capture();
+ for(const {view} of materialWindows)view.capture();
  const old=document.getElementById('quick'),draft=old?.elements.quick.value,prior=old?.elements.pid.value;
  const pos=root.querySelector('.taskrows')?.scrollTop||0;
  const focused=document.activeElement,active=focused?.dataset;
@@ -235,6 +247,7 @@ function render(){
  moves.paint();
  const agenda=root.querySelector('#schedule .agenda-scroll');
  agendaWindow.bind(agenda,{day,active:agenda?.querySelector('.event.focusing')||null,focusId:timer?.id||''});
+ for(const {id,view} of materialWindows)view.bind(root.querySelector('#'+id+' .receipt-list[tabindex]'));
  if(draft||selection){
    const form=document.getElementById('quick');
    form.elements.quick.value=draft;form.elements.pid.value=prior;
@@ -255,6 +268,7 @@ function render(){
 // value readable by those examples but render one shared set of seven labels.
 const stateValue=value=>value==='待澄清'?'等待':value;
 const trail=[],states=stageChoices.map(stateValue);
+const dialogDraft=guardDialogDraft(dialog,{back,close});
 let timer=null,query='',lastTrigger=null;
 const sub=text=>`<h4>${h(text)}</h4>`;
 const empty=text=>`<p class="quiet">${h(text)}</p>`;
@@ -283,9 +297,11 @@ function repaintPanel(){
    <h2 id="detail-title">${h(node.title)}</h2>${icon('close','关闭窗口','','plus','close',20)}</header>
    <div class="panel-inner">${node.body()}</div>`;
  moves.prepareCalendar();
+ dialogDraft.remember();
  if(!dialog.open)dialog.showModal();
  const input=dialog.querySelector('[autofocus]')||dialog.querySelector('.close');
  input.focus({preventScroll:true});dialog.scrollTop=node.scroll;
+ placeDialog(dialog,node.taskDetail);
 }
 function open(title,body,cls='',context={}){
  if(!dialog.open)lastTrigger=document.activeElement;
@@ -422,7 +438,7 @@ function detailTask(id,slotId=''){
    ${active(item)?btn('slot',time?'调整日程':'加入日程',id,'sublink','calendar'):''}
    ${active(item)&&p?p.nextId!==id?btn('promote','设为项目下一项',id,'sublink','flag'):'<small class="next-mark">项目下一项</small>':''}
    ${p?sub('项目资料')+noteRows(p.id)+feedbackRows(p.id):''}`;
- },'',{slotId});
+ },'',{slotId,taskDetail:true});
 }
 function statusMenu(id){
  const item=task(id);
@@ -520,8 +536,9 @@ function findGap(minutes,date,slotId){
 function placement(id,slotId=''){
  const item=task(id);
  const slot=appointment(item,slotId),when=slot?.date||displayDay(item)||day,minutes=slot?slotMinutes(slot):item.minutes;
+ const durationLabel=slot?'本时段':estimate(item)?'本次安排':'任务未估时，本次安排';
  open(slot?'调整日程':'加入日程',()=>`<form data-form="slot" data-id="${id}" data-slot="${h(slot?.id)}" data-minutes="${minutes}">
-   <h3>${h(item.title)}</h3><p>预计 ${minutes} 分钟${item.due?'，截止日仍为 '+date(item.due):''}。</p>
+   <h3>${h(item.title)}</h3><p>${durationLabel} ${minutes} 分钟${item.due?'，截止日仍为 '+date(item.due):''}。</p>
    <div class="pair">${label('安排日期',dayField('date',when))}${label('开始时间',input('time',slot?.start||findGap(minutes,when),'type="time" required autofocus'))}</div>
    ${btn('gap','找空档',id,'sublink','clock')}${slot?btn('unslot','移出日程',id,'sublink'):''}
    ${finishForm('确定安排')}</form>`);
@@ -558,7 +575,8 @@ function listPage(id){
      <div class="daily-agenda" data-mt-agenda>${refs(periods(),'event',s=>(s.google?d.live?'Google　':'Google 模拟　':'')+s.start+' 至 '+s.end)||empty('拖到这里安排时间。')}</div>
      ${sub('未安排时段')}<div class="daily-wait">${taskRecords(moves.order('tasks',current().filter(t=>active(t)&&!periods().some(s=>s.taskId===t.id))))||empty('没有待排任务。')}</div>`]
  };
- const [title,body]=pages[id];open(title,body);
+ const [title,body]=pages[id];
+ open(title,()=>fullPage(d,id)+body());
 }
 function searchResults(){
  const text=query.trim().toLowerCase();
@@ -575,10 +593,11 @@ function search(){
 function action(button){
  const {act,id,value}=button.dataset;
  const item=task(id);
+ if(button.closest('.drawer')&&(act==='density'||act==='tab'))close();
  switch(act){
-  case 'close':return close();
-  case 'back':return back();
-  case 'drawer':return open('日常工作台',()=>root.querySelector('.rail').innerHTML,'drawer');
+  case 'close':return dialogDraft.leave(close);
+  case 'back':return dialogDraft.leave(back);
+  case 'drawer':return open('精排菜单',()=>root.querySelector('.rail').innerHTML,'drawer');
   case 'theme':if(dialog.open)close();return openPreviewTheme(button);
   case 'goto':return listPage(id);
   case 'day':day=id;tab='open';scope='';focus='';render();break;
@@ -603,7 +622,9 @@ function action(button){
   case 'new-note':return noteForm('',id,trail.at(-1)?.bookId);
   case 'edit-note':return noteForm(id);
   case 'slot':return placement(id,trail.at(-1)?.slotId);
-  case 'unslot':reserve(item,button.closest('form').dataset.slot,'','');back();render();break;
+  case 'unslot':return dialogDraft.leave(()=>{
+   reserve(item,button.closest('form').dataset.slot,'','');back();render();
+  });
   case 'gap':{
    const form=button.closest('form'),gap=findGap(Number(form.dataset.minutes),form.elements.namedItem('date').value,form.dataset.slot);
    form.querySelector('.error').textContent=gap?'':'当天 09:00 至 21:00 没有足够的连续空档。';
@@ -653,12 +674,6 @@ document.addEventListener('keydown',ev=>{
  if(ev.target.name==='query'&&ev.key==='Enter'){ev.preventDefault();dialog.querySelector('#results button')?.click();}
 });
 root.addEventListener('change',ev=>{if(ev.target.name==='order'){order=ev.target.value;render();root.querySelector('.taskrows').scrollTop=0;root.querySelector('[name=order]').focus({preventScroll:true});}});
-dialog.addEventListener('cancel',ev=>{ev.preventDefault();back();});
-dialog.addEventListener('click',ev=>{
- if(ev.target!==dialog)return;
- const r=dialog.getBoundingClientRect();
- if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)close();
-});
 dialog.addEventListener('input',ev=>{
  if(ev.target.name==='query'){
   query=ev.target.value;dialog.querySelector('#results').innerHTML=searchResults();

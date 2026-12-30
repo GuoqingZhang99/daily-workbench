@@ -18,6 +18,40 @@ export const busyMinutes=slots=>timeLanes(slots).busy;
 // Keep the same object in every view. Selecting a date must never move it.
 export const taskDays=t=>t.dates?.length?t.dates:t.date?[t.date]:[];
 export const onDay=(t,date)=>!!date&&taskDays(t).includes(date);
+// Only day commitments count towards the plan. Keep deadline and slot rows
+// available for rescheduling, including while a local day move awaits readback.
+function plannedOn(t,date){
+  if(t.planDate===date)return true;
+  if(t.planFrom===date)return false;
+  return t.dayPlans?.includes(date)??t.date===date;
+}
+export function dayPlan(tasks,date){
+  const members=[],open=[],other=[];
+  for(const t of tasks){
+    if(!countsForProgress(t))continue;
+    if(plannedOn(t,date)){
+      members.push(t);
+      if(isOpenTask(t))open.push(t);
+    }else if(isOpenTask(t)&&onDay(t,date))other.push(t);
+  }
+  return {members,done:members.filter(t=>t.done).length,open,other};
+}
+
+// Live minutes can be one slot's length or a suggested 30-minute booking.
+// The trial has no separate estimate field.
+export const taskEstimate=t=>t.estimate??t.minutes??0;
+export const estimateText=(t,unit=' 分')=>taskEstimate(t)?taskEstimate(t)+unit:'待估';
+export function estimateTotal(tasks,format){
+  let minutes=0,unknown=0;
+  for(const t of tasks){
+    const value=taskEstimate(t);
+    if(value)minutes+=value;
+    else unknown++;
+  }
+  const text=unknown?(minutes?format(minutes).trim()+' · '+unknown+' 项待估':'待估'):format(minutes);
+  return {minutes,unknown,text};
+}
+
 export const dateFor=(t,date)=>t.planDate??(onDay(t,date)?date:t.date||taskDays(t)[0]||'');
 export function setPlanDate(t,from,to){
   if(from===to)return;
@@ -245,12 +279,13 @@ export function createOps({d,day,root,render,mutate,toast,slotIssue,esc,transfer
   function propose(data,at){
     const {item,kind,slot,length,date}=data;
     const track=kind==='feedback'&&!data.task;
+    const unestimated=!slot&&data.task&&!taskEstimate(data.task);
     const syncPlan=!d.live&&singleTaskSlot&&data.task&&!d.slots.some(s=>s.taskId===data.task.id&&s!==slot);
     const movePlan=syncPlan&&data.task.date!==date;
     sheet.innerHTML=`<form>
       <header><h2 id="mt-heading">${slot?'调整日程':track?'安排跟进':'加入日程'}</h2><button type="button" data-cancel aria-label="关闭">×</button></header>
       <h3>${esc(data.task?.title||item.title)}</h3>
-      <p>${slot?'原时段 '+esc(slot.date)+' '+esc(slot.start)+' – '+esc(slot.end):track?'将创建并关联跟进任务':'新建 '+length+' 分钟时段'}。截止日期保留。</p>
+      <p>${slot?'原时段 '+esc(slot.date)+' '+esc(slot.start)+' – '+esc(slot.end):track?'将创建并关联跟进任务':unestimated?'任务待估，暂按 '+length+' 分钟预览':'新建 '+length+' 分钟时段'}。截止日期保留。</p>
       ${movePlan?`<p>任务计划日也将从 ${esc(data.task.date||'未安排')} 改为 ${esc(date)}。</p>`:''}
       ${track?`<label>跟进任务<input name="title" required maxlength="180" value="${esc('跟进 · '+item.title)}"></label>`:''}
       <div class="mt-inputs sp-fields"><label>日期<input name="date" type="date" readonly value="${date}"></label>

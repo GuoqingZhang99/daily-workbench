@@ -145,7 +145,7 @@
 }
 @media(max-width:360px){
   #modal .columns:has(input[type=date]),#peek .peek-edit{grid-template-columns:minmax(0,1fr)}
-  body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]{
+  body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]:not(.tk-row){
     display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:0 6px
   }
   body:is([data-screen=tasks],[data-screen=item]) .task-row[data-item]>.due{

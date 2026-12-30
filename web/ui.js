@@ -41,6 +41,18 @@ export const kinds={goal:'target',plan:'calendar',project:'project',task:'circle
 export const names={open:'待办',doing:'进行中',waiting:'等待',done:'已完成',cancelled:'已取消',planned:'筹备',active:'进行中',paused:'暂停',reading:'在读',unread:'想读',saved:'已记录',inbox:'待处理',following:'跟进中',verify:'待验证',closed:'已关闭'};
 export const priorities=['未定','低','中','高'];
 export const active=x=>x&&!x.archived&&!['done','cancelled','closed'].includes(x.state);
+// Closing an editor and leaving its workspace use the same native field
+// defaults. Reverting a value must remove the warning as well.
+export function editorFieldChanged(field){
+  if(!field.name||field.disabled||field.readOnly||field.type==='hidden')return false;
+  if(field.type==='checkbox'||field.type==='radio')return field.checked!==field.defaultChecked;
+  if(field.type==='select-one'){
+    const initial=[...field.options].findIndex(option=>option.defaultSelected);
+    return field.selectedIndex!==(initial<0&&field.options.length?0:initial);
+  }
+  if(field.type==='select-multiple')return [...field.options].some(option=>option.selected!==option.defaultSelected);
+  return field.validity?.badInput||('defaultValue' in field&&field.value!==field.defaultValue);
+}
 export const projectGripHint=manual=>manual?'拖动六点手柄，或用方向键移动项目':'拖动或用方向键预览位置，确认后切换为手动';
 export function projectGrip(p,manual=true){
   return `<button type="button" class="project-grip sd-file" data-project-grip="${h(p.id)}" data-drag-grip

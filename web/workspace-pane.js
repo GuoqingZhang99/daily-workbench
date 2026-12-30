@@ -1,4 +1,5 @@
 import {layoutById} from './layout-catalog.js';
+import {editorFieldChanged} from './ui.js';
 import {applyFrameTheme} from './workbench-theme.js';
 import {entrySection,messageFields,pages,workspaceBookmark,workspaceTitle,trialControl} from './workspace-switch.js';
 
@@ -35,21 +36,11 @@ function watchSectionEditor(){
   if(!modal)return;
   const pending=new WeakSet();
   modal.addEventListener('submit',event=>pending.add(event.target),true);
-  function changed(field){
-    if(!field.name||field.disabled||field.readOnly||field.type==='hidden')return false;
-    if(field.type==='checkbox'||field.type==='radio')return field.checked!==field.defaultChecked;
-    if(field.type==='select-one'){
-      const initial=[...field.options].findIndex(option=>option.defaultSelected);
-      return field.selectedIndex!==(initial<0&&field.options.length?0:initial);
-    }
-    if(field.type==='select-multiple')return [...field.options].some(option=>option.selected!==option.defaultSelected);
-    return field.validity?.badInput||('defaultValue' in field&&field.value!==field.defaultValue);
-  }
   window.addEventListener('desk:check-editor',event=>{
     const form=modal.open&&modal.querySelector('form');
     if(!form)return;
     const saving=pending.has(form)&&form.querySelector('[type=submit]:disabled');
-    if(saving||[...form.elements].some(changed))event.preventDefault();
+    if(saving||[...form.elements].some(editorFieldChanged))event.preventDefault();
   });
 }
 
@@ -84,12 +75,13 @@ export async function mountWorkspacePane(route,refresh){
     requested=true;
     // A trip back to a home layout only hides this pane. Reopening the
     // same section must show its editor again instead of closing it in route().
-    if(data.route===last&&window.frameElement?.sectionMode&&document.querySelector('#modal[open] form')){
+    if(data.route===last&&document.querySelector('#modal[open] form')){
       mode=data.mode;
       publish(last);
       return;
     }
-    if(data.mode===mode&&data.route===last&&location.hash==='#'+last&&!window.frameElement?.calendarStart&&!document.querySelector('dialog[open]')){
+    if(data.mode===mode&&data.route===last&&location.hash==='#'+last&&!window.frameElement?.calendarStart&&
+       !window.frameElement?.sectionStart&&!document.querySelector('dialog[open]')){
       if(data.route==='calendar'||data.route==='calendar/planner')window.dispatchEvent(new Event('desk:calendar-enter'));
       publish(last);
       return;
@@ -123,9 +115,10 @@ export async function mountWorkspacePane(route,refresh){
       const frame=window.frameElement;
       if(!frame)return;
       frame.sectionMode=sectionMode(s,v);
+      frame.currentSection=section(s,v);
       if(v.name==='calendar')frame.dispatchEvent(new CustomEvent('desk:calendar-date',
         {detail:{today:s.today,date:v.date}}));
-      publish(section(s,v),v.name==='item'&&v.goalReturn);
+      publish(frame.currentSection,v.name==='item'&&v.goalReturn);
     },
     unavailable(){
       const page=entrySection(location.hash.slice(1));

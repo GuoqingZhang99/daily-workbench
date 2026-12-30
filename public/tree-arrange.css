@@ -17,8 +17,13 @@
 .right>.trial-tasks .pills{gap:5px;flex-wrap:wrap}
 .right>.trial-tasks .pills button{font-size:12px;gap:3px}
 .right>.trial-tasks .inline-form .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-.right>.related-projects .proj-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px}
-.right>.related-projects .proj-grid>:nth-child(3),.right>.related-projects .p-bar .meter{display:none}
+.right>.related-projects .proj-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 39px 42px;gap:4px}
+.right>.related-projects .p-title i,.right>.related-projects .p-bar .meter{display:none}
+.right>.related-projects .heading{flex-wrap:wrap}
+@media(min-width:640px) and (max-width:970px){
+  .right>.related-projects .proj-grid:not(.proj-head){padding-block:4px}
+  .right>.related-projects .proj-grid .cut{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+}
 .right>.task-list :is(.owner,.task-state){display:none}
 .columns [data-box] [draggable=true]{position:relative;cursor:grab}
 [data-drag-grip]{display:block;position:absolute;top:50%;left:-11px;transform:translateY(-50%);height:24px;width:11px;cursor:grab;color:#98a3b9;touch-action:none;opacity:.75}

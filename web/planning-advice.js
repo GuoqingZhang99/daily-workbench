@@ -113,7 +113,7 @@ export function openPlanningAdvice(app,target){
     selection.textContent=picked?picked.parts.map((p,i)=>((i&&p.day===picked.parts[i-1].day)?'':dateLabel(p.day)+' ')+period(p)).join('、'):'';
     selection.title=selection.textContent;
     q('confirm').textContent=picked?(original?'只移动选中的时段，保留原日计划和期限。':
-      '共 '+picked.parts.reduce((sum,p)=>sum+p.minutes,0)+' 分钟。仅添加预约，任务和原计划不变。'):'';
+      '共 '+picked.parts.reduce((sum,p)=>sum+p.minutes,0)+' 分钟。仅添加时段，任务和原计划不变。'):'';
     submit.textContent=original?'确认改期':picked?.parts.length>1?'确认安排 '+picked.parts.length+' 段':'确认安排';
     controls();
   }
@@ -144,7 +144,7 @@ export function openPlanningAdvice(app,target){
     if(deadline)detail.push(labelFor(deadline)+' '+fmt(deadline.due));
     if(original)detail.push('原时段 '+dateLabel(original.day)+' '+period(original));
     else if(cover?.estimate)detail.push(`预计 ${cover.estimate} 分 · 本期已排 ${cover.booked} 分 · 剩 ${cover.remaining} 分`);
-    if(m.deps.has(task?.id))detail.push('前置任务未完成，可先预约');
+    if(m.deps.has(task?.id))detail.push('前置任务未完成，可先安排时间');
     if(task?.state==='waiting')detail.push('任务正在等待');
     q('details').textContent=detail.join(' · ');
     if(task&&!original&&!cover?.estimate){
@@ -232,7 +232,7 @@ export function openPlanningAdvice(app,target){
       await app.execute(actions,base.version);
       if(app.v===v){
         const day=candidate.parts[0].day;
-        if(v.date!==day){v.date=day;await app.refresh().catch(()=>app.toast('已保存，请刷新查看预约。'))}
+        if(v.date!==day){v.date=day;await app.refresh().catch(()=>app.toast('已保存，请刷新查看时段。'))}
       }
     }finally{
       fieldset.inert=false;submitting=false;

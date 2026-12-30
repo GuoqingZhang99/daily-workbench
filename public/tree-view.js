@@ -1,4 +1,4 @@
-import {d,s,task,proj,rows,h,art,tag,ic,due,relative,tick,heading,filters,link,list,empty,meter,tone,setup,redraw,showTask,selectedProject,focusButton,timing,progressSummary,progressHint,projectRatio} from './tree-base.js';
+import {d,s,task,proj,rows,h,art,tag,ic,due,relative,tick,heading,filters,link,list,empty,meter,tone,setup,redraw,showTask,selectedProject,focusButton,timing,displayMinutes,progressSummary,progressHint,projectRatio} from './tree-base.js';
 
 import {treeOrder} from './tree-arrange.js';
 import {stageAttributes,stageLabel} from './preview-stage.js';
@@ -25,7 +25,7 @@ function branch(level,node,children,tail,count){
   </section>`;
 }
 function line(t){
-  const {date,time,minutes}=timing(t);
+  const {date,time}=timing(t),minutes=displayMinutes(t);
   const flag=t.important??t.priority===3;
   const markers=(flag?`<span class="hot" role="img" aria-label="重要">${art('flag',12)}</span>`:'')+
     (t.urgent?`<span class="urgent" role="img" aria-label="紧急">${art('bolt',12)}</span>`:'');
@@ -33,7 +33,7 @@ function line(t){
     ${tick(t)}
     ${tag(`<span class="label cut">${h(t.title)}</span>${markers}`,'pick:'+t.id,'pick',`title="${h(t.title)}" aria-pressed="${s.selected===t.id}"`)}
     <button type="button" class="wide-state" ${stageAttributes(t)}>${stageLabel(t)}</button>
-    <span class="wide-min">${minutes} 分</span>
+    <span class="wide-min">${minutes?minutes+' 分':'待估'}</span>
     <span class="start">${time||relative(date)||'—'}</span>
     <span class="limit ${due(t)?'late':t.due===d.today&&!t.done?'peru':''}">${relative(t.due)||'—'}</span>
     ${focusButton(t)}${ic('peek','查看 '+t.title,'task:'+t.id,'open-task',13)}
@@ -48,7 +48,7 @@ function project(p,group){
 function main(){
   const set=rows().filter(t=>!onlyNext||proj(t.projectId)?.nextId===t.id);
   const columns=`<div class="out-head">
-    <span class="inline">${art('rules',14)}项目大纲</span><span class="wide-state">状态</span><span class="wide-min">预计</span>
+    <span class="inline">${art('rules',14)}项目大纲</span><span class="wide-state">状态</span><span class="wide-min">时长</span>
     <span class="start">安排</span><span class="limit">截止</span><span class="trial-focus" aria-hidden="true"></span><span class="spacer"></span></div>`;
   // Missing parents shorten a path. Never invent an owner just to show a row.
   const goals=new Set(d.goals.map(g=>g.id)),plans=new Map(d.plans.map(l=>[l.id,l]));

@@ -2,6 +2,21 @@
    that remains after the rail, preview and assistant have taken their share. */
 body[data-screen=tasks] .main:has(.tk-hub){background:var(--wb-base);min-height:100dvh}
 body[data-screen=tasks] main:has(.tk-hub){padding-block:17px 48px}
+.page-head.tk-detail-head{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 14px;
+  container:task-detail / inline-size;overflow-wrap:anywhere
+}
+.page-head.tk-detail-head h1{line-height:1.4;letter-spacing:0}
+.tk-detail-head .tk-estimate{white-space:nowrap}
+.tk-detail-controls{display:flex;flex-wrap:wrap;gap:8px}
+.tk-detail-controls .btn{padding:6px 12px;min-height:34px;border-radius:7px}
+@container task-detail (max-width:680px){
+  .tk-detail-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .tk-detail-controls .btn{font-size:12.5px;padding-inline:3px;gap:4px;min-width:0}
+}
+@container task-detail (max-width:325px){
+  .tk-detail-controls .btn svg{display:none}
+}
 .tk-hub {
   --tk-fg:var(--wb-ink);--tk-dim:var(--wb-dim);--tk-bg:var(--wb-base);
   --tk-line:var(--wb-rule,#e5e9f1);--tk-faint:var(--wb-soft);
@@ -145,7 +160,7 @@ body[data-screen=tasks] main:has(.tk-hub){padding-block:17px 48px}
 .tk-project-dot[data-hue="7"]{background:#649875}
 .tk-project-dot[data-hue="8"]{background:#9e73a9}
 .tk-project-dot[data-hue="9"]{background:#39919d}
-.tk-hub .tk-project:hover .tk-project-name,.tk-hub a.task-title:hover{color:var(--tk-accent);text-decoration:underline}
+.tk-hub .tk-project:hover .tk-project-name,.tk-hub a.tk-item-link:hover{color:var(--tk-accent);text-decoration:underline}
 .tk-marks {display:inline-flex;align-items:center;gap:3px;flex:none}
 .tk-marks:empty {display:none}
 .tk-marks :is(span,button) {display:inline-flex;align-items:center;gap:2px}
@@ -206,9 +221,14 @@ body[data-screen=tasks] main:has(.tk-hub){padding-block:17px 48px}
 .tk-row[data-stage=doing] .tk-check::before {content:"";border-radius:50%;width:8px;height:8px;background:currentColor}
 .tk-row[data-stage=done] .tk-check{border-color:var(--tk-done);color:var(--tk-done)}
 .tk-check:hover{background:var(--tk-soft);border-color:var(--tk-accent);color:var(--tk-accent)}
-.tk-hub .tk-name {display:flex;align-items:center;gap:6px;min-width:0;line-height:1.4}
-.tk-hub .tk-name .task-title {min-width:0;overflow:hidden;text-overflow:ellipsis;
-  white-space:nowrap;color:var(--tk-fg);font-size:14px;font-weight:500;text-decoration:none;padding:5px 0}
+.tk-hub .tk-name {display:flex;align-items:center;gap:6px;min-width:0;line-height:1.4;padding-block:4px}
+/* Clamp only the title. Status marks, preview buttons and other controls
+   must remain outside the clipped text in all three views. */
+.tk-hub .tk-item-link {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  min-width:0;overflow:hidden;overflow-wrap:anywhere;white-space:normal;
+  color:var(--tk-fg);font-size:14px;font-weight:500;text-decoration:none;line-height:1.4
+}
 .tk-hub .tk-row:is(.completed,[data-stage=cancelled]) .task-title {color:var(--tk-dim);text-decoration:line-through}
 .tk-hub .tk-row .tk-project {justify-self:start;text-decoration:none}
 .tk-timing {display:flex;align-items:center;min-width:0}
@@ -283,31 +303,28 @@ body[data-screen=tasks] main:has(.tk-hub){padding-block:17px 48px}
   .tk-top [data-task-filters]{padding:0 6px}
   .tk-hub .tk-columns{display:none}
   .tk-hub .task-row.tk-row {
-    grid-template-columns:20px minmax(0,1fr) auto 86px;
-    grid-template-areas:"check name name ops" ". project stage time";
+    grid-template-columns:20px minmax(0,1fr) 68px 84px 86px;
+    grid-template-areas:"check name name name ops" ". project stage time due";
     gap:0 7px;min-height:66px;padding:4px 2px 5px;border-bottom:1px solid var(--tk-line)
   }
   .tk-hub .tk-row .tk-check{grid-area:check}
-  .tk-hub .tk-row .tk-name{grid-area:name}
+  .tk-hub .tk-row .tk-name{grid-area:name;min-height:31px}
   .tk-hub .tk-row .tk-name .task-title{font-size:14px}
   .tk-hub .tk-row .tk-project{grid-area:project;max-width:100%;font-size:12px;gap:5px}
   .tk-hub .tk-row .tk-project-dot{width:6px;height:6px}
-  .tk-hub .tk-row .tk-stage {grid-area:stage;font-size:12px;padding:1px 2px;min-height:25px}
+  .tk-hub .tk-row .tk-stage.state-inline {grid-area:stage;font-size:12px;gap:4px;padding:1px 2px;min-height:25px}
   .tk-hub .tk-row .tk-stage i {width:5px;height:5px}
-  .tk-hub .tk-row .tk-timing{grid-area:time;justify-content:flex-end;align-self:center;max-width:86px}
-  .tk-hub .tk-row .tk-timing .tk-appointment{margin:0;padding:1px 2px;font-size:12px;min-height:25px}
+  .tk-hub .tk-row .tk-timing{grid-area:time;justify-content:flex-start;align-self:center}
+  .tk-hub .tk-row .tk-timing .tk-appointment{margin:0;padding:1px 2px;font-size:12px;min-height:25px;overflow-wrap:anywhere}
   .tk-hub .tk-row .tk-row-actions{grid-area:ops}
   .tk-hub .tk-row .tk-due {grid-area:due;font-size:12px;white-space:normal;overflow-wrap:anywhere}
   .tk-hub .tk-row .tk-due.tk-missing{display:none}
-  .tk-hub .tk-row:has(.tk-due:not(.tk-missing)){
-    grid-template-areas:"check name name name ops" ". project stage time due";
-    grid-template-columns:20px minmax(0,1fr) auto auto 86px
-  }
   .tk-hub .tk-row .tk-due:not(.tk-missing){text-align:right;justify-content:flex-end}
   .tk-hub .tk-row .tk-due .ws-mark{align-items:flex-end}
   .tk-hub .tk-results{border-top:1px solid var(--tk-line)}
 }
 @container tasks-area (max-width:490px){
+  .tk-hub .task-row.tk-row{grid-template-columns:18px minmax(0,1fr) 64px 58px 86px;column-gap:4px}
   .tk-hub .tk-top .tk-quick {gap:5px}
   .tk-hub .tk-quick button{font-size:12px;gap:2px}
   .tk-hub .tk-quick small {font-size:11px;padding-inline:2px}
@@ -319,9 +336,10 @@ body[data-screen=tasks] main:has(.tk-hub){padding-block:17px 48px}
   .tk-hub .tk-top .tk-heading .tk-total{font-size:12px}
 }
 @container tasks-area (max-width:364px){
+  .tk-hub .tk-top [data-task-filters]{font-size:12px;gap:3px;padding-inline:3px}
+  .tk-hub .tk-top [data-task-filters] svg{display:none}
   .tk-hub .tk-top .tk-quick {gap:4px}
   .tk-hub .tk-top .tk-quick button{font-size:12px;padding:0;gap:2px}
-  .tk-hub .tk-row:has(.tk-due:not(.tk-missing)){grid-template-columns:18px minmax(0,1fr) auto auto 74px;column-gap:4px}
   .tk-top .tk-create {padding-inline:7px}
   .tk-top .tk-views .tk-view{padding:0 6px}
 }
@@ -336,7 +354,7 @@ body[data-screen=tasks] main:has(.tk-hub){padding-block:17px 48px}
   .tk-hub .tk-top .tk-quick button{font-size:11.5px}
   .tk-hub .tk-row .tk-stage i{display:none}
   .tk-hub .tk-row .tk-name .task-title{font-size:13px}
-  .tk-hub .tk-row .tk-timing .tk-appointment{max-width:58px}
+  .tk-hub .task-row.tk-row{grid-template-columns:18px minmax(0,1fr) 54px 56px 86px}
 }
 @container tasks-area (max-width:273px) {
   .tk-hub .tk-top .tk-total {display:none}

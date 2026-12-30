@@ -94,6 +94,7 @@ function check(t){
  const closed=t.state==='done';
  return control('toggle',t.id,`<i>${closed?svg('check',11):''}</i>`,'sv-check', (closed?'重新打开 ':'完成 ')+t.title,`role="checkbox" aria-checked="${closed}"`);
 }
+const rest=n=>n>0?`<p class="sv-rest">还有 ${n} 条</p>`:'';
 function taskRow(m,t,mode='list',date=''){
  const q=quadrantOf(t),p=m.owner(t),stage=stageOf(t),activeTask=active(t),slot=m.scheduled.get(t.id)?.[0];
  const col=dueColumn(t,m.s.today),due=t.due&&activeTask&&t.due<=m.s.today;
@@ -105,22 +106,24 @@ function taskRow(m,t,mode='list',date=''){
  const hint=[t.title,p?.title||'独立任务',stages[stage],dueLabel(t),durationLabel,quadrants[q]].join('，');
  const owner=p?control('scope',p.id,marker()+ell(p.title.split(' · ')[0]),'sv-owner','聚焦 '+p.title):'<span class="sv-owner">独立</span>';
  const marks=(q<2?svg('flag',12):'')+(q%2===0?svg('bolt',12):'');
- const titleButton=action('taskdialog',t.id,ell(t.title)+(mode!=='matrix'?marks:''),'sv-task-title',hint);
- const lead=mode==='lead',compact=mode==='matrix';
+ const titleButton=action('taskdialog',t.id,ell(t.title)+(mode==='matrix'?'':marks),'sv-task-title',hint);
+ const lead=mode==='lead',compact=mode==='matrix',cols=m.timeline&&!lead&&!compact;
  const rank=stages[stage]||'';
  const stageButton=action('stage-picker',t.id,`<i aria-hidden="true">${svg(stageSymbols[stage]||'circle',13)}</i><span>${h(rank)}</span>`,'sv-stage','任务状态 · '+rank+' · '+t.title,'aria-haspopup="menu"');
  const timerButton=activeTask?action('timer',t.id,svg(timer?'stop':'play',14),'sv-icon sv-run'+(timer?' sv-timing':''),
    (other?'请先结束其他专注，再开始专注 ':timer?'结束专注 ':'开始专注 ')+t.title,other?'disabled':''):'';
- return `<div class="sv-task sv-${mode} ${t.state==='done'?'sv-done':''}" data-sv-task="${h(t.id)}" data-from="${h(from)}"
+ return `<div class="sv-task sv-${mode} ${cols?'sv-cols ':''}${t.state==='done'?'sv-done':''}" data-sv-task="${h(t.id)}" data-from="${h(from)}"
    data-desk-row="${h(t.id)}" ${activeTask?`data-desk-task="${h(t.id)}"`:''}
    data-owner="${h(p?.id)}" data-stage="${h(stage)}" data-quadrant="${q}" data-deadline="${col}"
    draggable="${activeTask}" ${compact&&activeTask?'title="拖到象限或按 Alt + Shift + 方向键调整标记。Shift + 左右键移动日计划，Alt + Enter 安排时段。"':''} style="--sv-tone:${m.color(t)};--sv-position:${100*(col+.5)/6}%">
    ${grab(t.title,activeTask)}${check(t)}
    ${lead?`<div class="sv-lead-copy">${titleButton}<div>${owner}${stageButton}<small>${svg('clock',12)} ${slot?slot.time+' 至 '+clock(minute(slot.time)+slot.minutes):durationLabel}</small>
      ${due?`<small class="${t.due===m.s.today?'sv-soon':'sv-red'}" title="截止 ${short(t.due)}">${t.due===m.s.today?'今天到期':'已逾期'}</small>`:''}</div></div>`:
+     cols?`${titleButton}<span class="sv-stage-col">${stageButton}</span><div class="sv-meta">${owner}${marks&&`<span class="sv-marks" aria-hidden="true">${marks}</span>`}
+      ${due?`<small class="sv-due ${t.due===m.s.today?'sv-soon':'sv-red'}" title="截止 ${short(t.due)}">${t.due===m.s.today?'今天到期':'已逾期'}</small>`:''}</div><small class="sv-time${date?' sv-date':''}" title="${h(dueLabel(t))}">${date?short(date):when}</small>`:
      `${titleButton}${!compact&&(due||!m.timeline&&t.due)?`<small class="${due?(t.due===m.s.today?'sv-soon ':'sv-red '):''}sv-due" title="截止 ${short(t.due)}">${t.due===m.s.today?'今天到期':short(t.due)+' 到期'}</small>`:''}
      ${owner}${stageButton}
-     <small class="sv-time" title="${h(dueLabel(t))}">${date?short(date):compact?durationLabel:when}</small>`}
+     <small class="sv-time" title="${h(dueLabel(t))}">${compact?durationLabel:when}</small>`}
    <span class="sv-row-tools">
     ${timerButton}
     ${control('menu',t.id,svg('more',15),'sv-icon','任务操作 '+t.title,'aria-haspopup="menu"')}</span>
@@ -257,7 +260,7 @@ function resources(m){
    ${grab(t.title)}
    ${icon('peek',t.id,'book','预览 '+t.title)}${action('peek',t.id,ell(t.title),'sv-task-title',t.title)}
    <small>${h(t.details.position||0)} / ${h(t.details.pages||'未定')}</small>${icon('read',t.id,'plus','记录阅读 '+t.title)}</div>`).join('');
- return section('待处理反馈',m.feedback.length,jump('feedback','收件箱'),feedback||empty('暂无待处理反馈'),'sv-inbox')+
+ return section('未结反馈',m.feedback.length,jump('feedback','收件箱'),feedback+rest(m.feedback.length-8)||empty('暂无未结反馈'),'sv-inbox')+
   section('继续阅读',m.books.length,jump('records','书架'),books||empty('暂无在读书籍'),'sv-books');
 }
 function orderedUpcoming(m){
@@ -268,14 +271,14 @@ function orderedUpcoming(m){
    if(!byDay.has(date))byDay.set(date,[]);
    byDay.get(date).push(t);
  }
- let remaining=12,html='';
+ let remaining=12,html=m.upcoming.length?'<div class="sv-next-head" aria-hidden="true"><span>任务</span><span>状态</span><span>项目</span><span>日期</span></div>':'';
  for(const date of [...byDay.keys()].sort()){
    const tasks=sortDeskTasks(m.s,m.v,byDay.get(date)).slice(0,remaining);
    html+=`<div data-desk-list="tasks" data-sv-upcoming="${date}">${tasks.map(t=>taskRow(m,t,'future',date)).join('')}</div>`;
    remaining-=tasks.length;
    if(!remaining)break;
  }
- return html;
+ return html+rest(m.upcoming.length-12);
 }
 function supplemental(m){
  const p=m.filtered.find(p=>p.id===m.config.evidence)||m.filtered[0];

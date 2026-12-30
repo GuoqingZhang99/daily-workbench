@@ -3,7 +3,7 @@ import {pref,writePref} from './workspace.js';
 
 // Order is local to one appearance of a workspace. Viewport changes never
 // rewrite a saved desktop layout, and no module move is a data command.
-const names={tasks:'任务',projects:'项目进度',agenda:'日程',feedback:'待处理反馈',books:'继续阅读',notes:'最近记录',goals:'目标与规划',upcoming:'接下来七天',evidence:'进度依据'};
+const names={tasks:'任务',projects:'项目进度',agenda:'日程',feedback:'未结反馈',books:'继续阅读',notes:'最近记录',goals:'目标与规划',upcoming:'接下来七天',evidence:'进度依据'};
 const phone=['tasks','agenda','projects','feedback','books','upcoming','notes','goals','evidence'];
 export const sectionHandle=(key,label='')=>`<button type="button" class="sv-grip" data-desk-section-drag="${key}" draggable="true" aria-label="移动${names[key]}分区" title="拖动分区，按 Alt + 方向键移动，或点击选择位置">${I('grip',13)}${h(label)}</button>`;
 

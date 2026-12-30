@@ -61,6 +61,7 @@ body.peek-open:has(#peek[data-preview-kind=task]) {--tp-width:clamp(392px,30vw,4
 #peek .tp-actions .btn:not(.primary,.icon):hover {color:var(--tp-accent);background:var(--tp-tint)}
 #peek .tp-actions :is(.btn:not(.icon),.tr-action) svg {width:15px;height:15px}
 #peek .tp-actions .tp-more {margin-left:auto}
+#peek .tp-actions .btn:not(.primary,.icon) svg {display:none}
 #peek .tp-actions .btn.tp-running {background:var(--tp-tint);color:var(--tp-accent)}
 #peek .tp-actions .btn.primary,#peek .tp-save .btn.primary {background:var(--wb-solid);color:#fff}
 #peek .tp-actions .btn.primary:hover,#peek .tp-save .btn.primary:hover {filter:brightness(.93)}
@@ -84,6 +85,7 @@ body.peek-open:has(#peek[data-preview-kind=task]) {--tp-width:clamp(392px,30vw,4
   display:grid;grid-template-columns:minmax(0,1.21fr) minmax(0,1fr);gap:3px 14px;
   align-items:center;margin:0;padding:10px 0;border-top:1px solid var(--tp-rule)
 }
+#peek .tp-fields h3 {grid-column:1/-1;margin:0;font-size:13px;line-height:22px;font-weight:640}
 #peek .tp-fields label {
   display:grid;grid-template-columns: max-content minmax(0,1fr);
   align-items:center;gap:9px;min-width:0;min-height:31px
@@ -214,7 +216,7 @@ body.peek-open:has(#peek[data-preview-kind=task]) {--tp-width:clamp(392px,30vw,4
   #peek .tp-fields input[type=number]{padding-right:27px}
   #peek .tp-fields .tp-minutes span{font-size:11px;right:3px}
   #peek .tp-line {gap:5px}
-  #peek .tp-actions .btn:not(.icon),#peek .tp-save .btn {padding-inline:6px}
+  #peek .tp-actions .btn:not(.icon),#peek .tp-save .btn {padding-inline:5px}
   #peek .tp-save>span {width:100%}
   #peek .tp-booking {gap:5px;flex-wrap:wrap}
 }

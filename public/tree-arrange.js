@@ -4,7 +4,7 @@ import {canBook,canWork,clock,dropHint,minute,prepareDrop,slotCommand} from './t
 export {focusButton} from './tree-focus.js';
 export {canWork,slotCommand} from './tree-planner.js';
 
-const names={project:'项目',state:'状态',title:'任务名称',priority:'优先级',time:'开始时间',minutes:'预估时长',due:'截止日'};
+const names={project:'项目',state:'状态',title:'任务名称',priority:'优先级',time:'开始时间',minutes:'时长',due:'截止日'};
 const states=['待办','进行中','待澄清','暂缓','以后再做','已完成','已取消'];
 const collator=new Intl.Collator('zh-CN-u-co-pinyin',{numeric:true,sensitivity:'base'});
 export const sorting={order:'default',desc:false};
@@ -13,10 +13,10 @@ export function chooseOrder(key){
   sorting.order=same&&sorting.desc?'default':key;
   sorting.desc=same&&!sorting.desc;
 }
-export function ordered(d,list){
+export function ordered(d,list,minutes=t=>t.minutes){
   const {order,desc}=sorting;
   if(order==='default')return [...list];
-  const read=t=>order==='project'?d.project(t.projectId)?.title:
+  const read=t=>order==='minutes'?minutes(t):order==='project'?d.project(t.projectId)?.title:
     order==='state'?states.indexOf(t.done?'已完成':t.state==='等待'?'待澄清':t.state):t[order];
   return [...list].sort((a,b)=>{
     const x=read(a),y=read(b);
@@ -196,9 +196,13 @@ export function bindArrange(root,ctx){
     else{
       const a=from.deskRow,b=to.deskRow;
       const list=d[kinds[record.kind]];if(!list||!b)return;
-      const ids=peers(row).map(x=>x.dataset.deskRow);
-      const visible=new Set(ids);
+      const displayed=peers(row).map(x=>x.dataset.deskRow);
+      const visible=new Set(displayed);
       if(!visible.has(a)||!visible.has(b)||a===b)return;
+      // A temporary project sort must not commit every untouched row to the
+      // display order. Move only the chosen project among its visible peers.
+      const ids=record.kind==='project'&&ctx.resetProjectSort?.()
+        ?list.filter(x=>visible.has(x.id)).map(x=>x.id):displayed;
       ids.splice(ids.indexOf(a),1);ids.splice(ids.indexOf(b)+Number(after),0,a);
       const map=new Map(list.map(x=>[x.id,x]));
       let i=0;list.forEach((x,j)=>{if(visible.has(x.id))list[j]=map.get(ids[i++])});
@@ -210,6 +214,8 @@ export function bindArrange(root,ctx){
     const el=from.deskSectionDrag?root.querySelector(`[data-desk-section-drag="${from.deskSectionDrag}"]`):
       root.querySelector(`[data-desk-row="${from.deskRow}"]`);
     (el?.matches('button,h2')?el:el?.querySelector('button'))?.focus({preventScroll:true});
+    if(el&&el.parentElement.scrollHeight>el.parentElement.clientHeight)
+      el.scrollIntoView({block:'nearest',inline:'nearest',container:'nearest'});
   }
   bindPointerDrag(root,{selector,start,over,commit,finish});
   root.ondragstart=e=>{

@@ -382,7 +382,7 @@ function more(app,m,t){
     ${active(t)?action('schedule',t.id,art('calendar',15)+'加入日程'):''}
     ${active(t)&&projectOf(m.s,t)&&!m.tasks.next.has(t.id)?action('setnext',t.id,art('goal',15)+'设为下一步'):''}
     ${action('edit',t.id,art('pencil',15)+'编辑任务')}
-    ${control('trash',t.id,art('repeat',15)+'移到回收站','wh-warning')}</div>`);
+    ${control('trash',t.id,art('trash',15)+'移到回收站','wh-warning')}</div>`);
   const area=document.querySelector('#editor .wh-actions');
   area.onclick=e=>{
     const btn=e.target.closest('button');if(!btn)return;

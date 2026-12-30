@@ -156,7 +156,11 @@ main.compact{--row:29px;--event:33px;--scale:13px}
 .past b{text-decoration:line-through;font-weight:450}
 .conflict .event-info{box-shadow:inset 0 0 0 1px #cf6851}
 .conflict .event-info small{color:var(--red);font-weight:650}
-.receipt{display:flex;align-items:center;width:100%;min-height:calc(var(--row) + 2px);gap:7px;border-bottom:1px solid var(--fine);border-radius:0;font-size:12.5px;color:#263653;justify-content:flex-start;padding:4px 0}
+.receipt-list{--material-row:calc(var(--row) + 2px);max-height:calc(var(--material-row) * var(--visible-rows));overflow:auto;overflow-anchor:none}
+.receipt-list[tabindex]{overscroll-behavior-y:contain;scrollbar-gutter:stable}
+.receipt-list:focus-visible{outline:1px solid var(--blue);outline-offset:-1px;border-radius:5px}
+.receipt-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.receipt{display:flex;align-items:center;width:100%;min-height:var(--material-row);gap:7px;border-bottom:1px solid var(--fine);border-radius:0;font-size:12.5px;color:#263653;justify-content:flex-start;padding:4px 0}
 .receipt i{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;font-size:11px;font-weight:550;font-style:normal;color:color-mix(in srgb,var(--c) 70%,#1c304b);background:color-mix(in srgb,var(--c) 11%,white)}
 .receipt small{margin-left:auto;font-size:11.5px}
 #notes .receipt svg{color:#6f62bd}
@@ -167,7 +171,7 @@ main.compact{--row:29px;--event:33px;--scale:13px}
 .timebar .text{color:inherit}
 .timebar b{margin-left:auto}
 .timebar .btn:not(.text){background:#fff}
-#detail{padding:0;border:1px solid var(--line);border-radius:11px;width:min(475px,94vw);max-width:none;max-height:89dvh;box-shadow:0 16px 45px #1f25402b;color:var(--ink);background:white;overscroll-behavior:contain}
+#detail{--record-row:32px;--panel-limit:89dvh;padding:0;border:1px solid var(--line);border-radius:11px;width:min(475px,94vw);max-width:none;max-height:var(--panel-limit);box-shadow:0 16px 45px #1f25402b;color:var(--ink);background:white;overscroll-behavior:contain}
 #detail::backdrop{background:#17234545}
 #detail>header{position:sticky;top:0;z-index:1;padding:8px 12px 8px 16px;gap:8px;background:#fff;border-bottom:1px solid var(--line)}
 #detail header h2{flex:1}
@@ -185,7 +189,7 @@ main.compact{--row:29px;--event:33px;--scale:13px}
 .sublink,.crumbs button{padding:4px 3px;color:var(--blue)}
 .sublink{margin-right:7px}
 .next-mark{color:#246952}
-.record{display:flex;width:100%;justify-content:flex-start;gap:9px;padding:5px 3px;border-bottom:1px solid var(--line);min-height:32px}
+.record{display:flex;width:100%;justify-content:flex-start;gap:9px;padding:5px 3px;border-bottom:1px solid var(--line);min-height:var(--record-row)}
 .record small{margin-left:auto}
 .record svg{color:var(--muted)}
 .record:not(:has(small)) svg{margin-left:auto}
@@ -332,7 +336,8 @@ main.compact{--row:29px;--event:33px;--scale:13px}
   .project-row{grid-template-columns:33% minmax(0,1fr) 18%;gap:5px}
   .next{font-size:11.5px}
   .panel-inner{padding:12px}
-  .panel-inner input,.panel-inner select:not(.status-select),.actions button,#detail footer button,.record,.state-menu button{min-height:40px}
+  #detail{--record-row:40px}
+  .panel-inner input,.panel-inner select:not(.status-select),.actions button,#detail footer button,.state-menu button{min-height:40px}
   .panel-inner .status-select{min-height:35px}
   .panel-inner input[type=date]{font-size:12px;padding-inline:4px}
   #detail .ic{height:37px;width:37px}
@@ -343,6 +348,13 @@ main.compact{--row:29px;--event:33px;--scale:13px}
   .step .text{padding-inline:1px;white-space:nowrap}
   .headline-tools .ic{width:25px}
   .headline-tools .primary{padding-inline:4px;font-size:12px;white-space:nowrap}
+}
+@media(max-width:339px){
+  .title-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-content:center;row-gap:0}
+  .title-line h1,.title-line .current{grid-column:1;line-height:1.25}
+  .title-line:has(.step .text) h1{font-size:17px}
+  .title-line .step{grid-area:1/2/3/3}
+  .headline-tools{grid-area:1/3/3/4}
 }
 @media(max-width:359px){
   :root{--pad:9px}

@@ -20,6 +20,19 @@ export const layouts=Object.freeze([
 ]);
 export const homes=layouts.map(({id,name,special})=>[id,name,special]);
 export const layoutById=new Map(layouts.map(x=>[x.id,x]));
+
+// Native dialogs keep the rest of the document inert but Tab can still
+// escape to browser chrome. Loop only at the actual ends of an open menu.
+export function cycleMenuFocus(event){
+  if(event.key!=='Tab'||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
+  const items=[...event.currentTarget.querySelectorAll('button:enabled,a[href]')]
+    .filter(el=>el.tabIndex>=0&&el.getClientRects().length&&!el.closest('[inert]'));
+  const first=items[0],last=items.at(-1);
+  if(event.target!==(event.shiftKey?first:last))return;
+  event.preventDefault();
+  (event.shiftKey?last:first).focus();
+}
+
 // A sidebar page owns the address bar while open. Keep the underlying layout
 // in this history entry only, without changing the user's saved preference.
 export function layoutAtAddress(hash=location.hash,state=history.state){

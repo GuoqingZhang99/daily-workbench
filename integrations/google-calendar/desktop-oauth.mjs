@@ -5,6 +5,7 @@
  */
 import {createServer} from 'node:http';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
+import {listenForBrowser} from '../../server/http-listen.mjs';
 import {readGoogleCalendar} from './index.mjs';
 
 const SCOPE='https://www.googleapis.com/auth/calendar.events.owned.readonly';
@@ -136,15 +137,9 @@ export function createDesktopOAuth({env=process.env,fetchImpl=globalThis.fetch,n
     });
     job.server.maxConnections=8;
     try{
-      await new Promise((resolve,reject)=>{
-        // A second click can close the loopback listener before its listening
-        // event. Settle the superseded HTTP request in that case as well.
-        job.controller.signal.addEventListener('abort',()=>reject(error('CALENDAR_CANCELLED')),{once:true});
-        job.server.once('error',reject);
-        job.server.listen({host:HOST,port:0,exclusive:true},resolve);
-      });
+      const port=await listenForBrowser(job.server,0,HOST,{exclusive:true,signal:job.controller.signal});
       if(job!==pending)throw error('CALENDAR_CANCELLED');
-      job.host=HOST+':'+job.server.address().port;
+      job.host=HOST+':'+port;
       job.redirect='http://'+job.host;
       job.server.unref();
       job.timer=setTimeout(()=>stop(job,'CALENDAR_EXPIRED'),TTL);

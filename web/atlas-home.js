@@ -542,7 +542,7 @@ export function atlasHome(s,v){
     </div>
     <footer class="ah-footer">${m.daily?control('layout','layout','调整分区布局'):''}
       ${jump('review',m.daily?'日复盘 · '+m.day.done.filter(displayable).length+' 项完成':'当日复盘','review')}
-      ${jump('records/cards','卡片工作区','records')}${jump('trash','回收站','repeat')}</footer>
+      ${jump('records/cards','卡片工作区','records')}${jump('trash','回收站','trash')}</footer>
   </div>`;
 }
 

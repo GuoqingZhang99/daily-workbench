@@ -21,12 +21,12 @@ function availability(s,m,{taskId,slotId='',original,minutes,minute=workspaceMin
   if(slotId){
     if(!source||source.google||source.readOnly||source.day<first||source.day>last||
         original&&['id','target','rev','day','time','minutes'].some(k=>original[k]!=null&&original[k]!==source[k]))
-      return empty('原时段已变化，请重新选择要移动的预约。');
+      return empty('原时段已变化，请重新选择要移动的时段。');
     if(source.day<s.today||source.day===s.today&&minuteOf(source.time)<minute)
-      return empty('原时段已开始，请选择尚未开始的预约。');
+      return empty('原时段已开始，请选择尚未开始的时段。');
     minutes=source.minutes;
   }else if(coverage.remaining!=null){
-    if(!coverage.remaining)return empty('本期预约已覆盖预计时长。如需调整，请选择已有时段改期。');
+    if(!coverage.remaining)return empty('本期时段已覆盖预计时长。如需调整，请选择已有时段改期。');
     minutes=coverage.remaining;
   }
   if(!Number.isSafeInteger(minutes)||minutes<1)return empty('请填写本次要安排的分钟数。');

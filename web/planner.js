@@ -698,7 +698,7 @@ function periodCapacity(s,v,m,win){
       <span class="pl-cap-gap">${gapText(c)}</span>
       <span class="pl-cap-split pl-hot">${splitText(c)}</span>
       <button type="button" class="pl-cap-review" data-plan="pool-tab" data-pl-scope="review" aria-controls="plan-pool"
-        title="预约已结束，任务仍未完成" ${c.review.length?'':'hidden'}>${c.review.length} 项需复查</button>
+        title="时段已结束，任务仍未完成" ${c.review.length?'':'hidden'}>${c.review.length} 项需复查</button>
       ${localOnly||day&&partial?'<span>仅按本地安排计算</span>':partial?'<span>部分日期未读取，仅计本地安排</span>':''}
     </div>`}
     ${win}
@@ -711,7 +711,7 @@ function periodCapacity(s,v,m,win){
         ${outside?'<span>另有 '+duration(outside)+' 在范围外</span>':''}
         <p>每天 ${windowText(m.window)}，重叠时段只计一次。${c.period==='current'?period+'空余含已过去的时间。':''}</p>
         ${s.plannerCalendar?'<p>Google 日历只读。只扣除已读取的忙碌时段。'+(past&&partial?'部分日期未读取。':'')+'</p>':''}
-        ${past?'':`<p>待排时长只计${name}中未完成的任务。逐项从预计时长中扣除${day?'当天':'当周'}已排时长，含已结束的预约。预约时长不代表实际投入。</p>`}
+        ${past?'':`<p>待排时长只计${name}中未完成的任务。逐项从预计时长中扣除${day?'当天':'当周'}已排时长，含已结束的时段。已排时长不代表实际投入。</p>`}
       </div>
     </details>
   </div>`;
@@ -1954,7 +1954,7 @@ export function weeklyGrid(state,v,periods,prepared){
   </label>`;
   return `<section class="calendar ${single?'day wg-single':'week'} wg-grid" data-week-grid ${single?'':'data-wg-density="'+e(density)+'"'} aria-label="${scope}日程" style="--wg-hours:${hours}">
     <div class="wg-row wg-head"><div class="wg-gutter">
-      <button type="button" data-wg-action="pool" aria-controls="wg-task-pool" aria-expanded="false" title="${scope}计划未排或部分安排的任务，可拖入下方日程">待排 <b>${m.capacity.tasks.length}</b>${icon('down',11)}</button>
+      <button type="button" data-wg-action="pool" aria-controls="wg-task-pool" aria-expanded="false" title="${scope}计划未排或部分安排的任务，可拖入下方日程"><small>${single?'当天':'当周'}待排</small> <b>${m.capacity.tasks.length}</b>${icon('down',11)}</button>
       ${scale}
       ${single?'':`<span class="wg-short">${nudge(-3,'left')}${nudge(3,'right')}</span>`}</div>${titles}</div>
     <div class="wg-pool" id="wg-task-pool" hidden><button type="button" data-wg-action="all" aria-pressed="${!!v.calendarPoolAll}">${v.calendarPoolAll?'返回计划':'全部任务'}</button>

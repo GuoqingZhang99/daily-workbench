@@ -33,14 +33,14 @@ function materials(s,{id,kind,parent,archived,state}){
 
 function operations(s,item){
   const {id,kind,details,archived}=item,task=kind==='task',open=active(item);
-  // Goal and plan headings include status and metrics. Projects keep
-  // metrics here, with status and focus time beside the project title.
+  // Task and project headings already provide status and timer controls.
+  // Goals and plans include status and metrics in the heading.
   const inHeading=(kind==='goal'||kind==='plan')&&!archived&&!details.private;
   const timer=s.busy?.target===id;
-  return panel('操作',`<div class="action-list">${!inHeading&&['goal','plan','project'].includes(kind)?btn('insight','查看指标来源','bars','',id):''}${!inHeading&&!archived&&!['project','feedback','note','life'].includes(kind)?btn('state','更改状态','circle','',id):''}
+  return panel('操作',`<div class="action-list">${!inHeading&&['goal','plan','project'].includes(kind)?btn('insight','查看指标来源','bars','',id):''}${!inHeading&&!archived&&!['task','project','feedback','note','life'].includes(kind)?btn('state','更改状态','circle','',id):''}
     ${task&&open?btn('focusnote','写过程笔记','note','',id):''}
     ${task&&item.parent&&open?btn('setnext','设为项目下一步','arrow','',id):''}
-    ${open&&kind!=='project'?btn('timer',timer?'结束计时':'开始计时',timer?'stop':'play','',id):''}
+    ${open&&!task&&kind!=='project'?btn('timer',timer?'结束计时':'开始计时',timer?'stop':'play','',id):''}
     ${!details.private&&kind!=='feedback'&&(kind!=='life'||profile.lifeRecord)?'<a class="btn fx-soft" href="#record/'+h(id)+'">'+I('stack',16)+h(profile.recordLabel)+'</a>':''}
     ${!archived&&!details.private?btn('chatitem','与助手讨论这项内容','ai','',id):''}
     ${btn('archive',archived?'恢复记录':'归档','project','',id)}${task?btn('trashtask','移到回收站','back','danger',id):''}</div>`);

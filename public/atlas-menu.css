@@ -1,34 +1,3 @@
-/* Also loaded into existing preview tabs that still have the former drawer
-   rules. Keep the ordinary dialog's centering and constrain only its menu. */
-.atlas #panel.menu-panel {
-  position:fixed; inset:0; margin:auto; width:min(475px,94vw); height:fit-content;
-  max-height:89dvh; border:1px solid var(--line); border-radius:11px;
-  background:var(--wb-panel,white); box-shadow:0 16px 45px #1f25402b;
-  overscroll-behavior:contain; overflow:auto;
-}
-.atlas #panel.menu-panel[open] {animation:none}
-.atlas #panel.menu-panel>header {position:sticky;top:0;z-index:1;background:inherit}
-.atlas #panel.menu-panel .panel-inner {
-  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px 6px;
-  padding:11px 14px 15px;
-}
-.atlas #panel.menu-panel .brand {
-  grid-column:1/-2; margin:0 4px; color:var(--ink); font-size:14px;
-}
-.atlas #panel.menu-panel .solid {margin:0;min-height:30px;justify-self:end;width:auto;padding:4px 12px}
-.atlas #panel.menu-panel h3 {
-  grid-column:1/-1; margin:7px 2px 0; padding:8px 5px 0;
-  border-top:1px solid var(--line); color:var(--sub); font-size:11.5px;
-}
-.atlas #panel.menu-panel .nav-row {
-  gap:7px; padding:5px 7px; min-height:32px; line-height:1.4;
-  color:var(--ink); white-space:nowrap;
-}
-.atlas #panel.menu-panel .nav-row:is(:hover,:focus-visible,[aria-current]) {
-  color:var(--accent);background:var(--soft);
-}
-.atlas #panel.menu-panel .nav-row small:empty {display:none}
-@media(max-width:468px){
-  .atlas #panel.menu-panel .panel-inner{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:3px}
-  .atlas #panel.menu-panel .nav-row{font-size:12.5px;gap:6px;min-height:35px}
-}
+/* The template drawer shares its layout with the other templates. */
+.atlas #panel.menu-panel .nav-row small:empty{display:none}
+.atlas #panel.menu-panel .nav-row small{font-variant-numeric:tabular-nums}

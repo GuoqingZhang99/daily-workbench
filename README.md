@@ -1,6 +1,6 @@
 # Daily Workbench · 日常工作台
 
-**v0.7.1** · [使用指南](docs/USER_GUIDE.md) · [安装要求](REQUIREMENTS.md) · [功能验收](docs/ACCEPTANCE.md) · [版本记录](CHANGELOG.md) · [引用与许可](#引用与许可)
+**v0.7.2** · [使用指南](docs/USER_GUIDE.md) · [安装要求](REQUIREMENTS.md) · [功能验收](docs/ACCEPTANCE.md) · [版本记录](CHANGELOG.md) · [引用与许可](#引用与许可)
 
 同一项工作，在项目里看前后顺序，在日历里安排时间，在复盘里对照原计划。任务和日程保存在本机，笔记使用 Markdown。
 
@@ -36,7 +36,7 @@ npm start
 
 ### 讲义印刷
 
-从[讲义印刷案例](docs/planning.md#讲义印刷)看两项任务如何并行，为什么 25 分钟和 15 分钟的预约合计只占 25 分钟。
+从[讲义印刷案例](docs/planning.md#讲义印刷)看两项任务如何并行，为什么 25 分钟和 15 分钟的时段合计只占 25 分钟。
 
 ### 八套排版
 
@@ -52,7 +52,7 @@ npm start
 
 ## 引用与许可
 
-> GuoqingZhang99. *Daily Workbench* (v0.7.1). 2026-12-30. [GitHub 仓库](https://github.com/GuoqingZhang99/daily-workbench)
+> GuoqingZhang99. *Daily Workbench* (v0.7.2). 2026-12-30. [GitHub 仓库](https://github.com/GuoqingZhang99/daily-workbench)
 
 引用时注明实际查看的版本或提交标识。机器可读信息见 [CITATION.cff](CITATION.cff)。
 

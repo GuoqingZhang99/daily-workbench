@@ -11,7 +11,7 @@ import {projectColumns,projectSurface} from './project-surfaces.js';
 import {library} from './library.js';
 import {planner,weeklyGrid,calendarSpan,calendarList,calendarModel,monthModel} from './planner.js';
 import {projectTimeline} from './portfolio.js';
-import {taskPage} from './task-hub.js';
+import {taskPage,taskHeader} from './task-hub.js';
 import {goalPageView} from './goal-hub.js';
 import {goalChild} from './goal-model.js';
 import {projectListing} from './project-order.js';
@@ -573,11 +573,11 @@ function calendar(s,v){
       `<div data-cal-only="unbooked"${showAll?' hidden':''}>${empty('当日没有待安排的计划任务')}</div>`:'';
     const content=`<section class="panel cal-plan"><div class="phead">${scope}<div class="cal-plan-actions">${controls}</div></div>
       ${rows||empty(daily?'当日还没有选择计划任务':'当周还没有选择计划任务')}${noPending}</section>`;
-    return section(period,daily?'未安排':'周计划',(daily?pending.size:selected.length)+' 项',content,
+    return section(period,daily?'当天未安排':'周计划',(daily?pending.size:selected.length)+' 项',content,
       (daily?'当天日计划中尚未安排时段的待办。全部日计划 ':'当周计划 ')+selected.length+' 项'+(locked?'，原定 '+locked.targets.length+' 项':'，尚未确认原计划'));
   };
   const periods=projectPeriods(s,v,dayOnly?d:start,dayOnly?1:unit==='month'?42:7);
-  const rangeTitle=dayOnly?'日计划':'周计划';
+  const rangeScope=dayOnly?'当天':'当周';
   const top=`<header class="page-head cal-toolbar" data-cal-span="${unit}" data-window-start="${view.window.start}"
     data-window-end="${view.window.end}" data-window-step="${view.window.step}">
     <h1>计划与日历</h1>
@@ -588,8 +588,8 @@ function calendar(s,v){
       ${btn('calendar-display',I('calendar',14)+'<span>时间轴</span>','',list?'':'chosen','grid','data-cal-display="grid" title="时间轴" aria-label="时间轴" aria-pressed="'+!list+'"')}
       ${btn('calendar-display',I('list',14)+'<span>列表</span>','',list?'chosen':'','agenda','data-cal-display="agenda" title="日程列表" aria-label="日程列表" aria-pressed="'+list+'"')}
     </div>`}
-    ${btn('tab','<span>排期</span><b>'+N+'</b>','layout','cal-planning'+(planning?' chosen':''),'planner',
-      'aria-pressed="'+planning+'" title="'+(planning?'退出排期':unit==='month'?'安排选中日期所在周':'打开排期')+' · '+rangeTitle+'待排 '+N+' 项" aria-label="排期 · '+rangeTitle+'待排 '+N+' 项"')}
+    ${btn('tab','<span>排期</span><small>'+rangeScope+'待排</small><b>'+N+'</b>','layout','cal-planning'+(planning?' chosen':''),'planner',
+      'aria-pressed="'+planning+'" title="'+(planning?'退出排期':unit==='month'?'安排选中日期所在周':'打开排期')+' · '+rangeScope+'待排 '+N+' 项" aria-label="排期 · '+rangeScope+'待排 '+N+' 项"')}
     ${btn('schedule','<span>安排时段</span>','plus','primary','','aria-label="安排时段" title="安排时段"')}
   </header><div class="cal-context">${calendarBar(v)}${planning||list?periods.html||'':''}</div>`;
   if(planning)return top+planner(s,v,view);
@@ -640,15 +640,15 @@ function reviewDates(first,last=first){
 }
 function reviewCalendar({unit,day},caption){
   const period=unit==='week'?'week':'day';
-  return btn('review-calendar',h(caption),'','rv-link',day,'data-unit="'+period+'" title="查看 '+h(day)+(unit==='slot'?' 的预约':' 所在的计划')+'"');
+  return btn('review-calendar',h(caption),'','rv-link',day,'data-unit="'+period+'" title="查看 '+h(day)+(unit==='slot'?' 的时段':' 所在的计划')+'"');
 }
 function reviewDestination(entry,report,live){
   const {id,reason,destination:dest,completedOn}=entry;
   if(reason==='carried'&&dest){
     const slot=dest.unit==='slot',next=dest.day===shift(report.last,1);
     const period=dest.unit==='week'?'周':'日';
-    const label=slot?'另有预约':next&&report.unit===dest.unit?(period==='周'?'已转下周':'已转次日'):'已加入'+period+'计划';
-    return `<span class="rv-tag rv-done">${label}</span>${reviewCalendar(dest,fmt(dest.day)+(slot?' '+dest.time+' 看预约':' 看计划'))}`;
+    const label=slot?'另有时段':next&&report.unit===dest.unit?(period==='周'?'已转下周':'已转次日'):'已加入'+period+'计划';
+    return `<span class="rv-tag rv-done">${label}</span>${reviewCalendar(dest,fmt(dest.day)+(slot?' '+dest.time+' 看时段':' 看计划'))}`;
   }
   const later=completedOn&&completedOn>report.last;
   const done=later&&report.unit==='week'&&completedOn<=shift(report.last,7)?'下周完成':
@@ -656,7 +656,7 @@ function reviewDestination(entry,report,live){
   const text={pending:'待决定',done,cancelled:'已取消',archived:'已归档',trashed:'在回收站',skipped:'暂不延续'}[reason];
   const undo=live&&reason==='skipped'?`<button type="button" data-rv-undo="${h(id)}" class="rv-link" aria-label="撤回暂不延续 · ${h(entry.title)}">撤回</button>`:'';
   const laterPlan=reason==='skipped'&&dest?reviewCalendar(dest,fmt(dest.day)+
-    (dest.unit==='slot'?' '+dest.time+' 已预约':dest.unit==='week'?' 已入周计划':' 已入日计划')):'';
+    (dest.unit==='slot'?' '+dest.time+' 已排时段':dest.unit==='week'?' 已入周计划':' 已入日计划')):'';
   return `<span class="rv-tag ${reason==='pending'?'rv-wait':reason==='done'?'rv-done':''}">${text}${reason==='done'&&completedOn?' · '+fmt(completedOn):''}</span>${laterPlan?`<span class="rv-later-plan">${laterPlan}${undo}</span>`:undo}`;
 }
 function reviewEffort(r){
@@ -744,7 +744,7 @@ function review(s,v){
   const period=weekly?'周':month?'月':'日';
   const totals=[['实际完成',r.actual.length+' 项']];
   if(planned)totals.push(['原计划兑现',r.original.length?r.done.length+' / '+r.original.length:'无原定任务'],
-    [r.last<s.today?'历史未兑现':'未兑现',r.missed.length+' 项']);
+    [r.last<s.today?'历史未兑现':'原计划尚未完成',r.missed.length+' 项']);
   if(!month&&!future)totals.push(['仍需决定',pending.length+' 项']);
   if(month)totals.push(['验收项目',r.completedProjects.length+' 个'],['本月进展',r.progress.length+' 条']);
   totals.push(['实际投入',r.minutes+' 分钟'],['阅读记录',r.readings+' 次']);
@@ -762,15 +762,16 @@ function review(s,v){
     <div class="rv-head"><h3>需要决定 <span class="rv-tag ${pending.length?'rv-wait':''}">${pending.length}</span></h3>
       ${pending.length?btn('carry','安排未完成事项','','rv-link'):'<small>已处理完毕</small>'}</div>
     ${pending.map(t=>`<button type="button" class="rv-line" data-rv-select="${h(t.id)}" aria-controls="rv-inspector" aria-pressed="${selected.id===t.id}">
-      <span>${reviewOrigins[t.origin]}</span><strong>${h(t.title)}</strong><span class="rv-tag rv-wait">未安排</span><span class="rv-link">决定去向 ${I('right',13)}</span>
+      <span>${reviewOrigins[t.origin]}</span><strong>${h(t.title)}</strong><span class="rv-tag rv-wait">待决定</span><span class="rv-link">决定去向 ${I('right',13)}</span>
     </button>`).join('')}
   </section>`;
   const outcome=t=>`<div class="rv-line" data-rv-task="${h(t.id)}"><span>${reviewOrigins[t.origin]}</span>
     ${ref(t.id,t.title,'rv-task')}${reviewDestination(t,r,true)}</div>`;
   const remainder=resolved.filter(t=>!missed.has(t.id));
-  const history=!planned?'':!r.missed.length?'<div class="rv-finished" data-review-count="missed"><span>原计划未兑现</span><b>0 项</b></div>':
+  const missedLabel=r.last<s.today?'原计划未兑现':'原计划尚未完成';
+  const history=!planned?'':!r.missed.length?'<div class="rv-finished" data-review-count="missed"><span>'+missedLabel+'</span><b>0 项</b></div>':
     `<details class="rv-fold" data-section="${key}-missed" data-rv-adaptive open>
-      <summary data-review-count="missed"><span>原计划未兑现</span><b>${r.missed.length} 项</b>${I('right',14)}</summary>
+      <summary data-review-count="missed"><span>${missedLabel}</span><b>${r.missed.length} 项</b>${I('right',14)}</summary>
       <div data-review-list="missed">${r.missed.map(id=>outcome(outcomes.get(id))).join('')}</div></details>`;
   const other=remainder.length?`<details class="rv-fold" data-section="${key}-resolved" data-rv-adaptive open>
     <summary>${I('right',14)}<strong>其他已处理事项</strong><span>${remainder.length} 项</span></summary>
@@ -1025,8 +1026,7 @@ function detail(s,v,project){
   const blocks=recordPanels(s,i);
   const workout=trainingStatus(i,s.today,s.zone),plannedTraining=workout==='planned';
   const workbench=btn('open-library',k==='book'?'打开阅读':'打开笔记','peek','outline',id);
-  const actions=i.archived?'':(
-    isTask?btn('toggle',i.state==='done'?'重开任务':'完成任务','check','primary',id)+btn('taskmenu','计划与操作','calendar','outline',id):
+  const actions=i.archived||isTask?'':(
     p?btn('progress','更新进展','edit','primary',id)+btn('nextstep','指定下一步','arrow','outline',id):
     k==='feedback'?(i.state==='closed'?btn('decide','重开反馈','edit','primary',id):
       btn('follow','记跟进','plus','primary',id)+btn('decide',i.state==='verify'?'验证结果':'处理反馈','edit','outline',id)):
@@ -1045,7 +1045,7 @@ function detail(s,v,project){
   const childKind={goal:'plan',plan:'project'}[k];
   const kids=childKind?(s.children.get(id)||[]).filter(goalChild):[];
   const parent=i.parent?s.map.get(i.parent):null;
-  const schedule=childKind?'':panel('日程',s.activeSlots.filter(x=>x.target===id).map(x=>`<div class="data-row row"><span class="grow">${fmt(x.day)} ${x.time} · ${x.minutes} 分钟</span>${iconBtn('slotedit','edit','调整时间',x.id)}</div>`).join('')||empty('未安排时段'),k!=='feedback'&&active(i)?btn('schedule','安排','plus','text',id):'');
+  const schedule=childKind?'':panel('日程',s.activeSlots.filter(x=>x.target===id).map(x=>`<div class="data-row row"><span class="grow">${fmt(x.day)} ${x.time} · ${x.minutes} 分钟</span>${iconBtn('slotedit','edit','调整时间',x.id)}</div>`).join('')||empty('未安排时段'),!isTask&&k!=='feedback'&&active(i)?btn('schedule','安排','plus','text',id):'');
   const links=v.reviewReturn?`<a href="#review">${I('left',15)}返回复盘</a> / ${library}`:
     childKind?back||library:(isTask&&back?back+' / ':'')+library;
   if(k==='feedback'){
@@ -1064,11 +1064,11 @@ function detail(s,v,project){
     status(i)+'　'+(i.start?'开始 '+fmt(i.start)+'　':'')+(i.due?'期限 '+fmt(i.due)+' '+statusMark(s,i,'due')+'　':'')+
     (['note','life','book'].includes(k)?'':'优先级 '+priorities[i.priority]);
   return `<div class="backline${childKind?' gp-record-path':''}">${links}${parent?' / '+ref(parent.id,parent.title):''}</div>
-    ${header(h(i.title),subtitle,actions+(workout?'':iconBtn('edit','edit','编辑属性',id,'outline')))}
+    ${isTask?taskHeader(s,i,subtitle):header(h(i.title),subtitle,actions+(workout?'':iconBtn('edit','edit','编辑属性',id,'outline')))}
     ${context}
     <div class="home-grid"><div class="stack">
     ${isTask?taskResultSection(s,i):''}
-    ${workout?(d.summary?panel('训练备注',mono(d.summary)):''):d.criterion||d.summary||d.from||d.source||d.category||d.author||d.decision||d.estimate?panel(k==='feedback'?'反馈内容':'说明',`${mono(d.criterion||d.summary||'')}${d.criterion&&d.summary?mono(d.summary):''}${d.private?pill('私密 · 不进入助手','gold'):''}${d.estimate?'<p>预定 '+d.estimate+({task:' 分钟',goal:' 项规划',plan:' 个项目',project:' 项任务'}[k]||'')+'</p>':''}<p class="muted">${[d.from,d.source,d.category,d.on&&k==='life'?fmt(d.on):'',d.author,fmt(d.received),d.checkOn?'复查 '+fmt(d.checkOn):'',d.decision?({accepted:'采纳',partial:'部分采纳',defer:'暂缓',declined:'不采纳'})[d.decision]:''].filter(Boolean).map(h).join(' · ')}</p>`):''}
+    ${workout?(d.summary?panel('训练备注',mono(d.summary)):''):d.criterion||d.summary||d.from||d.source||d.category||d.author||d.decision||!isTask&&d.estimate?panel(k==='feedback'?'反馈内容':'说明',`${mono(d.criterion||d.summary||'')}${d.criterion&&d.summary?mono(d.summary):''}${d.private?pill('私密 · 不进入助手','gold'):''}${!isTask&&d.estimate?'<p>预定 '+d.estimate+({goal:' 项规划',plan:' 个项目',project:' 项任务'}[k]||'')+'</p>':''}<p class="muted">${[d.from,d.source,d.category,d.on&&k==='life'?fmt(d.on):'',d.author,fmt(d.received),d.checkOn?'复查 '+fmt(d.checkOn):'',d.decision?({accepted:'采纳',partial:'部分采纳',defer:'暂缓',declined:'不采纳'})[d.decision]:''].filter(Boolean).map(h).join(' · ')}</p>`):''}
     ${k==='book'?panel('阅读进度',bookCard(s,i)+(i.archived?'':`<div class="row wrap gap">
       ${btn('read','补录历史','','text small-btn',id,'data-backfill="1"')}
       ${btn('read','更正书签','','text small-btn',id,'data-correct="1"')}</div>`),i.archived?'':newBtn('note','写读书笔记',id,'text')):''}

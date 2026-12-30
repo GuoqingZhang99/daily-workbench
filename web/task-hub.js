@@ -37,7 +37,7 @@ function top(s,v,{count,tabs,chips}){
       btn('tab',art(icon,15)+'<span>'+label+'</span>','','tk-view',key,'aria-pressed="'+(label===name)+'"')).join('')}</div>
     <form id="query-tasks" role="search" aria-label="筛选任务">
       <button aria-label="开始搜索" type="submit">${I('search',16)}</button>
-      <input type="search" placeholder="搜索任务、项目或备注" title="可用空格组合标题、项目、备注和负责人" value="${h(v.query)}" name="query" maxlength="150" aria-label="搜索任务" autocomplete="off">
+      <input type="search" placeholder="搜索任务" title="可用空格组合标题、项目、备注和负责人" value="${h(v.query)}" name="query" maxlength="150" aria-label="搜索任务" autocomplete="off">
     </form>
     <div class="tk-actions">
       ${btn('bulk',art('checklist',16)+'<span>批量安排</span>','','tk-minor','','aria-label="批量安排" title="批量安排"')}
@@ -45,7 +45,7 @@ function top(s,v,{count,tabs,chips}){
     </div>
     ${btn('create','新建任务','plus','primary tk-create','task','data-parent="'+h(project?.id)+'"')}
     <button type="button" data-task-filters aria-expanded="${!!v.expandedFilters}" aria-controls="tk-choices" title="项目、状态、日期与排序">
-      ${art('settings',15)}<span>筛选</span>${filterCount(v)?'<b>'+filterCount(v)+'</b>':''}
+      ${art('settings',15)}<span>筛选与排序</span>${filterCount(v)?'<b>'+filterCount(v)+'</b>':''}
     </button>
     <div class="tk-quick" role="group" aria-label="快捷筛选">${tabs}</div>
     <div class="tk-choices" id="tk-choices">
@@ -118,11 +118,11 @@ function listRow(s,t,ctx){
   const id=h(t.id),name=h(t.title),done=t.state==='done',cancel=t.state==='cancelled',running=s.busy?.target===t.id;
   const edit=canArrange(t),schedule=taskAppointment(s,t,ctx,'tk-appointment','tk-new-slot');
   const timer=running?'结束专注':'开始专注';
-  const preview=t.details.summary||t.title;
+  const preview=[t.title,t.details.summary].filter(Boolean).join('\n');
   return `<div class="task-row tk-row${done?' completed':''}${running?' is-focusing':''}" data-item="${id}" data-stage="${stageOf(t)}">
     <button type="button" class="tk-check${done?' checked':''}" data-do="${cancel?'stage-picker':'toggle'}" data-id="${id}"
       aria-label="${done?'重开':cancel?'更改已取消的任务':'完成'} ${name}" title="${done?'重新打开':cancel?'选择任务状态':'完成任务'}">${done?I('check',13):cancel?I('close',13):''}</button>
-    <div class="tk-name"><a class="task-title" href="#item/${id}" title="${h(preview)}">${name}</a>${ctx.marks(t)}</div>
+    <div class="tk-name"><a class="task-title tk-item-link" href="#item/${id}" title="${h(preview)}">${name}</a>${ctx.marks(t)}</div>
     ${ctx.project(t)}${ctx.stage(t)}
     <span class="tk-timing">${schedule}</span>
     <span class="tk-estimate">${t.details.estimate?h(t.details.estimate)+' 分':'—'}</span>
@@ -164,6 +164,21 @@ export function taskPage(s,v){
   return `<div class="tk-hub" data-expanded="${!!v.expandedFilters}">
     <div class="work-filters">${top(s,v,result)}</div>
     <div class="tk-results" data-next-end="${result.nextEnd}">${result.body}</div></div>`;
+}
+
+// Keep the primary actions above the record panels on narrow screens too.
+export function taskHeader(s,t,subtitle){
+  const {id,archived}=t,running=s.busy?.target===id;
+  const timing=active(t)?btn('timer',running?'结束计时':'开始计时',running?'stop':'play','outline',id)+
+    btn('schedule','安排时段','calendar','outline',id):'';
+  const work=archived?'':btn('state','更改状态','circle','outline',id)+timing;
+  const edit=btn('edit','编辑任务','edit','outline',id);
+  const finish=archived?'':btn('taskmenu','计划与操作','list','outline',id)+
+    btn('toggle',t.state==='done'?'重开任务':'完成任务',t.state==='done'?'back':'check','primary',id);
+  return `<header class="page-head tk-detail-head">
+    <div><h1>${h(t.title)}</h1><p>${subtitle}　<span class="tk-estimate">${t.details.estimate?'预估 '+h(t.details.estimate)+' 分钟':'未估时'}</span></p></div>
+    <div class="tk-detail-controls" role="group" aria-label="任务操作">${work}${edit}${finish}</div>
+  </header>`;
 }
 
 // Advance appointments without refetching records or disturbing an active
@@ -229,8 +244,10 @@ export function bindTaskTools(app,desk,focus){
   restoreFocus(root,focus);
   // A tall set of open filters should scroll away on a short screen.
   const toolbar=root.querySelector('.work-filters');
+  const form=root.querySelector('#query-tasks'),input=form.elements.query;
   function sizeToolbar(){
     if(!root.isConnected){pin.disconnect();return}
+    input.placeholder=input.clientWidth>=150?'搜索任务、项目或备注':'搜索任务';
     root.toggleAttribute('data-pinned',isList(v)&&toolbar.offsetHeight<window.innerHeight*.38);
     root.style.setProperty('--toolbar-height',(toolbar.offsetHeight+9)+'px');
   }
@@ -259,7 +276,6 @@ export function bindTaskTools(app,desk,focus){
     if(b.dataset.taskSort)update({sort:v.sort===b.dataset.taskSort?'default':b.dataset.taskSort});
     if(b.dataset.removeFilter)update({[b.dataset.removeFilter]:''});
   });
-  const form=root.querySelector('#query-tasks'),input=form.elements.query;
   // Keep the actual search input mounted for IME, undo and caret position.
   function search(){
     if((v.query||'')===input.value)return;

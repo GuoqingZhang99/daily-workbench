@@ -1,7 +1,9 @@
-import {d,s,panel,task,proj,rows,h,art,tag,ic,due,relative,tick,heading,filters,link,empty,meter,tone,setup,redraw,formEnd,update,fields,onError,modal,finish,tell,shift,clock,mins,assign,conflict,choices,md,pct,projectRatio,focusButton,canWork,locate,timing,appointment} from './tree-base.js';
+import {d,s,panel,task,proj,rows,h,art,tag,ic,due,relative,tick,heading,filters,link,empty,meter,tone,setup,redraw,formEnd,update,fields,onError,modal,finish,tell,shift,clock,mins,assign,conflict,choices,md,pct,projectRatio,focusButton,canWork,locate,timing,appointment,displayMinutes} from './tree-base.js';
 
 import {chooseOrder,sorting} from './tree-arrange.js';
 import {stageAttributes,stageLabel} from './preview-stage.js';
+import {guardDraftNavigation,confirmDiscard} from './dialog-draft.js';
+import {sortProjects} from './project-display.js';
 const cols={title:'任务',project:'项目',state:'状态',priority:'优先级',time:'时间',minutes:'时长',due:'截止'};
 const selectable=Object.keys(cols).filter(k=>k!=='title');
 const mobile=matchMedia('(max-width:639px)');
@@ -15,6 +17,34 @@ function visibleColumns(){
 }
 const picks=new Set();
 const drafts=new Map();
+guardDraftNavigation(()=>drafts.size>0);
+
+// Another row, a filter or a different layout may hide an unfinished edit.
+// Keep only the fields the user changed so a new slot or status can still show.
+function bindDraft(form){
+  const id=form.dataset.edit,initial=Object.fromEntries(new FormData(form));
+  const changes=drafts.get(id)||{};
+  // A task can also appear on a different day. Its date there is not a save.
+  for(const [name,change] of Object.entries(changes)){
+    initial[name]=change.original;
+    form.elements[name].value=change.value;
+  }
+  form.oninput=({target})=>{
+    const {name,value}=target;
+    if(value===initial[name]&&!target.validity.badInput)delete changes[name];
+    else changes[name]={original:initial[name],value};
+    if(Object.keys(changes).length)drafts.set(id,changes);
+    else drafts.delete(id);
+  };
+}
+function discardRow(id,replacement){
+  const draft=drafts.get(id);
+  if(!draft)return true;
+  const losesChanges=Object.keys(draft).some(name=>draft[name].value!==replacement?.[name]);
+  if(losesChanges&&!confirmDiscard(replacement?'保存详情会放弃这项任务在表格里未保存的修改。继续保存吗？':undefined))return false;
+  drafts.delete(id);
+  return true;
+}
 const current=()=>rows();
 function taskTitle(t){
   const important=t.important??t.priority===3;
@@ -25,23 +55,24 @@ function taskTitle(t){
 function cell(key,t){
   const project=proj(t.projectId)?.title||'独立任务';
   const priority=['未设置','低','中','高'][t.priority];
+  const minutes=key==='minutes'&&displayMinutes(t);
   const urgent=due(t)?'late':t.due===d.today&&!t.done?'peru':'';
   const content={
     title:key==='title'?taskTitle(t):'',
     project:`<i class="flag-dot"></i><span class="cut">${h(tight.matches?project.split(' · ')[0]:project)}</span>`,
     state:`<span class="state state-${t.state}">${stageLabel(t)}</span>`,
     priority:`<span class="scale val-${t.priority}"><i></i><i></i><i></i></span><span class="wide">${priority}</span>`,
-    time:h(t.time||relative(t.date)||'—'),minutes:t.minutes+' 分',
+    time:h(t.time||relative(t.date)||'—'),minutes:minutes?minutes+' 分':'待估',
     due:`<span class="${urgent}">${relative(t.due)||'—'}</span>`
   };
-  const tip=key==='priority'?priority:key==='project'?project:key==='time'?[t.date,t.time].filter(Boolean).join(' '):t[key];
+  const tip=key==='minutes'?content.minutes:key==='priority'?priority:key==='project'?project:key==='time'?[t.date,t.time].filter(Boolean).join(' '):t[key];
   const label=cols[key]+'　'+(tip||'未设置');
   if(batch)return `<span class="cell col-${key}">${content[key]}</span>`;
   if(key==='state')return `<button type="button" class="cell col-state" ${stageAttributes(t)}>${content.state}</button>`;
   return tag(content[key],'inline:'+t.id,'cell col-'+key,`title="${h(label)}" aria-label="编辑${h(label)}" data-prop="${key}"`);
 }
 function inlineForm(t){
-  return `<form class="inline-form" data-edit="${t.id}">${fields(drafts.get(t.id)||t)}
+  return `<form class="inline-form" data-draft-guard data-edit="${t.id}">${fields(t)}
     <div class="row">${tag(art('note',14)+'任务详情','task:'+t.id)}
       <div class="inline">${tag('取消','cancel-edit','plain')}<button type="submit" class="save">保存修改</button></div>
     </div><p class="error" role="alert"></p></form>`;
@@ -72,26 +103,60 @@ function table(){
   const widths=keys.map(k=>k==='title'?'minmax(0,1fr)':`var(--${k})`).join(' ');
   return `<div class="ledger" style="--cols:var(--check) ${widths}${batch?'':' 24px'}">${header}${list.map(t=>line(t,keys)).join('')||empty('当前范围没有任务。')}</div>`;
 }
+const projectLimit=6;
+let projectKey='',projectDirection=1,projectResize;
+function resetProjectSort(){
+  const active=!!projectKey;
+  projectKey='';projectDirection=1;
+  return active;
+}
+function projectHeader(key,label){
+  const active=projectKey===key,desc=active&&projectDirection<0;
+  const action='按'+label+'排序，点击'+(desc?'恢复原顺序':active?'降序':'升序');
+  const arrows='<svg width="10" height="14" viewBox="0 0 11 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5l3.5-3L9 5"/><path d="M2 9l3.5 3L9 9"/></svg>';
+  return tag(label+arrows,'project-sort:'+key,'',
+    `title="${action}" aria-label="${action}" aria-pressed="${active}" data-direction="${active?desc?'descending':'ascending':'none'}"`);
+}
+function sizeProjects(){
+  projectResize?.disconnect();
+  projectResize=null;
+  const list=document.querySelector('[data-overview-list="projects"]');
+  if(showAll||list.children.length<=projectLimit)return;
+  // Project names can wrap on a phone. Measure six real rows, not six lines.
+  const visible=Array.from(list.children).slice(0,projectLimit);
+  const fit=()=>{
+    const height=visible.reduce((sum,row)=>sum+row.getBoundingClientRect().height,0);
+    if(height)list.style.maxHeight=height+'px';
+  };
+  fit();
+  projectResize=new ResizeObserver(fit);
+  for(const row of visible)projectResize.observe(row);
+}
 function projects(){
   const data=d.projects.filter(p=>p.state==='进行中');
+  const icons=['bolt','folder','book','jobs','chart','image','records','goal','notes'];
+  const glyphs=new Map(data.map((p,i)=>[p,icons[i%icons.length]]));
+  const more=data.length>projectLimit?tag(showAll?'收起':'展开','more','link',`aria-expanded="${showAll}"`):'';
+  const controls=more&&!showAll?` tabindex="0" role="region" aria-label="进行中的项目，共 ${data.length} 项，可上下滚动"`:'';
   return `<section class="related-projects">
-    ${heading('进行中的项目',data.length,`<div class="inline">${tag(showAll?'收起':'展开','more')+link('查看全部','projects')}</div>`)}
-    <div class="proj-head proj-grid"><span>项目</span><span>下一步</span><span>截止</span><span>进度</span></div>
-    ${data.slice(0,showAll?data.length:6).map((p,i)=>{
+    ${heading('进行中的项目',data.length,`<div class="inline">${more+link('查看全部','projects')}</div>`)}
+    <div class="proj-head proj-grid">${projectHeader('title','项目')}<span>下一步</span>${projectHeader('due','截止')}${projectHeader('progress','进度')}</div>
+    <div class="overview-scroll" data-overview-list="projects"${controls}>
+    ${sortProjects(data,projectKey,projectDirection).map(p=>{
       const linked=task(p.nextId),next=p.next?.trim()||linked?.title||'尚未指定';
       const ratio=projectRatio(p),progress=p.total?`<span>${pct(p)}%</span>${meter(p)}`:`<span>${ratio}</span>`;
       return `<div class="proj-grid" style="${tone(p.id)}">
-      ${tag(`<i>${art(['bolt','folder','book','jobs','chart','image','records','goal','notes'][i%9],13)}</i><span class="cut">${h(p.title)}</span>`,'project:'+p.id,'p-title',`title="${h(p.title)}"`)}
+      ${tag(`<i>${art(glyphs.get(p),13)}</i><span class="cut">${h(p.title)}</span>`,'project:'+p.id,'p-title',`title="${h(p.title)}"`)}
       ${tag(`<span class="cut">${h(next)}</span>`,linked?'task:'+linked.id:'project:'+p.id,'next-action',`title="${h(next)}"`)}
       <small>${md(p.due)}</small>${tag(progress,'source:'+p.id,'p-bar',`aria-label="进展依据 ${h(p.title)}，${ratio}"`)}
-    </div>`}).join('')}
+    </div>`}).join('')}</div>
   </section>`;
 }
 function main(){
   if(d.live){
     const visible=new Set(current().filter(canWork).map(t=>t.id));
     for(const id of picks)if(!visible.has(id))picks.delete(id);
-    if(editing&&!task(editing)){drafts.delete(editing);editing=''}
+    if(editing&&!task(editing))editing='';
   }
   const tools=batch?'':(rows().some(canWork)?tag(art('calendar',13)+'批量排期','multi'):'')+ic('settings','调整显示列','cols');
   const actions=`<div class="row selection">
@@ -120,7 +185,7 @@ function preview(){
     <label>安排日期<input required type="date" name="date" value="${shift(s.day,1)}" min="1900-01-01" max="2099-12-31"></label>
     <label>开始时间<input required type="time" name="time" value="09:00"></label>
     </div><label>任务间隔<select name="buffer">${choices([[0,'连续安排'],[5,'间隔 5 分钟'],[10,'间隔 10 分钟'],[15,'间隔 15 分钟']],5)}</select></label>
-    <small>按当前行序安排，原时段将被替换，截止日期保持不变。</small>
+    <small>按当前行序安排，原时段将被替换，截止日期保持不变。${list.some(t=>!displayMinutes(t))?'待估任务本次按每项 30 分钟安排。':''}</small>
     <div id="changes" aria-live="polite"></div>${formEnd('确认排期')}</form>`,(v,form)=>{
     const plan=calculate(form);if(!plan)return;
     undo={day:s.day,view:s.view,selected:s.selected,history:plan.map(({t,time,prior,slot})=>{
@@ -150,13 +215,17 @@ function preview(){
   const form=panel.querySelector('form');form.oninput=()=>calculate(form);calculate(form);
 }
 function reset(){picks.clear();batch=false;last=-1;editing=''}
+function closeRow(){
+  if(!discardRow(editing))return;
+  const id=editing;
+  reset();redraw();
+  document.querySelector(`[data-task="${id}"] .col-title`)?.focus({preventScroll:true});
+}
 function ready(){
+  sizeProjects();
   const form=document.querySelector('.inline-form');
   if(!form)return;
-  form.oninput=()=>{
-    const values=Object.fromEntries(new FormData(form));
-    drafts.set(editing,{...task(editing),...values,projectId:values.project});
-  };
+  bindDraft(form);
   form.onsubmit=e=>{
     e.preventDefault();const t=task(editing);
     const v=Object.fromEntries(new FormData(form));
@@ -168,10 +237,18 @@ function ready(){
   };
 }
 for(const query of [tight,mobile])query.addEventListener('change',()=>redraw());
-setup({name:'任务表格',main,ready,reset,locked:()=>batch||!!editing,sorted:()=>last=-1,reveal(t){drafts.delete(t.id);undo=null;reset()},
+setup({name:'任务表格',main,ready,reset,resetProjectSort,locked:()=>batch||!!editing,sorted:()=>last=-1,reveal(){undo=null;reset()},
+  beforeUpdate(t,values,form){return !panel.contains(form)||discardRow(t.id,values)},
+  beforeStage(t,label){
+    const pending=drafts.get(t.id)?.state;
+    return !pending||pending.value===label||confirmDiscard('切换状态会替换表格里未保存的状态。继续切换吗？');
+  },
   toggled(t){
     const draft=drafts.get(t.id);
-    if(draft)draft.state=t.state;
+    if(draft){
+      delete draft.state;
+      if(!Object.keys(draft).length)drafts.delete(t.id);
+    }
     if(editing===t.id&&!rows().includes(t))editing='';
   },
   menu(){
@@ -179,16 +256,27 @@ setup({name:'任务表格',main,ready,reset,locked:()=>batch||!!editing,sorted:(
       (batch||rows().some(canWork)?tag(art('calendar',15)+(batch?'取消批量':'批量排期'),'multi'):'')+
       tag(art('search',15)+'搜索任务与资料','search');
   },
-  key(e){if(e.key==='Escape'&&(editing||batch)){drafts.delete(editing);reset();redraw()}},
+  key(e){
+    if(e.key!=='Escape')return;
+    if(editing)return closeRow();
+    if(batch){reset();redraw()}
+  },
   action(cmd,id,control,e){
     if(cmd==='inline'){
+      if(editing===id&&control.dataset.prop==='title')return closeRow();
       editing=s.selected=id;redraw();
       const form=document.querySelector('.inline-form');
       form.elements[control.dataset.prop].focus({preventScroll:true});
       form.scrollIntoView({block:'nearest'});return;
     }
-    if(cmd==='cancel-edit'){drafts.delete(editing);editing=''}
+    if(cmd==='cancel-edit')return closeRow();
     if(cmd==='sort'){chooseOrder(id);last=-1}
+    if(cmd==='project-sort'){
+      if(projectKey!==id){projectKey=id;projectDirection=1}
+      else if(projectDirection===1)projectDirection=-1;
+      else resetProjectSort();
+      document.querySelector('[data-overview-list="projects"]').scrollTop=0;
+    }
     if(cmd==='cols')return settings();
     if(cmd==='more')showAll=!showAll;
     if(cmd==='multi'){

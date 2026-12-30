@@ -163,7 +163,7 @@ function putDraft(doc,previous){
   if(start!=null)field.setSelectionRange(start,end);
 }
 
-export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
+export async function openWorkbench({notify,openPage,onCompleted,initialDay,openShortcut}){
   const endpoint=apiRoot(),example=isExample();
   let csrf,workspace,state,writing=0,queue=Promise.resolve(),busyRead,latest=-1;
   let release,releaseReady=false,reconnecting=false;
@@ -214,6 +214,7 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
   const dragging=f=>f.nativeDrag||f.doc.documentElement?.classList.contains('desk-pointer-drag');
   function hasDraft(doc){
     return !doc||doc.readyState!=='complete'||
+      (doc.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-drafts',{cancelable:true})))||
       !!doc.querySelector('dialog[open],.inline-form,[contenteditable=true],input:focus,textarea:focus,select:focus,.completion-offer')||
       [...doc.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],input[type=password]')]
         .some(el=>el.value!=='');
@@ -521,6 +522,7 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
         return button.outerHTML;
       },
       openPage,
+      fullPage:!!openShortcut,
       attach(hooks){
         f.hooks=hooks;
         if(initialDay&&frame.classList.contains('show')){
@@ -531,9 +533,13 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay}){
         }
         f.day=selected(f);f.before=take(d);
         f.doc.addEventListener('click',event=>{
-          const button=event.target.closest?.('button[data-open-project]');
+          const button=event.target.closest?.('button[data-open-project],button[data-full-page]');
           if(!button||button.form||!hooks.closeProject)return;
           event.preventDefault();event.stopPropagation();
+          if(button.hasAttribute('data-full-page')){
+            if(!openShortcut||!visible(f)||!button.closest('dialog[open]'))return;
+            return openShortcut(button.dataset.fullPage,selected(f),hooks.closeShortcut||hooks.closeProject);
+          }
           void openProject(button);
         },true);
         installAgendaNow(win,{data:d,day:()=>selected(f),now:minuteInZone,example});

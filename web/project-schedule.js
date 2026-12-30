@@ -85,7 +85,7 @@ export function projectSchedule(s,p,now,appointments){
   const section=(key,label,lines)=>lines.length?
     `<details class="pd-log pd-slots-more" data-section="project-${h(p.id)}-${key}">
       <summary>${I('right',14)}${label} · ${lines.length}${key==='past'?'<small>显示当前状态</small>':''}</summary>${lines.join('')}</details>`:'';
-  const count=all.length?'<span class="number" title="预约时段总数">'+all.length+'</span>':'';
+  const count=all.length?'<span class="number" title="已排时段总数">'+all.length+'</span>':'';
   const add=active(p)?btn('schedule','安排','plus','text',p.id):'';
   const body=all.length||dates.length?
     '<div class="pd-slots">'+upcoming.slice(0,3).map(line).join('')+

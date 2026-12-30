@@ -83,14 +83,14 @@ function linkedChoices(w,filter){
 function bars(w,today,selected){
   const peak=Math.max(1,...w.days.map(d=>d.minutes+d.plannedMinutes));
   return w.days.map(({on,count,minutes,planCount,plannedMinutes})=>{
-    const done=count?count+' 次，'+minutes+' 分钟':'未训练';
+    const done=count?count+' 次，'+minutes+' 分钟':planCount||on>today?'未训练':'未记录';
     const caption=dateTitle(on)+' · '+done+(planCount?'，计划 '+planCount+' 次，'+plannedMinutes+' 分钟':'');
     const paint=(value,key)=>value?`<i class="fit-${key}-bar" style="height:${100*value/peak}%"></i>`:'';
     return `<button type="button" class="fit-day${planCount?' fit-with-plan':''}" data-fit="day" data-date="${on}" aria-label="${caption}"
       title="${caption}" aria-pressed="${selected===on}" ${today===on?'aria-current="date"':''} ${inRange(on)?'':'disabled'}>
       <span class="fit-caption"><span>周</span>${week(on).slice(1)} ${+on.slice(-2)}</span>
       <span class="fit-track" aria-hidden="true">${paint(plannedMinutes,'plan')}${paint(minutes,'done')}</span>
-      <span class="fit-amount">${count?`<b>${minutes}</b> 分`:planCount?'':on>today?'—':'休息'}
+      <span class="fit-amount">${count?`<b>${minutes}</b> 分`:planCount?'':on>today?'—':'未记录'}
         ${planCount?`<small>计划 ${plannedMinutes}</small>`:''}</span>
     </button>`;
   }).join('');
@@ -281,7 +281,7 @@ export function editTraining(app,item,{complete=false,plan=false}={}){
   const minutesLabel=planned=>complete?'实际时长（分钟）':planned?'预计时长（分钟）':'时长（分钟）';
   const initial=asPlan(on),canSchedule=!slots.length&&(!item||initial);
   const hint=complete?`<p class="fit-original">原计划 ${when(item)} · ${item.details.trainingMinutes} 分钟</p>`:'';
-  const booked=slots.length?`<p class="fit-original">已有预约 ${slots.map(x=>x.day+' '+x.time).join('、')}。保存训练不会移动预约。</p>`:'';
+  const booked=slots.length?`<p class="fit-original">已有时段 ${slots.map(x=>x.day+' '+x.time).join('、')}。保存训练不会移动时段。</p>`:'';
   const html=`<div class="fit-form">
     ${hint}
     ${field('训练内容','title',item?.title||'','text','required maxlength="240" placeholder="例如，慢跑 5 公里"')}

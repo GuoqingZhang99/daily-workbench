@@ -102,7 +102,7 @@ span,section,div,main,aside,form,label,article{min-width:0}
   grid-auto-rows:max-content;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;
   scrollbar-gutter:stable;overflow-anchor:none
 }
-.agenda-scroll:focus-visible{outline:1px solid var(--blue);outline-offset:-1px;border-radius:4px}
+.agenda-scroll:focus-visible,.overview-scroll:focus-visible{outline:1px solid var(--blue);outline-offset:-1px;border-radius:4px}
 .agenda-scroll+.booked{flex-wrap:wrap;row-gap:0}
 .agenda-hint{white-space:nowrap;margin-left:auto}
 @media(min-width:640px) and (max-width:1040px){.schedule>.agenda-scroll{--slot-step:33px}}
@@ -115,6 +115,15 @@ span,section,div,main,aside,form,label,article{min-width:0}
 .slot.done b{text-decoration:line-through;font-weight:450}
 .slot:hover{background:none}.slot:hover .event{box-shadow:inset 0 0 0 1px var(--tone)}
 .booked{display:flex;gap:5px;align-items:center;color:var(--muted);font-size:11.5px;margin-top:9px}
+.overview-scroll{
+  overflow-y:auto;overflow-x:hidden;overflow-anchor:none;
+  margin-inline-start:-11px;padding-inline-start:11px
+}
+.overview-scroll[tabindex]{overscroll-behavior-y:contain}
+.feedbacks,.trial-reading{--overview-row:54px}
+.notes{--overview-row:35px}
+:is(.feedbacks,.trial-reading,.notes)>.overview-scroll{max-height:calc(3 * var(--overview-row))}
+.overview-scroll>:is(.feedback,.book,.note-row){height:var(--overview-row)}
 .feedback,.book,.list-link{display:flex;align-items:center;width:100%;gap:9px;border-radius:0;border-bottom:1px solid #edf0f6;padding:7px 0}
 .feedback:last-child,.book:last-child,.list-link:last-child{border:0}
 .feedback i,.book i.pic{font-style:normal;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--bg);color:var(--strong);font-weight:580;flex:none;font-size:11px}

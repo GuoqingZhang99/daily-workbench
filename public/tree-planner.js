@@ -153,11 +153,11 @@ function previewBooking(ctx,{date,minute:at,minutes,slot,kind,item,end}){
     ${follow?`<p>来自 ${h(item.from)}，确认后创建关联任务并保留原反馈。</p>
       <blockquote>${h(item.body)}</blockquote>
       <label>跟进任务名称<input name="title" required maxlength="160" value="${h('跟进 · '+item.title)}"></label>`:''}
-    <p>${h(before)}。${kind==='task'?'截止日期不变。':''}${end!=null?'空档至 '+clock(end)+'。':''}</p>
+    <p>${h(before)}。${kind==='task'?'截止日期不变。':''}${kind==='task'&&!slot&&item.estimate===0?'任务待估，预填 '+minutes+' 分钟。':''}${end!=null?'空档至 '+clock(end)+'。':''}</p>
     <div class="trial-fields sp-fields">
       <label>日期<input name="date" type="date" required min="1900-01-01" max="2099-12-31" value="${date}"></label>
       <label>开始时间<input name="time" type="time" required value="${start}"></label>
-      <label>预计分钟<input name="minutes" type="number" required min="1" max="1440" value="${minutes}"></label>
+      <label>时段时长（分钟）<input name="minutes" type="number" required min="1" max="1440" value="${minutes}"></label>
     </div><output class="hint" aria-live="polite"></output>`,follow?'确认创建并排期':'确认排期',(v,close)=>{
       if(!draw())return;
       const previous=slot&&{...slot};

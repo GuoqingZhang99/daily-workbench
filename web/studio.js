@@ -35,7 +35,7 @@ export function rail(s,selected,offline,route,sections){
       <div class="nav-caption">工作区</div>
       ${nav('panorama','layout')+nav(profile.route,'folder')+nav('domains','life')+nav('monitor','monitor')+nav('periods','today')+nav('database','database')+nav('rules','rules')}
       <div class="grow"></div>
-      <div class="sd-tail">${nav('trash','repeat')}${nav('settings','settings')}</div>
+      <div class="sd-tail">${nav('trash','trash')}${nav('settings','settings')}</div>
     </div>
     <div class="sd-footer">
       <div class="local"><i class="sd-connection ${offline?'offline':''}"></i><span>${s.demo||s.example?'示例工作区':'本机工作区'}</span>${art('lock',14)}</div>
@@ -178,7 +178,7 @@ const destinations=[
   ['records/cards','阅读与笔记','records'],['records','阅读与笔记 · 列表','book'],['feedback','反馈','feedback'],['review','复盘','review'],
   ['home/atlas','分区总台','layout'],['fitness',sectionNames.fitness,'today'],['panorama',sectionNames.panorama,'layout'],
   [profile.route,profile.title,'folder'],['domains',sectionNames.domains,'life'],['monitor',sectionNames.monitor,'monitor'],['periods',sectionNames.periods,'today'],
-  ['database',sectionNames.database,'database'],['rules',sectionNames.rules,'rules'],['trash',sectionNames.trash,'repeat'],
+  ['database',sectionNames.database,'database'],['rules',sectionNames.rules,'rules'],['trash',sectionNames.trash,'trash'],
   ['assistant','工作台助手','sparkles'],['settings',sectionNames.settings,'settings'],
   ...profile.destinations
 ];

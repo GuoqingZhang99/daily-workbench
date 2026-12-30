@@ -203,12 +203,7 @@
 .sv-event.sv-past>span{background:#f2f4f9;border-color:#acb6ca;color:#5c6d83}
 .sv-event.sv-past .sv-cut{text-decoration:line-through}
 .sv-event.sv-current>span{box-shadow:inset 0 0 0 1px var(--sv-blue)}
-.sv-task.sv-future .sv-task-title svg,.sv-task.sv-future .sv-due:not(.sv-red,.sv-soon){display:none}
-.sv-task.sv-future .sv-due:is(.sv-red,.sv-soon){order:1;flex:none;font-size:0;width:var(--sv-dot);height:var(--sv-dot);border-radius:50%;background:currentColor}
-@container svsection (max-width:270px){
- .sv-task.sv-future .sv-owner{display:none}
- .sv-task.sv-future{gap:3px}
-}
+.sv-rest{margin:0;padding:6px 5px;color:var(--sv-muted);font-size:12px}
 .strategy-views .sv-gap{display:flex;width:calc(100% - 41px - var(--sv-grip-size));margin-left:calc(41px + var(--sv-grip-size));min-height:24px;font-size:11.5px;color:var(--sv-muted);gap:5px;padding-inline:0}
 .sv-gap::after{content:"";border-top:1px dashed #d5ddea;flex:1}
 .sv-totals,.sv-timer{gap:6px;color:var(--sv-muted);font-size:12px;min-height:27px;flex-wrap:wrap}
@@ -268,8 +263,8 @@
  [data-sv-view=timeline] .sv-list .sv-due{order:1;flex:none;font-size:0;width:var(--sv-dot);height:var(--sv-dot);border-radius:50%;background:currentColor}
 }
 @container svsection (max-width:355px){
- .strategy-views .sv-stage:not(.sv-lead .sv-stage) span{display:none}
- .strategy-views .sv-stage:not(.sv-lead .sv-stage) i{display:inline-flex;align-items:center}
+ .strategy-views .sv-stage:not(.sv-lead .sv-stage,.sv-future .sv-stage) span{display:none}
+ .strategy-views .sv-stage:not(.sv-lead .sv-stage,.sv-future .sv-stage) i{display:inline-flex;align-items:center}
  .sv-tabs{gap:6px}.sv-tabs .sv-link{font-size:0;gap:0}
  .sv-tabs .sv-count{min-width:15px;font-size:10.5px;padding-inline:3px}
  .strategy-views .sv-header h2{font-size:14px}
@@ -367,3 +362,46 @@
  .sv-tabs .sv-tools:has(.desk-sort) .sv-link{font-size:0;gap:0;min-width:24px;padding-inline:4px}
 }
 @media(prefers-reduced-motion:reduce){.strategy-views *{transition:none!important}}
+/* Week task lists are tables: status, deadline, project and date keep fixed
+   columns. A column exists only when some row in the list uses it. */
+.sv-section{--sv-st:46px;--sv-due-w:0px;--sv-own:0px;--sv-end:50px}
+.sv-section:has(.sv-cols .sv-due){--sv-due-w:62px}
+.sv-section:has(.sv-cols .sv-owner){--sv-own:122px}
+.sv-section:has(.sv-cols .sv-date){--sv-end:60px}
+.sv-next-head,.strategy-views .sv-task.sv-cols{display:grid;grid-template-columns:var(--sv-grip-size) 22px minmax(0,1fr) var(--sv-st) var(--sv-due-w) var(--sv-own) var(--sv-end) 58px;gap:0}
+.sv-next-head{align-items:center;height:26px;border-bottom:1px solid var(--sv-line);color:var(--sv-muted);font-size:12px}
+.sv-next-head :nth-child(1){grid-column:3;padding-left:4px}.sv-next-head :nth-child(2){grid-column:4}.sv-next-head :nth-child(3){grid-column:6}.sv-next-head :nth-child(4){grid-column:7;text-align:right}
+.strategy-views .sv-cols .sv-check{width:20px}
+.strategy-views .sv-cols .sv-task-title{grid-column:3;width:100%;padding:0 8px 0 4px}
+.sv-stage-col{grid-column:4;display:flex;align-items:center;white-space:nowrap}
+.strategy-views .sv-cols .sv-stage-col .sv-stage{padding-inline:0;font-size:12px}
+.strategy-views .sv-cols .sv-stage-col .sv-stage span{display:inline}
+.sv-meta{display:contents}.sv-marks{display:none}
+.strategy-views .sv-task.sv-cols .sv-due{grid-column:5;grid-row:1;order:0;width:auto;height:auto;font-size:11.5px;background:none;border-radius:0}
+.strategy-views .sv-task.sv-cols .sv-owner{display:flex;grid-column:6;grid-row:1;justify-self:start;max-width:calc(100% - 6px)}
+.sv-cols .sv-time{grid-column:7;width:auto;margin:0;font-size:12px;white-space:nowrap}
+.sv-cols .sv-row-tools{grid-column:8;justify-content:flex-end}
+/* Tighter columns keep one line. The deadline shrinks to a dot with a tooltip. */
+@container svsection (max-width:500px){
+ .sv-next-head,.strategy-views .sv-task.sv-cols{grid-template-columns:var(--sv-grip-size) 22px minmax(0,1fr) var(--sv-st) min(var(--sv-due-w),11px) min(var(--sv-own),21cqw) calc(var(--sv-end) - 8px) 50px}
+ .strategy-views .sv-task.sv-cols .sv-due{font-size:0;width:var(--sv-dot);height:var(--sv-dot);border-radius:50%;background:currentColor}
+}
+/* Too narrow for one line: project, marks and deadline move under the name. */
+@container svsection (max-width:380px){
+ .strategy-views .sv-task.sv-cols .sv-due{font-size:11.5px;width:auto;height:auto;border-radius:0;background:none}
+ .sv-next-head,.strategy-views .sv-task.sv-cols{grid-template-columns:var(--sv-grip-size) 22px minmax(0,1fr) var(--sv-st) 48px}
+ .sv-next-head :nth-child(3){display:none}.sv-next-head :nth-child(4){grid-column:5}
+ .strategy-views .sv-task.sv-cols{grid-template-rows:minmax(24px,auto) 20px;align-items:start;min-height:52px;padding-block:4px;border-bottom:1px solid var(--sv-line);border-radius:0}
+ .sv-cols>*{grid-row:1}
+ .strategy-views .sv-cols .sv-check{height:24px;min-height:24px}
+ .strategy-views .sv-cols .sv-task-title{min-height:24px;height:auto;padding-right:4px}
+ .strategy-views .sv-cols .sv-task-title svg{display:none}
+ .sv-cols .sv-task-title .sv-cut{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:24px}
+ .sv-stage-col{height:24px}
+ .sv-meta{grid-column:3;grid-row:2;display:flex;align-items:center;gap:7px;height:20px;padding-left:4px;overflow:hidden;white-space:nowrap}
+ .sv-meta small{flex:none}
+ .sv-marks{display:inline-flex;flex:none;gap:3px;color:#c04a31}
+ .strategy-views .sv-task.sv-cols .sv-owner{max-width:150px;min-height:18px}
+ .sv-cols .sv-time{grid-column:5;line-height:24px}
+ .sv-cols .sv-row-tools{grid-column:5;grid-row:2;align-self:end;height:20px}
+}

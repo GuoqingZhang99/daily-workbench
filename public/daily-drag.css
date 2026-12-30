@@ -26,7 +26,13 @@
 #detail .daily-positions button{color:var(--blue-dark);padding-inline:6px}
 #detail [data-daily-reset]{margin-top:10px}
 #detail .daily-agenda{min-height:38px}
-#detail .daily-wait,#detail .daily-agenda{max-height:33dvh;overflow:auto;scrollbar-width:thin}
+#detail .daily-wait,#detail .daily-agenda{
+  /* Share the space below the title, shortcut, date and list headings in whole rows. */
+  --list-space:min(33dvh,(var(--panel-limit) - 208px) / 2);
+  max-height:calc(4 * var(--record-row));
+  max-height:max(2 * var(--record-row),round(down,var(--list-space),var(--record-row)));
+  overflow:auto;scrollbar-width:thin
+}
 #detail .daily-wait .record span,#detail .daily-agenda .record span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-width:599px){
  #app .split section[id]{order:var(--compact-order)}

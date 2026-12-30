@@ -1,15 +1,18 @@
 import {art} from './icons.js';
+import {menuToggle,templateTabs,fullPage,bindMenuKeys} from './template-nav.js';
 import {makeDesk,countsForProgress} from './dense.js';
 import {ordered,sortControl,bindArrange,resetLayout} from './tree-arrange.js';
-import {assignTask,canWork,clock,conflictAt,daySlots,h,linkedTask,minute as mins,prepareDrop,primarySlot,reopenConflict,slotCommand} from './tree-planner.js';
+import {assignTask,bookingLength,canWork,clock,conflictAt,daySlots,h,linkedTask,minute as mins,prepareDrop,primarySlot,reopenConflict,slotCommand} from './tree-planner.js';
 import {previewStages,applyStage,stageChoices} from './preview-stage.js';
 import {openPreviewTheme} from './preview-theme.js';
 import {restoreFocus,stopTaskFocus} from './tree-focus.js';
 import {timeLanes} from './schedule-picker.js';
 import {createAgendaWindow} from './agenda-window.js';
+import {placeDialog} from './dialog-position.js';
 export {focusButton} from './tree-focus.js';
 export {art,canWork,clock,h,mins};
 export const d=makeDesk(), desk=document.getElementById('desk'), panel=document.getElementById('panel');
+bindMenuKeys(panel);
 const message=document.getElementById('message');
 const embedded=window.self!==window.top;
 export const s={day:d.today,view:'open',selected:'',rail:true,reading:true,feedback:true,notes:true,slotLabels:true};
@@ -53,13 +56,18 @@ export function appointment(t){
   if(!d.live)return primarySlot(d,t)||null;
   return appointments.get(t.id)?.get(onDate(t,s.day)?s.day:t.date)||null;
 }
+// A booked row represents its own interval. The suggested length in an
+// unscheduled editor is not a saved estimate and must not affect sorting.
+export function displayMinutes(t,slot=appointment(t)){
+  return slot?bookingLength(slot):(t.estimate??t.minutes)||null;
+}
 export function timing(t,slot=appointment(t)){
-  if(!d.live)return slot?{...t,date:slot.date,time:slot.start,minutes:mins(slot.end)-mins(slot.start)}:t;
+  if(!d.live)return slot?{...t,date:slot.date,time:slot.start,minutes:bookingLength(slot)}:t;
   const date=slot?.date||(onDate(t,s.day)?s.day:t.date);
-  return {date,time:slot?.start||'',minutes:slot?mins(slot.end)-mins(slot.start):t.estimate||(!t.time&&t.minutes)||30};
+  return {date,time:slot?.start||'',minutes:slot?bookingLength(slot):t.estimate||(!t.time&&t.minutes)||30};
 }
 export function rows(key=s.view){
-  return ordered(d,d.tasks.filter(t=>key==='all'||(key==='open'?canWork(t)&&onDate(t,s.day):key==='late'?due(t):t.done&&(t.completedOn||t.date)===s.day)));
+  return ordered(d,d.tasks.filter(t=>key==='all'||(key==='open'?canWork(t)&&onDate(t,s.day):key==='late'?due(t):t.done&&(t.completedOn||t.date)===s.day)),displayMinutes);
 }
 export const slots=(day=s.day)=>daySlots(d,day).sort((a,b)=>a.start.localeCompare(b.start));
 export const pending=()=>d.feedback.filter(f=>f.status==='待处理');
@@ -88,7 +96,7 @@ export const selectedProject=()=>proj(task(s.selected)?.projectId||s.selected);
 export function filters(extra=''){
   return `<div class="perspectives"><div class="pills" role="group" aria-label="任务范围">${Object.entries(groupNames).map(([k,v])=>tag(v+number(rows(k).length),'view:'+k,'inline',`aria-pressed="${s.view===k}"`)).join('')}</div><div class="inline adj">${sortControl(hooks.name==='任务表格')}${extra}</div></div>`;
 }
-export function modal(title,body,submit){
+export function modal(title,body,submit,taskDetail=false){
   // An editor may reuse the same dialog as the project preview. Never
   // replace an input, selection or draft when a later desk update arrives.
   delete panel.dataset.progressReadonly;
@@ -98,6 +106,7 @@ export function modal(title,body,submit){
   if(form&&submit)form.onsubmit=e=>{e.preventDefault();submit(Object.fromEntries(new FormData(form)),form)};
   if(!panel.open)panel.showModal();
   panel.scrollTop=0;
+  placeDialog(panel,taskDetail);
   (panel.querySelector('[autofocus]')||panel.querySelector('.close')).focus({preventScroll:true});
 }
 let timer,hooks,fromShortcut=false;
@@ -113,6 +122,7 @@ export function tell(text,restore){
 }
 function arrangeContext(){
   return {d,day:s.day,render:redraw,sorted:hooks.sorted,allowTask:!hooks.locked?.(),
+    resetProjectSort:hooks.resetProjectSort,
     convert:f=>edit(null,f.projectId,f),notice:tell,
     jump(date,t){
       if(t)return reveal(t,date);
@@ -121,6 +131,9 @@ function arrangeContext(){
 }
 const agendaLimit=9;
 const agendaWindow=createAgendaWindow();
+// Each overview list follows its section when the user moves it. Unlike
+// appointments, these records do not depend on the selected day.
+const overviewWindows=new Map(['feedback','reading','notes','projects'].map(key=>[key,createAgendaWindow()]));
 export function redraw(cmd=''){
   d.live?.changed();
   if(d.live)indexAppointments();
@@ -130,6 +143,7 @@ export function redraw(cmd=''){
   }
   const y=window.scrollY,railY=desk.querySelector('.rail')?.scrollTop||0;
   agendaWindow.capture();
+  for(const list of overviewWindows.values())list.capture();
   desk.className=embedded||!s.rail?'folded':'';
   desk.innerHTML=`${embedded?'':`<aside class="rail"><div class="brand"><i>${art('supervise',17)}</i>日常工作台</div>${tag(art('plus',15)+'快速记录','add','capture')}${navigation()}<div class="inline sample">${d.live?'个人工作区':'示例工作区'}${art('lock',13)}</div></aside>`}
   <div class="bodypane">${header()}<main id="content" class="home" tabindex="-1">${dateBand()}
@@ -143,6 +157,7 @@ export function redraw(cmd=''){
   window.scrollTo(0,y);
   if(cmd)desk.querySelector(`[data-cmd="${cmd}"]`)?.focus({preventScroll:true});
   hooks.ready?.();
+  for(const [key,list] of overviewWindows)list.bind(desk.querySelector(`[data-overview-list="${key}"]`));
 }
 export function finish(text,cmd=''){
   if(panel.open)panel.close();
@@ -164,9 +179,10 @@ function navigation(){
     ${d.projects.map(p=>tag(`<span style="${tone(p.id)}">${dot}</span><span class="cut">${h(p.title)}</span><small>${p.total?p.total-p.done:'未拆分'}</small>`,'project:'+p.id,'',`title="${h(p.title)}"`)).join('')}</nav>`;
 }
 function header(){
-  return `<div class="bar">${ic('menu','导航','menu','menu-toggle',17)}
+  const actions={home:'home',tasks:'quick-tasks',projects:'projects',calendar:'schedule',notes:'notes'};
+  return `<div class="bar">${menuToggle(hooks.name,'data-cmd="menu"','menu-toggle')}
    <div class="crumb">今天<small>${hooks.name}</small></div>
-   <div class="jumps">${[['工作台','home'],['任务','quick-tasks'],['项目','projects'],['日历','schedule'],['笔记','notes']].map(([a,c])=>tag(a,c,'',c==='home'?'aria-current="page"':'aria-haspopup="dialog"')).join('')}</div>
+   <nav class="jumps template-tabs" aria-label="主要页面">${templateTabs(key=>`data-cmd="${actions[key]}"`)}</nav>
    ${tag(art('search',15)+'<span>搜索任务、项目或资料</span><kbd>Ctrl K</kbd>','search','finder','aria-label="搜索任务、项目或资料" aria-keyshortcuts="Control+K Meta+K"')}
    ${tag(art('sparkles',16)+'<span>工作台助手</span>','ai','assistant','aria-label="工作台助手"')}</div>`;
 }
@@ -200,6 +216,13 @@ function scheduleList(all=false,timed=slots(),groups=timeLanes(timed)){
     aria-label="日程 · 共 ${timed.length} 个时段，可上下滚动" style="--visible-slots:${agendaLimit}">${rows}</section>`;
   return `<div class="slots">${rows}</div>`;
 }
+function overview(key,cls,label,command,items,render,emptyText){
+  if(!s[key])return '';
+  const count=items.length,rows=items.map(render).join('');
+  const controls=count>3?` tabindex="0" role="region" aria-label="${label}，共 ${count} 条，可上下滚动"`:'';
+  return `<section class="${cls}">${heading(label,count,command)}
+    <div class="overview-scroll" data-overview-list="${key}"${controls}>${rows||empty(emptyText)}</div></section>`;
+}
 function side(){
   const visible=slots(),groups=timeLanes(visible),m=groups.busy;
   const more=visible.length>agendaLimit?`<span class="agenda-hint">可滚动 · 共 ${visible.length} 段</span>`:'';
@@ -207,12 +230,16 @@ function side(){
   return `${hooks.context?.()||''}
     <section class="schedule">${heading('日程',visible.length,'<div class="inline">'+ic('plus','安排时间','timed')+ic('top','打开日程','schedule')+'</div>')}
       ${scheduleList(false,visible,groups)}${booked||more?`<small class="booked">${booked}${more}</small>`:''}</section>
-    ${s.feedback?`<section class="feedbacks">${heading('待处理反馈',pending().length,link('收件箱','inbox'))}
-    ${pending().slice(0,3).map(f=>tag(`<i>${h(f.from?.slice(0,1))}</i><span><b class="cut">${h(f.title)}</b><small>${h(f.from)}　${md(f.date)}　${h(f.status)}</small></span>`,'feedback:'+f.id,'feedback',`style="${tone(f.projectId)}" title="${h(f.title)}"`)).join('')||empty('已处理全部反馈。')}</section>`:''}
-    ${s.reading?`<section class="trial-reading">${heading('继续阅读',null,link('书架','books'))}
-    ${d.books.filter(b=>d.live?b.state!=='已完成'&&(!b.pages||b.page<b.pages):b.page<b.pages).slice(0,3).map(b=>tag(`<i class="pic">${art('book',14)}</i><span><b class="cut">${h(b.title)}</b><small>${h(bookProgress(b))}</small></span>${meter({done:b.page,total:b.pages})}`,'book:'+b.id,'book',`style="${tone(b.projectId)}"`)).join('')||empty('当前书籍全部读完。')}</section>`:''}
-    ${s.notes?`<section class="notes">${heading('最近笔记',null,link('全部笔记','notes'))}
-    ${d.notes.filter(n=>!n.private&&!n.trashedAt).slice(0,3).map(n=>tag(`<i class="pic">${art('note',14)}</i><b class="cut">${h(n.title)}</b><small>${md(n.date)}</small>`,'note:'+n.id,'note-row',`style="${tone(n.projectId)}" title="${h(n.title)}"`)).join('')||empty('暂无笔记。')}</section>`:''}`;
+    ${overview('feedback','feedbacks','待处理反馈',link('收件箱','inbox'),pending(),
+      f=>tag(`<i>${h(f.from?.slice(0,1))}</i><span><b class="cut">${h(f.title)}</b><small class="cut">${h(f.from)}　${md(f.date)}　${h(f.status)}</small></span>`,
+        'feedback:'+f.id,'feedback',`style="${tone(f.projectId)}" title="${h(f.title)}"`),'已处理全部反馈。')}
+    ${overview('reading','trial-reading','继续阅读',link('书架','books'),
+      d.books.filter(b=>d.live?b.state!=='已完成'&&(!b.pages||b.page<b.pages):b.page<b.pages),
+      b=>tag(`<i class="pic">${art('book',14)}</i><span><b class="cut">${h(b.title)}</b><small class="cut">${h(bookProgress(b))}</small></span>${meter({done:b.page,total:b.pages})}`,
+        'book:'+b.id,'book',`style="${tone(b.projectId)}" title="${h(b.title)}"`),'当前书籍全部读完。')}
+    ${overview('notes','notes','最近笔记',link('全部笔记','notes'),d.notes.filter(n=>!n.private&&!n.trashedAt),
+      n=>tag(`<i class="pic">${art('note',14)}</i><b class="cut">${h(n.title)}</b><small>${md(n.date)}</small>`,
+        'note:'+n.id,'note-row',`style="${tone(n.projectId)}" title="${h(n.title)}"`),'暂无笔记。')}`;
 }
 export function conflict(date,start,duration,exclude=[],slots){
   if(!start)return '';
@@ -224,6 +251,7 @@ export function assign(t,date,time,minutes,slot=appointment(t)){
 }
 export function fields(t={}){
   const project=t.projectId??selectedProject()?.id??'';
+  const lengthLabel=t.time?'时段时长（分钟）':t.estimate===0?'待估，预填 '+(t.minutes??30)+' 分钟':'预估（分钟）';
   const priorities=[[3,'高'],[2,'中'],[1,'低']];
   if(d.live)priorities.push([0,'未设置']);
   return `<label>任务名称<input autofocus autocomplete="off" required maxlength="160" name="title" placeholder="写下要完成的事…" value="${h(t.title)}"></label>
@@ -231,7 +259,7 @@ export function fields(t={}){
    <div class="fields">
    <label>安排日期<input type="date" name="date" ${d.live?'':'required'} min="1900-01-01" max="${d.live?'2199':'2099'}-12-31" value="${t.date??s.day}"></label>
    <label>开始时间，可留空<input type="time" name="time" value="${t.time||''}"></label>
-   <label>预计分钟<input type="number" min="1" max="${d.live?1440:720}" name="minutes" required value="${t.minutes??30}"></label>
+   <label>${lengthLabel}<input type="number" min="1" max="${d.live?1440:720}" name="minutes" required value="${t.minutes??30}"></label>
    <label>截止日期<input type="date" name="due" value="${t.due||''}"></label>
    <label>状态<select name="state">${choices([...stageChoices,'等待'].map(x=>[x,x]),t.state)}</select></label>
    <label>优先级<select name="priority">${choices(priorities,t.priority??2)}</select></label></div>`;
@@ -243,6 +271,7 @@ export function update(t,v,form,slot=t&&appointment(t)){
   const hit=((!d.live||moved)&&conflict(v.date,v.time,+v.minutes,[],[slot]))||
     (t&&v.state!=='已取消'&&reopenConflict(d,t,slot));
   if(hit){onError(form,hit);return}
+  if(t&&hooks.beforeUpdate?.(t,v,form)===false)return;
   t=t||d.addTask(v.title,v.project,v.date);
   const done=v.state==='完成';
   if(done!==t.done)t.completedOn=done?d.today:'';
@@ -297,14 +326,15 @@ export function item(t){
 }
 export function showTask(t,slot=appointment(t)){
   const p=proj(t.projectId);
-  const {date,time,minutes}=timing(t,slot);
+  const {date,time}=timing(t,slot),minutes=displayMinutes(t,slot);
+  const duration=minutes?(slot?'时段 ':'预估 ')+minutes+' 分钟':'待估';
   const source=d.feedback.find(f=>f.id===t.feedbackId||f.taskId===t.id);
-  modal(t.title,`<div class="row"><span>${h(t.state)}　${relative(date)} ${time}　${minutes} 分钟</span><small class="${due(t)?'late':''}">${t.due?dateText(t.due)+'截止':'无期限'}</small></div>
+  modal(t.title,`<div class="row"><span>${h(t.state)}　${relative(date)} ${time}　${duration}</span><small class="${due(t)?'late':''}">${t.due?dateText(t.due)+'截止':'无期限'}</small></div>
     ${t.note?`<p>${h(t.note)}</p>`:''}
     ${source&&!source.private?list(source.title,'feedback:'+source.id,'反馈来源　'+source.from,'feedback'):''}
     ${p?list(p.title,'project:'+p.id,nextLabel(p),'folder'):''}
     <div class="actions">${canWork(t)&&p&&p.nextId!==t.id?tag('设为下一步','next:'+t.id,'plain'):''}
-    ${tag('编辑','edit:'+t.id,'plain',slot?'data-slot-ref="'+h(slot.id)+'"':'')+tag(closed(t)?'重新打开':'完成任务','tick:'+t.id,'save')}</div>`);
+    ${tag('编辑','edit:'+t.id,'plain',slot?'data-slot-ref="'+h(slot.id)+'"':'')+tag(closed(t)?'重新打开':'完成任务','tick:'+t.id,'save')}</div>`,null,true);
 }
 // Task activity is derived by the desk service. Keep the confirmed result
 // and its evidence as separate fields, including when a task was reopened.
@@ -371,12 +401,12 @@ function refreshProject(){
   panel.scrollTop=position;
 }
 function directory(){
-  modal('全部项目',`<div>${d.projects.map(p=>list(p.title+'　'+projectRatio(p,'/'),'project:'+p.id,
+  modal('全部项目',fullPage(d,'projects')+`<div>${d.projects.map(p=>list(p.title+'　'+projectRatio(p,'/'),'project:'+p.id,
     d.live?[progressSummary(p),nextLabel(p)].filter(Boolean).join('　'):nextLabel(p),'folder')).join('')}</div>`);
 }
 function taskDirectory(){
   const today=rows('open'),rest=rows('all').filter(t=>!today.includes(t));
-  modal('任务',`<div class="row">${heading(dateText(s.day)+'待办',today.length)}${tag(art('plus',14)+'添加任务','add','primary')}</div>
+  modal('任务',fullPage(d,'tasks')+`<div class="row">${heading(dateText(s.day)+'待办',today.length)}${tag(art('plus',14)+'添加任务','add','primary')}</div>
     <div>${today.map(item).join('')||empty('当天没有待办。')}</div>
     ${heading('其他任务',rest.length)}<div>${rest.map(item).join('')}</div>`);
 }
@@ -419,6 +449,7 @@ function changeStage(t,label){
     }else tell(issue);
     return false;
   }
+  if(hooks.beforeStage?.(t,label)===false)return false;
   applyStage(d,t,label);
   stopTaskFocus(d,t);
   // A restored appointment may now occupy the previous undo target.
@@ -454,7 +485,7 @@ export function setup(cfg){
       case 'close':panel.close();break;
       case 'menu':
         if(embedded||matchMedia('(max-width:1040px)').matches){
-          modal(hooks.name,`<div class="trial-menu">${tag(art('plus',15)+'快速记录','add','primary')}${hooks.menu?.()||''}${navigation()}</div>`);
+          modal(hooks.name+'菜单',`<div class="trial-menu">${tag(art('plus',15)+'快速记录','add','primary')}<h3>${hooks.name}操作</h3>${hooks.menu?.()||''}${navigation()}</div>`);
         }else{s.rail=!s.rail;redraw('menu')}
         break;
       case 'home':case 'day':case 'view':
@@ -483,13 +514,13 @@ export function setup(cfg){
       case 'plan':modal(d.plans.find(l=>l.id===id).title,d.projects.filter(p=>p.planId===id).map(p=>list(p.title,'project:'+p.id,progressSummary(p),'projects')).join(''));break;
       case 'quick-tasks':taskDirectory();break;
       case 'tasks':s.view='all';hooks.reset?.();finish('');window.scrollTo(0,0);break;
-      case 'schedule':modal(dateText(s.day)+'　日程',scheduleList(true)+tag(art('plus',15)+'添加日程','timed','primary'));break;
+      case 'schedule':modal(dateText(s.day)+'　日程',fullPage(d,'calendar')+scheduleList(true)+tag(art('plus',15)+'添加日程','timed','primary'));break;
       case 'google':{
         const slot=d.slots.find(x=>x.google&&x.id===id);
         if(slot)modal(slot.title,`<p>${h(slot.start)} 至 ${h(slot.end)}</p><small>${d.live?'':'模拟 '}Google 日历的只读安排。</small>`);
         break;
       }
-      case 'notes':modal('最近记录',`<div>${d.notes.map(n=>list(n.title,'note:'+n.id,md(n.date),'note')).join('')}</div>`);break;
+      case 'notes':modal('最近记录',fullPage(d,'notes')+`<div>${d.notes.map(n=>list(n.title,'note:'+n.id,md(n.date),'note')).join('')}</div>`);break;
       case 'source':projectCard(p,true);break;
       case 'note':{const n=d.notes.find(x=>x.id===id);modal(n.title,`<small>${dateText(n.date)}</small><p>${h(n.body)}</p>${relatedProject(n)}`);break}
       case 'inbox':modal('反馈收件箱',`<div>${d.feedback.map(f=>list(f.title,'feedback:'+f.id,[f.from,md(f.date),f.status].join('　'),'feedback')).join('')}</div>`);break;

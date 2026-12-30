@@ -116,9 +116,9 @@ h2{font-size:18px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
 .q:nth-child(-n+2){border-bottom:1px solid var(--line2)}
 .q:first-child{background:color-mix(in srgb,var(--acc) 2.5%,white)}
 .q.drop{background:var(--accw)}
-.qh{display:flex;align-items:center;gap:7px;height:27px;padding:0 3px 0 6px}
-.qh h3{font-size:12.5px;font-weight:650}
-.qh .sub{font-size:11.5px}
+.qh{display:flex;align-items:center;gap:7px;min-height:27px;padding:0 3px 0 6px}
+.qh h3{font-size:12.5px;font-weight:650;white-space:nowrap}
+.qh .sub{font-size:11.5px;line-height:1.35;text-wrap:balance}
 .qh .ib{width:22px;height:22px;margin-left:auto}
 .q .none{padding:5px 6px;color:var(--mute);font-size:12px}
 .row{position:relative;display:flex;align-items:center;height:var(--row);border-bottom:1px solid var(--line);padding-right:3px;transition:background .12s}
@@ -130,8 +130,6 @@ h2{font-size:18px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
 .q .row>.ck,.q .row .end .ib{height:calc(var(--row) - 4px)}
 .q .row>.tt{line-height:1.3}
 .q .row>.src{gap:4px}
-.qh h3,.qh .sub{white-space:nowrap}
-.qh .sub{overflow:hidden;text-overflow:ellipsis}
 .q .row::after{content:"";position:absolute;left:calc(var(--f)*100%);bottom:0;width:5px;height:5px;border-radius:50%;background:var(--pc);transform:translateX(-50%);box-shadow:0 0 0 1.5px #fff;z-index:1;transition:transform .15s}
 .q .row:hover::after{transform:translateX(-50%) scale(1.5)}
 .q .row.done::after,.q .row[data-col="-1"]::after{display:none}
@@ -187,6 +185,24 @@ input::placeholder,textarea::placeholder{color:var(--mute)}
 .pb i{display:block;height:100%;border-radius:4px;background:var(--pc,var(--acc));transition:width .3s}
 
 .pw{container-type:inline-size}
+.home .pw .sh{min-height:36px;height:auto;flex-wrap:wrap;row-gap:4px}
+.pw [data-project-sort]{height:26px;width:81px;border:0;border-radius:6px;background:var(--wash);color:var(--mid);font-size:12px;padding:0 3px;cursor:pointer}
+.pw [data-project-sort]:has(option:checked:not([value=""])){color:var(--acc);background:var(--accw)}
+@container (max-width:410px){
+ .home .pw .sh{padding-block:4px}
+ .home .pw .sh .sg{order:1;flex-basis:100%}
+ .home .pw .sh .sg button{flex:1}
+}
+.home [data-matrix-list]{
+ max-height:calc(var(--rows) * var(--item-height));overflow-y:auto;overflow-x:hidden;
+ scrollbar-gutter:stable;scrollbar-width:thin;overflow-anchor:none
+}
+.home [data-matrix-list]:focus-visible{outline-offset:-2px}
+.home [data-matrix-list] :focus-visible{outline-offset:-2px}
+[data-matrix-list=projects]{--rows:7;--item-height:31px}
+[data-matrix-list=feedback]{--rows:4;--item-height:46px}
+[data-matrix-list=books]{--rows:3;--item-height:46px}
+[data-matrix-list=notes]{--rows:6;--item-height:30px}
 .pr{border-bottom:1px solid var(--line)}
 .prb{width:100%;height:30px;display:grid;grid-template-columns:7px 134px minmax(0,1fr) 56px 32px;gap:8px;align-items:center;padding:0 3px 0 6px;transition:background .12s}
 .prb:hover,.prb[aria-expanded=true]{background:var(--wash)}
@@ -327,7 +343,9 @@ dialog::backdrop{background:rgba(29,32,48,.18)}
  .qs{grid-template-columns:1fr}.q{min-height:62px}.q:nth-child(odd){border-right:0}.q:nth-child(-n+3){border-bottom:1px solid var(--line2)}
  .q .row>.play{height:28px}
  .row{height:max(var(--row),32px)}.lr .src{display:none}.q .src{display:flex;width:104px}
- .prb{grid-template-columns:7px minmax(85px,34%) minmax(0,1fr) 48px 30px;height:32px;gap:6px}
+ .prb{height:32px;gap:6px}
+ @container (width < 560px){.prb{grid-template-columns:7px minmax(85px,34%) minmax(0,1fr) 48px 30px}}
+ [data-matrix-list=projects]{--item-height:33px}
  .cd{min-height:56px;padding:3px}.gap{height:26px}.sb{height:32px}.agenda-scroll{--slot-row:35px}
  .grid2{grid-template-columns:minmax(0,1fr)}
 }
@@ -356,6 +374,7 @@ dialog::backdrop{background:rgba(29,32,48,.18)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="./template-nav.css">
 </head>
 <body>
 <header class="top" id="top"></header>
@@ -369,11 +388,16 @@ dialog::backdrop{background:rgba(29,32,48,.18)}
 import {makeDesk,isOpenTask as active,countsForProgress} from './dense.js';
 import {stageNames,stageCode,stageLabel,applyStage} from './preview-stage.js';
 import {art} from './icons.js';
+import {destinations,menuToggle,menuHeading,bindMenuKeys,templateTabs,fullPage} from './template-nav.js';
 import {openPreviewTheme} from './preview-theme.js';
 import {createAgendaWindow} from './agenda-window.js';
-import {createOps,onDay,dateFor,setPlanDate,byRecent,readPercent,projectGroups,liveUndo,busyMinutes} from './matrix-timeline-ops.js';
+import {placeDialog} from './dialog-position.js';
+import {projectSortControl,sortProjectsByChoice} from './project-display.js';
+import {createOps,onDay,dayPlan,taskEstimate,estimateText,estimateTotal,dateFor,setPlanDate,byRecent,readPercent,projectGroups,liveUndo,busyMinutes} from './matrix-timeline-ops.js';
 const d=makeDesk();let T=d.today;
 const agendaWindow=createAgendaWindow(),agendaLimit=9;
+const homeLists=new Map(['projects','feedback','books','notes'].map(key=>[key,createAgendaWindow()]));
+let projectSort='';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ic=(n,s=16,c='')=>`<span class="i ${c}" aria-hidden="true">${art(n,s)}</span>`;
@@ -390,7 +414,6 @@ const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const task=id=>d.tasks.find(t=>t.id===id),proj=id=>d.project(id);
 const pc=id=>esc(proj(id)?.color||'#7d8498'),pname=id=>proj(id)?.title||'独立任务';
 const QN=['重要 · 紧急','重要 · 不急','次要 · 紧急','次要 · 不急'],PN={3:'高',2:'中',1:'低'};
-const VIEWS=[['home','工作台'],['tasks','任务'],['projects','项目'],['calendar','日历'],['notes','笔记']];
 const S={view:'home',day:T,tab:'open',mode:'matrix',fp:'',fl:'',showDone:true,proj:'all',pl:'',sel:'',draft:'',dq:'0',dp:'',tst:'open',tgrp:'project',tp:'',tq:'',month:T.slice(0,7),drawer:null,ai:null,timer:null,spent:0};
 const main=$('#main'),dlg=$('#dlg'),pop=$('#pop'),find=$('#find'),toastEl=$('#toast');
 const wide=()=>matchMedia('(min-width:1360px)').matches;
@@ -446,6 +469,9 @@ const planDay=t=>dateFor(t,S.day);
 const planSlots=t=>d.slots.filter(s=>s.taskId===t.id&&s.date===planDay(t));
 const taskSlot=t=>{const a=planSlots(t);return a.find(s=>s.id===t.slotId)||a.find(s=>s.start===t.time)||(d.live?a[0]:null)};
 const taskTime=t=>d.live?taskSlot(t)?.start||'':t.time;
+const durationValue=t=>taskTime(t)?t.minutes:taskEstimate(t)||'';
+const durationLabel=t=>taskTime(t)?'时段分钟':'预计分钟';
+const planHeading=tasks=>'日计划保留 '+tasks.length+' 项 · '+estimateTotal(tasks,dur).text;
 function movePlan(t,date){
   // Day moves take every interval on the selected day. A slot edit only
   // changes the interval the user picked, even when others share its task.
@@ -484,7 +510,10 @@ function toast(m,undo){
   toastEl.innerHTML=`<span>${esc(m)}</span>${undo?'<button data-act="undo">撤销</button>':''}`;toastEl.hidden=false;
   clearTimeout(toastT);toastT=setTimeout(()=>toastEl.hidden=true,6000);
 }
-const pass=t=>(!S.fp||t.projectId===S.fp)&&(!S.fl||(S.fl==='s'?t.minutes<=30:t.minutes>30));
+function pass(t){
+  const estimate=taskEstimate(t);
+  return (!S.fp||t.projectId===S.fp)&&(!S.fl||estimate>0&&(S.fl==='s'?estimate<=30:estimate>30));
+}
 const byRank=(a,b)=>a.done-b.done||b.priority-a.priority||dd(a)-dd(b)||(a.time||'99').localeCompare(b.time||'99');
 function lists(){
   const day=d.tasks.filter(t=>onDay(t,S.day)&&pass(t));
@@ -497,7 +526,7 @@ const opts=(a,v)=>a.map(([k,n])=>`<option value="${esc(k)}"${String(k)===String(
 const popts=(v,none='独立任务')=>opts([['',none],...d.projects.map(p=>[p.id,p.title])],v);
 const ring=t=>`<button class="ck p${+t.priority}${t.done?' on':t.state==='进行中'?' run':stageCode(t)==='question'?' wait':''}" role="checkbox" aria-checked="${!!t.done}" aria-label="完成 ${esc(t.title)}" data-act="toggle" data-id="${esc(t.id)}"><i>${t.done?ic('check',10):''}</i></button>`;
 const src=t=>`<span class="src"><i class="dot"></i><span class="cut">${esc(pname(t.projectId))}</span></span>`;
-const tip=t=>`${t.title}，${pname(t.projectId)}，截止${rel(t.due)}，重要度${PN[t.priority]||'中'}，${t.minutes}分钟，${stageLabel(t)}`;
+const tip=t=>`${t.title}，${pname(t.projectId)}，截止${rel(t.due)}，重要度${PN[t.priority]||'中'}，${estimateText(t,'分钟')}，${stageLabel(t)}`;
 const focusControl=t=>{
   if(!active(t))return '';
   const selected=S.timer?.id===t.id,busy=S.timer&&!selected;
@@ -506,9 +535,9 @@ const focusControl=t=>{
 };
 const mrow=t=>{
   const c=col(t),index=c<0||stacked.matches?c:c+6*(quad(t)%2);
-  return`<li class="row${t.done?' done':''}" ${ops.attr('tasks',t.id)} data-row="${esc(t.id)}" data-col="${index}" style="--pc:${pc(t.projectId)};--f:${(c+.5)/6}">${ops.grip(t.title)}${ring(t)}<button class="tt" data-act="task" data-id="${esc(t.id)}" title="${esc(tip(t))}" aria-label="${esc(tip(t))}"><span class="cut">${esc(t.title)}</span></button>${src(t)}${ops.stage(t)}${focusControl(t)}<span class="end"><span class="min">${+t.minutes}分</span><button class="ib" data-act="menu" data-id="${esc(t.id)}" aria-label="移动或更多：${esc(t.title)}">${ic('more',15)}</button></span></li>`;
+  return`<li class="row${t.done?' done':''}" ${ops.attr('tasks',t.id)} data-row="${esc(t.id)}" data-col="${index}" style="--pc:${pc(t.projectId)};--f:${(c+.5)/6}">${ops.grip(t.title)}${ring(t)}<button class="tt" data-act="task" data-id="${esc(t.id)}" title="${esc(tip(t))}" aria-label="${esc(tip(t))}"><span class="cut">${esc(t.title)}</span></button>${src(t)}${ops.stage(t)}${focusControl(t)}<span class="end"><span class="min">${estimateText(t,'分')}</span><button class="ib" data-act="menu" data-id="${esc(t.id)}" aria-label="移动或更多：${esc(t.title)}">${ic('more',15)}</button></span></li>`;
 };
-const lrow=t=>`<li class="row lr${t.done?' done':''}" ${ops.attr('tasks',t.id)} data-row="${esc(t.id)}" style="--pc:${pc(t.projectId)}">${ops.grip(t.title)}${ring(t)}<button class="tt" data-act="task" data-id="${esc(t.id)}" title="${esc(tip(t))}"><span class="cut">${esc(t.title)}</span></button>${ops.stage(t)}${flags(t).important&&!t.done?`<span class="fl" title="重要度高">${ic('flag',13)}</span>`:''}${src(t)}<span class="due${!t.done&&dd(t)<0?' late':!t.done&&dd(t)===0?' now':''}" title="截止${esc(rel(t.due))}">${short(t.due)}</span><span class="min">${+t.minutes}分</span>${focusControl(t)}<button class="ib" data-act="menu" data-id="${esc(t.id)}" aria-label="更多：${esc(t.title)}">${ic('more',15)}</button></li>`;
+const lrow=t=>`<li class="row lr${t.done?' done':''}" ${ops.attr('tasks',t.id)} data-row="${esc(t.id)}" style="--pc:${pc(t.projectId)}">${ops.grip(t.title)}${ring(t)}<button class="tt" data-act="task" data-id="${esc(t.id)}" title="${esc(tip(t))}"><span class="cut">${esc(t.title)}</span></button>${ops.stage(t)}${flags(t).important&&!t.done?`<span class="fl" title="重要度高">${ic('flag',13)}</span>`:''}${src(t)}<span class="due${!t.done&&dd(t)<0?' late':!t.done&&dd(t)===0?' now':''}" title="截止${esc(rel(t.due))}">${short(t.due)}</span><span class="min">${estimateText(t,'分')}</span>${focusControl(t)}<button class="ib" data-act="menu" data-id="${esc(t.id)}" aria-label="更多：${esc(t.title)}">${ic('more',15)}</button></li>`;
 const taskCount=(item,empty='未拆分')=>item.total?item.done+'/'+item.total:empty;
 function seg(p,w=56){
   if(!p.total)return '<span aria-hidden="true"></span>';
@@ -563,15 +592,15 @@ function matrix(a){
   // Each column has the full date range. A deadline never determines urgency.
   const split=!stacked.matches;
   const dates=['逾期','今天','明天','后天','3 天','更晚'];
-  return`<div class="mx${split?' split':''}" id="mx"><i class="guide"></i><div class="ax" role="img" aria-label="横轴为截止时间，从逾期到更晚" title="行底彩点对应截止日期，颜色表示所属项目">${(split?dates.concat(dates):dates).map(x=>`<span>${x}</span>`).join('')}</div><div class="qs">${QN.map((n,q)=>{const r=ops.order('tasks',a.filter(t=>quad(t)===q).sort(byRank)),o=r.filter(t=>!t.done);return`<div class="q" data-quad="${q}" role="group" aria-label="${n}"><div class="qh"><h3>${n}</h3><span class="sub">${o.length?`${o.length} 项 ${dur(o.reduce((m,t)=>m+t.minutes,0))}`:''}</span><button class="ib" data-act="qadd" data-v="${q}" aria-label="添加到${n}">${ic('plus',13)}</button></div><ul>${r.map(mrow).join('')}</ul>${r.length?'':'<p class="none">暂无任务</p>'}</div>`}).join('')}</div></div>`;
+  return`<div class="mx${split?' split':''}" id="mx"><i class="guide"></i><div class="ax" role="img" aria-label="横轴为截止时间，从逾期到更晚" title="行底彩点对应截止日期，颜色表示所属项目">${(split?dates.concat(dates):dates).map(x=>`<span>${x}</span>`).join('')}</div><div class="qs">${QN.map((n,q)=>{const r=ops.order('tasks',a.filter(t=>quad(t)===q).sort(byRank)),o=r.filter(t=>!t.done);return`<div class="q" data-quad="${q}" role="group" aria-label="${n}"><div class="qh"><h3>${n}</h3><span class="sub">${o.length?`${o.length} 项 ${estimateTotal(o,dur).text}`:''}</span><button class="ib" data-act="qadd" data-v="${q}" aria-label="添加到${n}">${ic('plus',13)}</button></div><ul>${r.map(mrow).join('')}</ul>${r.length?'':'<p class="none">暂无任务</p>'}</div>`}).join('')}</div></div>`;
 }
 function todo(){
   const l=lists();let cur=l[S.tab];if(S.tab==='open'&&S.showDone)cur=[...cur,...l.done];
-  const all=d.tasks.filter(t=>onDay(t,S.day)&&countsForProgress(t)),dn=all.filter(t=>t.done).length,left=all.filter(t=>!t.done).reduce((n,t)=>n+t.minutes,0);
+  const {members:all,open,done:dn}=dayPlan(d.tasks,S.day),left=estimateTotal(open,dur);
   return`<section aria-label="任务"><div class="bar">${[['open','待办'],['done','已完成'],['late','逾期']].map(([k,n])=>`<button class="tb" data-act="tab" data-v="${k}" aria-pressed="${S.tab===k}">${n}<span class="ct">${l[k].length}</span></button>`).join('')}<span class="sp"></span>${ops.control()}${seggroup('mode',[['matrix',ic('grid',14),'四象限'],['list',ic('list',14),'清单']],S.mode,'显示方式')}<button class="lk" data-act="focus" aria-label="${S.timer?.on?'暂停专注':S.timer?'继续专注':'开始专注'}">${ic(S.timer?.on?'stop':'expand',14)}专注</button></div>
   ${S.mode==='matrix'?matrix(cur):`<ul>${ops.order('tasks',[...cur].sort(byRank)).map(lrow).join('')||'<li class="empty">暂无任务</li>'}</ul>`}
   <form class="quick" data-form="quick">${ic('plus',15)}<input id="quick" name="title" aria-label="任务名称" placeholder="添加任务" autocomplete="off" value="${esc(S.draft)}"><select id="dq" name="quad" data-keep="dq" aria-label="象限">${opts(QN.map((n,i)=>[i,n]),S.dq)}</select><select id="dp" name="projectId" data-keep="dp" aria-label="关联项目">${popts(S.dp,'独立')}</select><button class="go" aria-label="添加">${ic('arrow',15)}</button></form>
-  <div class="plan">${ic('calendar',14)}日计划 ${dn}/${all.length}<span class="pb"><i style="width:${all.length?dn/all.length*100:0}%"></i></span><span>余 ${dur(left)}</span><button class="lk" data-act="plan">调整计划</button></div></section>`;
+  <div class="plan">${ic('calendar',14)}日计划 ${dn}/${all.length}<span class="pb"><i style="width:${all.length?dn/all.length*100:0}%"></i></span><span>余 ${left.unknown&&!left.minutes?left.unknown+' 项待估':left.text}</span><button class="lk" data-act="plan">调整计划</button></div></section>`;
 }
 function head(){
   const tm=S.timer,tt=tm&&task(tm.id);
@@ -585,15 +614,32 @@ function head(){
   return`<div class="head"><h1>${Math.abs(n)<3&&n!==-2?rel(S.day):'周'+WD[dow(S.day)]}</h1><span class="date">${md(S.day)}，星期${WD[dow(S.day)]}</span><button class="ib" data-act="shift" data-v="-1" aria-label="前一天">${ic('chevron',15,'flip')}</button><button class="ib" data-act="shift" data-v="1" aria-label="后一天">${ic('chevron',15)}</button>${n?'<button class="lk" data-act="day" data-v="'+T+'">回到今天</button>':''}<span class="sp"></span>${clock}<button class="ib box${f?' on':''}" data-act="filter" aria-label="筛选${f?'，已启用 '+f+' 项':''}">${ic('settings',16)}</button><button class="ib box" data-act="theme" aria-label="本模板外观" title="本模板外观">${ic('theme',16)}</button>${add}</div>`;
 }
 function week(){
-  const m=off(-((dow(S.day)+6)%7),S.day),days=Array.from({length:7},(_,i)=>off(i,m)),load=days.map(x=>d.tasks.filter(t=>onDay(t,x)&&countsForProgress(t)).reduce((n,t)=>n+t.minutes,0)),mx=Math.max(1,...load);
-  return`<div class="week" role="group" aria-label="选择日期">${days.map((x,i)=>{const n=d.tasks.filter(t=>onDay(t,x)&&countsForProgress(t)).length;return`<button class="day" data-act="day" data-v="${x}" data-day="${x}" aria-pressed="${x===S.day}" aria-label="${md(x)} 周${WD[dow(x)]}，${n} 项任务" title="${n} 项 · ${dur(load[i])}">周${WD[dow(x)]}<b>${+x.slice(8)}</b><i style="width:${load[i]?Math.max(4,Math.round(load[i]/mx*36)):0}px"></i></button>`}).join('')}</div>`;
+  const m=off(-((dow(S.day)+6)%7),S.day),days=Array.from({length:7},(_,i)=>off(i,m));
+  const load=days.map(day=>{
+    const rows=d.tasks.filter(t=>onDay(t,day)&&countsForProgress(t));
+    return {count:rows.length,...estimateTotal(rows,dur)};
+  });
+  const mx=Math.max(1,...load.map(day=>day.minutes));
+  return`<div class="week" role="group" aria-label="选择日期">${days.map((x,i)=>{const {count:n,minutes,text}=load[i];return`<button class="day" data-act="day" data-v="${x}" data-day="${x}" aria-pressed="${x===S.day}" aria-label="${md(x)} 周${WD[dow(x)]}，${n} 项任务" title="${n} 项 · ${text}">周${WD[dow(x)]}<b>${+x.slice(8)}</b><i style="width:${minutes?Math.max(4,Math.round(minutes/mx*36)):0}px"></i></button>`}).join('')}</div>`;
+}
+function homeList(kind,title,items,row,controls,empty){
+  return `<section${kind==='projects'?' class="pw"':''}>
+    <div class="sh"><h2>${title}</h2><span class="ct">${items.length}</span><span class="sp"></span>${controls}</div>
+    <ul id="matrix-list-${kind}" data-matrix-list="${kind}" aria-label="${title}" tabindex="0">${items.map(row).join('')||`<li class="empty">${empty}</li>`}</ul>
+  </section>`;
 }
 function home(){
-  const ps=d.projects.filter(p=>S.proj==='all'||(S.proj==='run'?p.state==='进行中':['等待','待启动'].includes(p.state))),fb=d.feedback.filter(f=>(!S.fp||f.projectId===S.fp)&&!f.resolved&&!['已关闭','已处理'].includes(f.status)),ip=ps.find(p=>p.id===S.sel)||ps[0];
-  return week()+`<div class="home"><div class="a">${todo()}<section class="pw"><div class="sh"><h2>项目进度</h2><span class="ct">${ps.length}</span><span class="sp"></span>${seggroup('pf',[['all','全部'],['run','进行中'],['wait','待推进']],S.proj,'项目状态')}${goto('projects','项目页')}</div><ul>${ops.order('projects',ps).map(prow).join('')||'<li class="empty">这个状态暂无项目</li>'}</ul></section></div>
-  <div class="b">${schedule()}<section><div class="sh"><h2>未结反馈</h2><span class="ct">${fb.length}</span><span class="sp"></span>${goto('inbox','收件箱')}</div><ul>${ops.order('feedback',fb).map(fbrow).join('')||'<li class="empty">没有反馈</li>'}</ul></section><section><div class="sh"><h2>继续阅读</h2><span class="sp"></span>${goto('books','书架')}</div><ul>${ops.order('books',d.books).map(bkrow).join('')}</ul></section></div>
+  const visible=d.projects.filter(p=>S.proj==='all'||(S.proj==='run'?p.state==='进行中':['等待','待启动'].includes(p.state)));
+  const ps=sortProjectsByChoice(ops.order('projects',visible),projectSort),ip=ps.find(p=>p.id===S.sel)||ps[0];
+  const controls=seggroup('pf',[['all','全部'],['run','进行中'],['wait','待推进']],S.proj,'项目状态')+projectSortControl(projectSort)+goto('projects','项目页');
+  const fb=d.feedback.filter(f=>(!S.fp||f.projectId===S.fp)&&!f.resolved&&!['已关闭','已处理'].includes(f.status));
+  return week()+`<div class="home"><div class="a">${todo()}
+    ${homeList('projects','项目进度',ps,prow,controls,'这个状态暂无项目')}</div>
+  <div class="b">${schedule()}
+    ${homeList('feedback','未结反馈',ops.order('feedback',fb),fbrow,goto('inbox','收件箱'),'没有反馈')}
+    ${homeList('books','继续阅读',ops.order('books',d.books),bkrow,goto('books','书架'),'没有在读书籍')}</div>
   <div class="c">${ip?`<section class="insp"><div class="sh"><h2>进度依据</h2></div><div style="display:flex;gap:8px;align-items:center;--pc:${esc(ip.color)};margin-bottom:4px"><i class="dot"></i><b class="cut">${esc(ip.title)}</b><span class="sp"></span><span class="sub">${taskCount(ip)}</span></div>${seg(ip,212)}${evidence(ip)}</section>`:''}
-  <section><div class="sh"><h2>最近记录</h2><span class="ct">${d.notes.length}</span><span class="sp"></span>${goto('notes','全部')}</div><ul>${ops.order('notes',[...d.notes].sort(byRecent)).slice(0,10).map(nrow).join('')}</ul></section>
+  ${homeList('notes','最近记录',ops.order('notes',[...d.notes].sort(byRecent)),nrow,goto('notes','全部'),'暂无记录')}
   <section class="goals"><div class="sh"><h2>目标与规划</h2></div>${goals(g=>`<div class="goal"><span class="cut">${esc(g.title)}</span><span class="sp"></span><span class="sub">${g.pct}</span></div>`,l=>`<button class="plr" data-act="pl" data-id="${esc(l.id)}">${esc(l.title)}<span class="sp"></span><span class="sub">${taskCount(l)}</span></button>`)}</section></div></div>`;
 }
 function goals(gf,lf,pf=()=>''){
@@ -604,7 +650,7 @@ function taskGroups(){
   const kf={project:t=>t.projectId,date:t=>t.date,quad:t=>quad(t)}[S.tgrp],m=new Map();
   a.forEach(t=>{const k=kf(t);m.has(k)?m.get(k).push(t):m.set(k,[t])});
   const ks=[...m.keys()].sort((x,y)=>S.tgrp==='project'?d.projects.findIndex(p=>p.id===x)-d.projects.findIndex(p=>p.id===y):x<y?-1:1);
-  return ks.map(k=>`<div class="gh">${esc(S.tgrp==='project'?pname(k):S.tgrp==='date'?k?md(k)+' 周'+WD[dow(k)]:'未安排':QN[k])}<span class="sub">${m.get(k).length} 项 · ${dur(m.get(k).reduce((n,t)=>n+t.minutes,0))}</span></div><ul>${ops.order('tasks',m.get(k).sort(byRank)).map(lrow).join('')}</ul>`).join('')||'<p class="empty">没有符合条件的任务</p>';
+  return ks.map(k=>`<div class="gh">${esc(S.tgrp==='project'?pname(k):S.tgrp==='date'?k?md(k)+' 周'+WD[dow(k)]:'未安排':QN[k])}<span class="sub">${m.get(k).length} 项 · ${estimateTotal(m.get(k),dur).text}</span></div><ul>${ops.order('tasks',m.get(k).sort(byRank)).map(lrow).join('')}</ul>`).join('')||'<p class="empty">没有符合条件的任务</p>';
 }
 const views={
  home,
@@ -623,6 +669,7 @@ const keyOf=e=>!e||e===document.body?'':e.id&&e.id!=='main'?'#'+CSS.escape(e.id)
 function refocus(k,root){const e=k&&$$(k,root).find(x=>x.getClientRects().length);if(e)e.focus({preventScroll:true});return!!e}
 function render(){
   agendaWindow.capture();
+  for(const list of homeLists.values())list.capture();
   d.live?.changed();
   if(d.live){
     T=d.today;
@@ -631,16 +678,23 @@ function render(){
     if(S.timer&&!task(S.timer.id))S.timer=null;
   }
   const a=document.activeElement,k=keyOf(a);
-  $('#top').innerHTML=`<button class="ib" id="burger" data-act="burger" aria-label="象限菜单与项目导航" aria-controls="side">${ic('menu',18)}</button><nav class="tabs" aria-label="主菜单">${VIEWS.map(([v,n])=>`<button ${v==='home'?'data-act="view"':'data-act="shortcut" aria-haspopup="dialog"'} data-v="${v}"${S.view===v?' aria-current="page"':''}>${n}</button>`).join('')}</nav><span class="sp"></span><button class="searchb" data-act="search" aria-label="搜索">${ic('search',16)}<span class="w">搜索</span><span class="w">Ctrl K</span></button><span class="sp"></span><button class="aib" data-act="ai" aria-label="工作台助手">${ic('sparkles',16)}<span class="w">工作台助手</span></button>`;
-  const sl=(v,i,n,c)=>`<button data-act="view" data-v="${v}"${S.view===v?' aria-current="page"':''}>${ic(i,15)}${n}<span class="n">${c}</span></button>`;
+  $('#top').innerHTML=menuToggle('象限','id="burger" data-act="burger"','ib',false)+
+    `<nav class="tabs template-tabs" aria-label="主要页面">${templateTabs(key=>`data-act="${key==='home'?'view':'shortcut'}" data-v="${key}"`,S.view)}</nav><span class="sp"></span><button class="searchb" data-act="search" aria-label="搜索">${ic('search',16)}<span class="w">搜索</span><span class="w">Ctrl K</span></button><span class="sp"></span><button class="aib" data-act="ai" aria-label="工作台助手">${ic('sparkles',16)}<span class="w">工作台助手</span></button>`;
+  const sl=(v,i,n,c='')=>`<button data-act="view" data-v="${v}"${S.view===v?' aria-current="page"':''}>${ic(i,15)}${n}<span class="n">${c}</span></button>`;
   const viewMode=(key,icon,name)=>`<button data-act="matrixMode" data-v="${key}"${S.view==='home'&&S.mode===key?' aria-current="page"':''}>${ic(icon,15)}${name}</button>`;
-  $('#side').innerHTML=viewMode('matrix','grid','四象限')+viewMode('list','list','清单')+
+  $('#side').innerHTML=menuHeading('象限','data-act="closeMenu"')+'<div class="template-group">象限操作</div>'+
+    viewMode('matrix','grid','四象限')+viewMode('list','list','清单')+
     `<button data-act="matrixFilter">${ic('settings',15)}筛选与显示</button>`+
+    '<div class="template-group">工作</div>'+sl('tasks','jobs','任务')+sl('projects','folder','项目')+sl('calendar','calendar','日历')+
     sl('inbox','feedback','反馈',d.feedback.filter(f=>!f.resolved&&!['已关闭','已处理'].includes(f.status)).length)+sl('notes','notes','笔记',d.notes.length)+sl('books','book','书架',d.books.length)+goals(g=>`<h2><span class="cut">${esc(g.title)}</span><span class="n">${g.pct}</span></h2>`,l=>`<button class="pl" data-act="pl" data-id="${esc(l.id)}">${esc(l.title)}<span class="n">${taskCount(l)}</span></button>`,p=>`<button class="pj" data-act="editp" data-id="${esc(p.id)}" style="--pc:${esc(p.color)}"><i class="dot"></i><span class="cut">${esc(p.title)}</span><span class="n">${taskCount(p)}</span></button>`);
   main.innerHTML=head()+views[S.view]();
   syncMenu();
   const list=main.querySelector('.agenda-scroll'),activeSlot=list?.querySelector('.sl.focusing')||null;
   agendaWindow.bind(list,{day:S.day,active:activeSlot,focusId:activeSlot?.dataset.mtSlot||''});
+  for(const [kind,pane] of homeLists){
+    const scope=kind==='projects'?S.proj:kind==='feedback'?S.fp:'';
+    pane.bind(main.querySelector('[data-matrix-list="'+kind+'"]'),{day:scope});
+  }
   if(a&&!a.isConnected&&!refocus(k,document))main.focus({preventScroll:true});
 }
 function refresh({external=false}={}){
@@ -662,15 +716,15 @@ const qpick=t=>`<div class="qp" role="group" aria-label="象限">${QN.map((n,i)=
 const relForm=(pid,dt)=>`<form class="line" data-form="related" data-pid="${esc(pid)}" data-date="${esc(dt)}"><input id="rel" name="title" aria-label="关联任务名称" placeholder="添加关联任务" autocomplete="off"><button class="go" style="height:32px" aria-label="添加">${ic('plus',15)}</button></form>`;
 const draw={
  shortcut(view){
-  const label=VIEWS.find(([id])=>id===view)[1];
+  const label=destinations.find(([id])=>id===view)[1];
   const add={tasks:['new','添加任务'],calendar:['newslot','添加时段'],notes:['newnote','新笔记']}[view];
-  const actions=(add?`<button class="pri" data-act="${add[0]}">${ic('plus',14)}${add[1]}</button>`:'')+goto(view,'查看完整'+label);
+  const actions=(add?`<button class="pri" data-act="${add[0]}">${ic('plus',14)}${add[1]}</button>`:'')+(fullPage(d,view)||goto(view,'查看完整'+label));
   return [label,ops.shortcut(view,{
     actions,progress:seg,taskInfo:t=>short(planDay(t))+' · '+QN[quad(t)],
     button:(kind,id,body)=>`<button data-act="${kind==='project'?'editp':kind}" data-id="${esc(id)}">${body}</button>`
   })];
  },
- task(t){if(!t)return;const p=proj(t.projectId),r=d.tasks.filter(x=>x.projectId===t.projectId&&x.id!==t.id&&active(x)).slice(0,6);return['任务',`<div style="display:flex;align-items:center;gap:10px">${ring(t)}<input class="big" data-f="title" aria-label="任务名称" value="${esc(t.title)}"></div>${qpick(t)}<div class="fs">${F('项目',`<select data-f="projectId">${popts(t.projectId)}</select>`)}${F('状态',`<select data-f="state">${opts(taskStates,stageValue(stageCode(t)))}</select>`)}${F('执行日期',`<input type="date" data-f="date" value="${esc(planDay(t))}">`)}${F('截止',`<input type="date" data-f="due" value="${esc(t.due)}">`)}${F('开始时间',`<input type="time" data-f="time" value="${esc(taskTime(t))}">`)}${F('预计分钟',`<input type="number" min="1" max="1440" step="1" data-f="minutes" value="${+t.minutes}">`)}${F('重要度',`<select data-f="priority">${opts([[3,'高'],[2,'中'],[1,'低'],...(d.live?[[0,'未定']]:[])],t.priority)}</select>`)}${F('备注',`<textarea data-f="note">${esc(t.note)}</textarea>`,1)}</div><div class="acts">${!active(t)?'':`<button class="sec" data-act="focus" data-id="${esc(t.id)}">${ic('play',13)}开始专注</button><button class="sec" data-act="tomorrow" data-id="${esc(t.id)}">推到明天</button>`}<button class="sec dan" data-act="del" data-id="${esc(t.id)}">删除</button></div>${p?`<h3>项目进度<span class="ct">${taskCount(p)}</span></h3>${seg(p,340)}${activityDetail(p)}<p class="facts">${activity(p)&&p.progress?'手动确认 · ':''}${esc(p.progress)} <button class="link" data-act="editp" data-id="${esc(p.id)}">查看项目</button></p>`:''}${d.feedback.filter(f=>f.taskId===t.id).map(f=>`<h3>反馈来源</h3><button class="link" data-act="fb" data-id="${esc(f.id)}">${esc(f.title)}</button>`).join('')}<h3>关联任务</h3><ul>${r.map(x=>`<li class="row">${ring(x)}<button class="tt" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button><span class="sub">${short(x.date)}</span></li>`).join('')}</ul>${relForm(t.projectId,t.date)}`]},
+ task(t){if(!t)return;const p=proj(t.projectId),r=d.tasks.filter(x=>x.projectId===t.projectId&&x.id!==t.id&&active(x)).slice(0,6);return['任务',`<div style="display:flex;align-items:center;gap:10px">${ring(t)}<input class="big" data-f="title" aria-label="任务名称" value="${esc(t.title)}"></div>${qpick(t)}<div class="fs">${F('项目',`<select data-f="projectId">${popts(t.projectId)}</select>`)}${F('状态',`<select data-f="state">${opts(taskStates,stageValue(stageCode(t)))}</select>`)}${F('执行日期',`<input type="date" data-f="date" value="${esc(planDay(t))}">`)}${F('截止',`<input type="date" data-f="due" value="${esc(t.due)}">`)}${F('开始时间',`<input type="time" data-f="time" value="${esc(taskTime(t))}">`)}${F(`<span data-duration-label>${durationLabel(t)}</span>`,`<input type="number" min="1" max="1440" step="1" data-f="minutes" value="${durationValue(t)}" placeholder="待估">`)}${F('重要度',`<select data-f="priority">${opts([[3,'高'],[2,'中'],[1,'低'],...(d.live?[[0,'未定']]:[])],t.priority)}</select>`)}${F('备注',`<textarea data-f="note">${esc(t.note)}</textarea>`,1)}</div><div class="acts">${!active(t)?'':`<button class="sec" data-act="focus" data-id="${esc(t.id)}">${ic('play',13)}开始专注</button><button class="sec" data-act="tomorrow" data-id="${esc(t.id)}">推到明天</button>`}<button class="sec dan" data-act="del" data-id="${esc(t.id)}">删除</button></div>${p?`<h3>项目进度<span class="ct">${taskCount(p)}</span></h3>${seg(p,340)}${activityDetail(p)}<p class="facts">${activity(p)&&p.progress?'手动确认 · ':''}${esc(p.progress)} <button class="link" data-act="editp" data-id="${esc(p.id)}">查看项目</button></p>`:''}${d.feedback.filter(f=>f.taskId===t.id).map(f=>`<h3>反馈来源</h3><button class="link" data-act="fb" data-id="${esc(f.id)}">${esc(f.title)}</button>`).join('')}<h3>关联任务</h3><ul>${r.map(x=>`<li class="row">${ring(x)}<button class="tt" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button><span class="sub">${short(x.date)}</span></li>`).join('')}</ul>${relForm(t.projectId,t.date)}`]},
  project(p){if(!p)return;const a=d.tasks.filter(t=>t.projectId===p.id).sort(byRank),o=a.filter(t=>!t.done),fb=d.feedback.filter(f=>f.projectId===p.id);return['项目',`<input class="big" data-f="title" aria-label="项目名称" value="${esc(p.title)}">${seg(p,350)}<p class="facts">${p.total?`${p.total} 项任务完成 ${p.done} 项`:'未拆分任务'}${p.updated?`，${d.live?'手动确认 · ':''}${short(p.updated)} 更新`:''}</p>${activityDetail(p)}<div class="fs">${F(d.live?'手动进展':'进展',`<textarea data-f="progress">${esc(p.progress)}</textarea>`,1)}${F('进度依据',`<input data-f="source" value="${esc(p.source)}">`)}${F('状态',`<select data-f="state">${opts(['进行中','等待','待启动','已完成'].map(x=>[x,x]),p.state)}</select>`)}${F('截止',`<input type="date" data-f="due" value="${esc(p.due)}">`)}${F('规划',`<select data-f="planId">${opts([...(d.live?[['','未关联规划']]:[]),...d.plans.map(l=>[l.id,l.title])],p.planId)}</select>`)}${o.length?F('下一步',`<select data-f="nextId">${opts([...(d.live?[['','尚未指定']]:[]),...o.map(t=>[t.id,t.title])],p.nextId)}</select>`,1):''}</div><h3>任务<span class="ct">${a.length}</span></h3><ul>${a.map(x=>`<li class="row${x.done?' done':''}">${ring(x)}<button class="tt" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button><span class="sub">${short(x.date)}</span></li>`).join('')}</ul>${relForm(p.id,T)}${fb.length?`<h3>反馈</h3><ul>${fb.map(fbrow).join('')}</ul>`:''}`]},
  slot(s){if(!s)return;const t=task(s.taskId);if(s.google)return['日程',`<h2>${esc(s.title)}</h2><p class="facts">${md(s.date)} ${esc(s.start)}–${esc(s.end)}<br>Google 日历${d.live?'':'（模拟）'}，只读</p>`];return['日程',`${t?`<div style="display:flex;align-items:center;gap:6px">${ring(t)}<h2 class="cut">${esc(s.title)}</h2></div>`:`<input class="big" data-f="title" aria-label="时段名称" value="${esc(s.title)}">`}<div class="fs">${F('开始',`<input type="time" data-f="start" value="${esc(s.start)}">`)}${F('结束',`<input type="time" data-f="end" value="${esc(s.end==='24:00'?'00:00':s.end)}">`)}</div><p class="facts">${esc(pname(s.projectId))} · ${md(s.date)}</p><div class="acts" style="margin-top:8px">${t?`<button class="sec" data-act="task" data-id="${esc(t.id)}">打开任务</button>`:`<button class="sec" data-act="sdone" data-id="${esc(s.id)}">${s.done?'重新打开':'标为完成'}</button><button class="sec" data-act="s2t" data-id="${esc(s.id)}">转为任务</button>`}<button class="sec dan" data-act="sdel" data-id="${esc(s.id)}">移除时段</button></div>${proj(s.projectId)?`<h3>${esc(pname(s.projectId))}</h3>${evidence(proj(s.projectId),false)}`:''}`]},
  fb(f){if(!f)return;return['反馈',`<h2 style="white-space:normal">${esc(f.title)}</h2><p class="facts">${esc(f.from)} · ${esc(pname(f.projectId))} · ${md(f.date)}</p><p style="font-size:14px;line-height:1.75;margin:10px 0 14px">${esc(f.body)}</p><div class="fs">${F('状态',`<select data-f="status">${opts([...new Set(['待处理','跟进中','已处理',f.status])].map(x=>[x,x]),f.status)}</select>`)}</div><div class="acts">${f.taskId?`<button class="pri" data-act="task" data-id="${esc(f.taskId)}">查看任务</button>`:`<button class="pri" data-act="fb2t" data-id="${esc(f.id)}">${ic('checklist',15)}转为任务</button>`}${proj(f.projectId)?`<button class="sec" style="height:32px" data-act="editp" data-id="${esc(f.projectId)}">查看项目</button>`:''}</div>`]},
@@ -679,7 +733,16 @@ const draw={
  fbask(f){if(!f||f.taskId)return;return['转为任务',`<h2 style="white-space:normal">处理：${esc(f.title)}</h2><p class="facts">确认后会新建一项今天的任务，归入${esc(pname(f.projectId))}，反馈改为「跟进中」。</p><div class="acts" style="margin-top:10px"><button class="pri" data-act="fbmake" data-id="${esc(f.id)}">${ic('checklist',15)}建立任务</button><button class="sec" style="height:32px" data-act="close">取消</button></div>`]},
  readask(b){if(!b)return;return['记录阅读',`<form data-form="read" data-id="${esc(b.id)}"><h2>${esc(b.title)}</h2><p class="facts">现在记到第 ${+b.page} ${esc(b.unit||'页')}${b.pages>0?`，共 ${+b.pages} ${esc(b.unit||'页')}`:''}</p><div class="fs">${F((b.unit||'页')==='页'?'读到第几页':'阅读进度',`<input type="number" id="rp" name="page" required min="0" step="1" ${b.pages>0?`max="${+b.pages}"`:''} value="${+b.page}">`,1)}</div><div class="acts"><button class="pri">保存</button><button type="button" class="sec" style="height:32px" data-act="close">取消</button></div></form>`]},
  new(o){return[o.time?'添加时段':'添加任务',`<form data-form="new"><input class="big" name="title" id="nt" aria-label="名称" placeholder="名称" required autocomplete="off" value="${esc(o.title||'')}"><div class="fs">${F('项目',`<select name="projectId">${popts(o.projectId??S.fp)}</select>`)}${F('象限',`<select name="quad">${opts(QN.map((n,i)=>[i,n]),o.quad??S.dq)}</select>`)}${F('日期',`<input type="date" name="date" required value="${esc(S.day)}">`)}${F('开始时间',`<input type="time" name="time" ${o.time?'required':''} value="${esc(o.time||'')}">`)}${F('预计分钟',`<input type="number" name="minutes" min="5" max="480" step="5" value="30">`)}${F('备注','<textarea name="note"></textarea>',1)}</div><button class="pri">添加</button></form>`]},
- plan(){const a=d.tasks.filter(t=>onDay(t,S.day)&&active(t)).sort(byRank);return['调整计划',`<form data-form="plan"><h2 id="pt">保留 ${a.length} 项，${dur(a.reduce((n,t)=>n+t.minutes,0))}</h2><div style="margin-top:8px">${a.map(t=>`<div class="ch" style="--pc:${pc(t.projectId)}"><i class="dot"></i><span class="bd"><span class="cut">${esc(t.title)}</span><span class="sub">${QN[quad(t)]} · ${+t.minutes} 分${taskTime(t)?' · '+esc(taskTime(t)):''}</span></span><select class="mini" name="${esc(t.id)}" data-plan="${+t.minutes}" aria-label="${esc(t.title)} 安排到">${opts([['','保留'],[1,'后一天'],[2,'后两天'],[7,'下周']],'')}</select></div>`).join('')||'<p class="empty">没有未完成的任务</p>'}</div><div class="stick"><button class="pri"${a.length?'':' disabled'}>应用调整</button></div></form>`]},
+ plan(){
+  const {open,other}=dayPlan(d.tasks,S.day);
+  const rows=(tasks,member)=>tasks.sort(byRank).map(t=>`<div class="ch" style="--pc:${pc(t.projectId)}"><i class="dot"></i>
+    <span class="bd"><span class="cut">${esc(t.title)}</span><span class="sub">${QN[quad(t)]} · ${estimateText(t)}${taskTime(t)?' · '+esc(taskTime(t)):''}</span></span>
+    <select class="mini" name="${esc(t.id)}" ${member?'data-plan="day"':''} aria-label="${esc(t.title)} 安排到">${opts([['','保留'],[1,'后一天'],[2,'后两天'],[7,'下周']],'')}</select></div>`).join('');
+  return ['调整计划',`<form data-form="plan"><h2 id="pt">${planHeading(open)}</h2>
+    <div style="margin-top:8px">${rows(open,true)||'<p class="empty">没有未完成的计划任务</p>'}</div>
+    ${other.length?'<h3>未加入日计划</h3>'+rows(other,false):''}
+    <div class="stick"><button class="pri"${open.length||other.length?'':' disabled'}>应用调整</button></div></form>`]
+ },
  ai(){const x=S.ai,sg=[['late','timer','把逾期任务收进今天'],['fill','calendar','用空档安排未排任务'],['defer','repeat','把不急的任务移到明天'],['feedback','feedback','把待处理反馈转成任务']];return['工作台助手',`<form class="line" style="margin:0 0 10px" data-form="ai"><input id="aiq" name="q" aria-label="想调整什么" placeholder="想调整什么" autocomplete="off" value="${esc(x?.text||'')}"><button class="go" style="height:32px" aria-label="生成改动">${ic('arrow',15)}</button></form><div class="sug">${sg.map(([k,i,n])=>`<button data-act="aik" data-v="${k}" aria-pressed="${x?.kind===k}">${ic(i,15)}${n}</button>`).join('')}</div>${x?`<h3>改动预览<span class="ct">${x.items.length}</span></h3>${x.items.map((c,i)=>`<label class="ch"><input type="checkbox" data-aii="${i}"${c.off?'':' checked'}><span class="bd"><span class="cut">${esc(c.t)}</span><span class="sub"><del>${esc(c.a)}</del> → <ins>${esc(c.b)}</ins></span></span></label>`).join('')||'<p class="empty">没有需要改动的内容</p>'}${x.items.length?`<div class="stick"><button class="pri" id="aigo" data-act="aigo">应用 ${x.items.filter(c=>!c.off).length} 项</button><button class="sec" style="height:32px" data-act="aino">放弃</button></div>`:''}`:''}`,'本地模拟']}
 };
 const getter={shortcut:v=>v,task,project:proj,slot:id=>d.slots.find(x=>x.id===id),fb:id=>d.feedback.find(x=>x.id===id),note:id=>d.notes.find(x=>x.id===id),book:id=>d.books.find(x=>x.id===id),fbask:id=>d.feedback.find(x=>x.id===id),readask:id=>d.books.find(x=>x.id===id),new:o=>o,plan:()=>1,ai:()=>1};
@@ -691,6 +754,7 @@ function drawDrawer(){
   dlg.innerHTML=`<div class="dh"><h2 id="dt">${r[0]}</h2>${r[2]?`<span class="ct">${r[2]}</span>`:''}<span class="sp"></span>${projectButton}<button class="ib" data-act="close" aria-label="关闭">${ic(kind==='shortcut'?'plus':'chevron',17)}</button></div><div class="db">${r[1]}</div>`;
   if(keep)dlg.append(toastEl);
   if(!dlg.open)dlg.showModal();else if(k)refocus(k,dlg)||$('[data-act=close]',dlg).focus();
+  placeDialog(dlg,kind==='task');
 }
 function open(kind,id){
   if(!dlg.open)backKey=keyOf(document.activeElement);
@@ -700,6 +764,7 @@ function open(kind,id){
 dlg.addEventListener('close',()=>{S.drawer=null;document.body.append(toastEl);refocus(backKey,document)});
 [dlg,find].forEach(x=>x.addEventListener('mousedown',e=>{if(e.target===x){const r=x.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)x.close()}}));
 const desktop=matchMedia('(min-width:1200px)');
+bindMenuKeys($('#side'),desktop);
 const reviewToggle=window.frameElement?.ownerDocument.querySelector('#review-toggle');
 let showProjects=true,showAlongside=false;
 const outerOpen=()=>reviewToggle?.getAttribute('aria-expanded')==='true';
@@ -718,7 +783,7 @@ if(reviewToggle)new MutationObserver(()=>{
 function setField(kind,o,f,v,el){
   const priorSlot=kind==='task'?taskSlot(o):null;
   if(f==='title'&&!v.trim()){el.value=o.title;return}
-const reject=message=>{el.value=o[f]==='24:00'?'00:00':o[f];toast(message)};
+  const reject=message=>{el.value=kind==='task'&&f==='minutes'?durationValue(o):o[f]==='24:00'?'00:00':o[f];toast(message)};
   if((f==='date'||f==='due'&&v)&&!validDay(v))return reject('请选择 1900 至 2199 年之间的日期。');
   if(kind==='task'&&f==='date'){
     for(const slot of planSlots(o)){
@@ -745,6 +810,10 @@ const reject=message=>{el.value=o[f]==='24:00'?'00:00':o[f];toast(message)};
     else if(f==='date')movePlan(o,v);
     else o[f]=f==='title'?v.trim():v;
     if(['time','minutes'].includes(f))syncSlot(o,priorSlot);
+    if(f==='time'){
+      $('[data-duration-label]',dlg).textContent=durationLabel(o);
+      $('[data-f="minutes"]',dlg).value=durationValue(o);
+    }
     $$('.qp button',dlg).forEach((b,i)=>b.setAttribute('aria-pressed',quad(o)===i));
   }else if(kind==='slot'){
     if(f==='title')o.title=v.trim();
@@ -816,6 +885,7 @@ function search(){if(dlg.open)dlg.close();find.innerHTML=`<div class="fi">${ic('
 /* 动作 */
 function pickDay(v){if(!validDay(v)){toast('日期范围为 1900 至 2199 年。');return}S.day=v;S.month=v.slice(0,7);S.dq=diff(v)>1?'1':'0'}
 const act={
+ closeMenu(){closeNav();$('#burger').focus({preventScroll:true})},
  shortcut(_,v){open('shortcut',v)},
  view(_,v){if(dlg.open)dlg.close();S.view=v;closeNav();render();scrollTo(0,0)},
  burger(){
@@ -837,7 +907,15 @@ const act={
  task(id){open('task',id)},editp(id){open('project',id)},slot(id){open('slot',id)},fb(id){open('fb',id)},note(id){open('note',id)},book(id){open('book',id)},
  new(){open('new',{})},newslot(){const s=daySlots();let e=540;for(const slot of s){if(mins(slot.start)>=e+30)break;e=Math.max(e,mins(slot.end))}open('new',{time:hm(Math.min(e,1410))})},addto(id){open('new',{projectId:id})},
  plan(){open('plan')},ai(){if(d.live)return d.live.openAssistant();open('ai')},
- proj(id){S.sel=S.sel===id&&!(wide()&&S.view==='home')?'':id;render()},
+ proj(id){
+   S.sel=S.sel===id&&!(wide()&&S.view==='home')?'':id;render();
+   if(!S.sel||S.view!=='home'||wide())return;
+   // Reveal an expanded row inside its own list, without moving the page.
+   const list=$('[data-matrix-list=projects]'),row=$('.prb[aria-expanded=true]',list)?.parentElement;
+   if(!row)return;
+   const top=row.getBoundingClientRect().top-list.getBoundingClientRect().top;
+   if(top<0||top+row.offsetHeight>list.clientHeight)list.scrollTop+=top;
+ },
  pl(id){S.pl=id;S.view='projects';closeNav();render();scrollTo(0,0)},
  ptasks(id){S.tp=id;S.tst='all';S.tq='';if(dlg.open)dlg.close();act.view('','tasks')},
  qadd(_,v){S.dq=v;render();$('#quick').focus()},
@@ -856,7 +934,7 @@ const act={
  pause(){if(!S.timer)return;S.timer.on=!S.timer.on;d.live?.timer(S.timer.on?'start':'stop',S.timer.id);render()},finish(){if(!S.timer)return;const total=clk();stopFocus(S.timer.id);render();toast('本次专注 '+total)},
  filter(_,__,b){popup(b,filterH())},theme(_,__,b){openPreviewTheme(b)},
  fl(_,v){S.fl=v;repop(filterH());render()},sd(){S.showDone=!S.showDone;repop(filterH());render()},clear(){S.fp=S.fl='';S.showDone=true;repop(filterH());render()},
- gap(from,len,b){const a=d.tasks.filter(t=>onDay(t,S.day)&&active(t)&&!taskTime(t)&&t.minutes<=+len).sort(byRank).slice(0,8);popup(b,`<h3>${hm(+from)} 起安排</h3>${a.map(t=>mi('place',t.id,hm(+from),'plus',esc(t.title)+' · '+t.minutes+'分')).join('')||'<p class="empty">没有合适的任务</p>'}`)},
+ gap(from,len,b){const a=d.tasks.filter(t=>onDay(t,S.day)&&active(t)&&!taskTime(t)&&t.minutes<=+len).sort(byRank).slice(0,8);popup(b,`<h3>${hm(+from)} 起安排</h3>${a.map(t=>mi('place',t.id,hm(+from),'plus',esc(t.title)+' · '+(taskEstimate(t)?t.minutes+'分':'待估，暂按 '+t.minutes+' 分钟'))).join('')||'<p class="empty">没有合适的任务</p>'}`)},
  place(id,v){mutate(()=>{const t=task(id);t.time=v;syncSlot(t)},`已排到 ${v}`)},
  sdone(id){mutate(()=>{const s=getter.slot(id);s.done=!s.done},'时段已更新')},
  sdel(id){const s=getter.slot(id);dlg.close();mutate(()=>{const t=task(s.taskId);if(t&&taskSlot(t)===s)t.time='';d.slots.splice(d.slots.indexOf(s),1)},'已移除时段')},
@@ -873,7 +951,7 @@ const act={
 };
 const STAY=['fl','sd','clear'];
 document.addEventListener('click',e=>{
-  if(e.target.id==='scrim'){closeNav();return}
+  if(e.target.id==='scrim'){act.closeMenu();return}
   const b=e.target.closest('[data-act]');if(!b)return;const {act:n,id,v}=b.dataset;
   if(pop.contains(b)&&!STAY.includes(n)){pop.hidePopover();shut.k=''}
   if(find.contains(b))find.close();
@@ -890,9 +968,10 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('change',e=>{
   const x=e.target,s=x.dataset;
-  if(s.keep){S[s.keep]=x.value;if(s.keep==='fp')S.dp=x.value;if(!['dq','dp'].includes(s.keep))render()}
+  if(x.matches('[data-project-sort]')){projectSort=x.value;render();$('[data-matrix-list=projects]').scrollTop=0}
+  else if(s.keep){S[s.keep]=x.value;if(s.keep==='fp')S.dp=x.value;if(!['dq','dp'].includes(s.keep))render()}
   else if(s.f&&S.drawer){const record=getter[S.drawer.kind](S.drawer.id);if(record)setField(S.drawer.kind,record,s.f,x.value,x);else dlg.close()}
-  else if(s.plan){const a=$$('[data-plan]',dlg).filter(y=>!y.value);$('#pt').textContent=`保留 ${a.length} 项，${dur(a.reduce((n,y)=>n+ +y.dataset.plan,0))}`}
+  else if(s.plan){const kept=$$('[data-plan]',dlg).filter(y=>!y.value).map(y=>task(y.name));$('#pt').textContent=planHeading(kept)}
   else if(s.aii){S.ai.items[+s.aii].off=!x.checked;const n=S.ai.items.filter(c=>!c.off).length;$('#aigo').textContent=`应用 ${n} 项`;$('#aigo').disabled=!n}
 });
 document.addEventListener('input',e=>{
@@ -903,7 +982,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!find.open)search();return}
   if(e.key==='/'&&!dlg.open&&!find.open&&!e.target.closest('input,textarea,select')){e.preventDefault();search();return}
-  if(e.key==='Escape'&&document.body.classList.contains('nav-open')){closeNav();$('#burger').focus()}
+  if(e.key==='Escape'&&document.body.classList.contains('nav-open'))act.closeMenu();
   if(e.isComposing)return;
   const box=find.open?find:pop.contains(e.target)?pop:null;
   if(box&&!e.target.matches('select')&&(e.key==='ArrowDown'||e.key==='ArrowUp')){
@@ -924,6 +1003,11 @@ document.addEventListener('mouseover',hot);document.addEventListener('focusin',h
 const ops=createOps({d,root:main,day:()=>S.day,render:refresh,toast,slotIssue,esc,
   mutate:(message,fn)=>mutate(fn,message),
   markers:flags,updateMarker,endFocus(id){stopFocus(id)},
+  sorted(kind){
+    if(kind!=='projects'||!projectSort)return;
+    const previous=projectSort;projectSort='';
+    return ()=>{projectSort=previous};
+  },
   transfer(id,zone){
     if(zone.quad!==undefined)act.quad(id,zone.quad);
     else if(task(id)&&planDay(task(id))!==zone.day)mutate(()=>{movePlan(task(id),zone.day)},'已移到'+rel(zone.day));

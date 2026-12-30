@@ -179,7 +179,7 @@ h1{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:.01em;margin-r
 .numbers .minor{flex-shrink:0}
 .filtered{margin:4px 0}
 .filtered button{font-size:12px;color:var(--accent);background:var(--soft)}
-.project-row,.p-labels{grid-template-columns:minmax(0,1fr) 46px 32px minmax(60px,23%) 44px;column-gap:6px}
+.project-row,.p-labels{grid-template-columns:minmax(0,1fr) 46px 40px minmax(60px,23%) 44px;column-gap:6px}
 .project-name{gap:7px;font-size:13px;font-weight:500}
 .project-name i,.book-project,.feed-row .by{display:grid;place-items:center;background:color-mix(in srgb,var(--tone) 12%,white);color:color-mix(in srgb,var(--tone) 83%,#152a44);border-radius:5px;height:21px;width:21px}
 .p-labels span:first-child{padding-left:6px}
@@ -201,13 +201,18 @@ h1{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:.01em;margin-r
 .note-row{grid-template-columns:24px 1fr 25% 40px}
 .note-row .icon{color:var(--tone)}
 .note-row .pinned{background:var(--soft)}
-.note-row>small:last-child{text-align:right}
+.note-row>small:nth-child(4){text-align:right}
 .book-row{grid-template-columns:26px 1fr 26px;min-height:38px}
 .book-body{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:3px 0;column-gap:7px;row-gap:3px;justify-items:stretch}
 .book-project{height:24px;padding:0;width:24px}
 .book-body progress{grid-column:1/3;height:3px}
 .feed-row>button:nth-child(2)>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.35;overflow-wrap:anywhere;text-wrap:balance}
 .book-body span{font-size:12.5px}
+.scroll-hint{font-size:11px}
+.record-window{position:relative;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;overflow-anchor:none;scrollbar-color:var(--wb-dim,#8c99b1) transparent}
+.record-window>.p-labels{position:sticky;top:0;margin-top:0;z-index:3}
+.progress .record-window{scroll-padding-top:24px}
+.digest .progress .record-window{scroll-padding-top:0}
 .empty{color:var(--sub);font-size:12px;line-height:2.8}
 
 /* The flow variation keeps the same navigation and moves capture ahead of the day. */
@@ -318,8 +323,6 @@ input[type=checkbox],input[type=range]{accent-color:var(--accent)}
 @container(max-width:365px){
   .task-row.grid,.column-names{grid-template-columns:20px minmax(0,1fr) 19% 43px 39px 48px}
   .grid .status,.column-names span:nth-child(3){display:inline-flex}
-  .project-row:not(.two),.p-labels{grid-template-columns:minmax(0,1fr) 42px 28px minmax(56px,21%)}
-  .project-row .due,.p-labels span:last-child{display:none}
   .tabs{gap:9px}
   .tabs button{font-size:12.5px;gap:4px}
   .digest .flow{grid-template-columns:20px minmax(0,1fr) 18% 46px 38px 48px;gap:2px}
@@ -337,11 +340,9 @@ input[type=checkbox],input[type=range]{accent-color:var(--accent)}
   .column-names span:nth-child(4){grid-column:4/6}
 }
 @container(max-width:292px){
-  .project-row:not(.two),.p-labels{grid-template-columns:minmax(0,1fr) 27px minmax(56px,24%)}
-  .project-row:not(.two) .status,.p-labels span:nth-child(2){display:none}
   .tabs .count{display:none}
   .note-row{grid-template-columns:23px 1fr 37px}
-  .note-row .project-tag{display:none}
+  .note-row .project-tag,.note-row>small:nth-child(3){display:none}
   .capture select{max-width:58px}
 }
 @container(max-width:229px){
@@ -441,7 +442,22 @@ input[type=checkbox],input[type=range]{accent-color:var(--accent)}
   .task-row.grid,.column-names{grid-template-columns:26px minmax(0,1fr) 19% 50px 48px 48px 48px 48px}
   .column-names span:nth-child(4){grid-column:5;justify-self:center;padding-left:0}
   .digest .flow{grid-template-columns:26px minmax(0,1fr) 18% 46px 48px 48px 48px 48px}
-  .project-row:not(.two),.p-labels{grid-template-columns:minmax(155px,26%) 50px 1fr 34px 19% 44px}
+  .project-row:not(.two),.p-labels{grid-template-columns:minmax(155px,26%) 50px 1fr 40px 19% 44px}
+}
+@container(max-width:365px){
+  .progress :is(.project-row:not(.two),.p-labels){grid-template-columns:minmax(40px,1fr) minmax(40px,1fr) minmax(42px,1.5fr) 42px;column-gap:4px}
+  .progress .project-row:not(.two) .project-name{grid-column:1/-1}
+  .progress .project-row:not(.two){padding-block:3px;row-gap:0}
+  .progress .p-labels>span:first-child{display:none}
+  .progress .sort-column{gap:1px}
+}
+@container(max-width:250px){
+  .caption .scroll-hint{display:none}
+  .progress :is(.project-row:not(.two),.p-labels){grid-template-columns:repeat(3,minmax(36px,1fr)) 39px;column-gap:3px}
+  .progress .ratio progress,.progress .two .project-name i{display:none}
+  .progress .two .next-action{padding-left:2px}
+  .progress .sort-column svg{width:9px}
+  .progress .project-row.two{grid-template-columns:minmax(0,1fr) 34px 44px}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -509,13 +525,6 @@ input[type=checkbox],input[type=range]{accent-color:var(--accent)}
 #columns .task-row.grid .row-title,#columns .event[draggable] .event-link{cursor:grab}
 @media(max-width:480px){#columns :is([data-row],.column-names,.p-labels){padding-inline-start:13px}.move-grip{width:13px}}
 
-.digest #panel.menu-panel{position:fixed;inset:0;margin:auto;width:min(370px,94vw);background:#fafcfb;overscroll-behavior:contain}
-.digest #panel.menu-panel>header{position:sticky;top:0;z-index:2;background:#fafcfb}
-.digest #panel.menu-panel .panel-inner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:5px;padding:9px 14px 14px}
-.digest #panel.menu-panel :is(.brand,.solid,h3){grid-column:1/-1}
-.digest #panel.menu-panel h3{margin-top:9px}
-.digest #panel.menu-panel .nav-row{width:100%;min-height:34px;gap:7px}
-:root[data-wb-surface=dark] .digest #panel.menu-panel .nav-row:not([aria-current]){color:var(--wb-ink)}
 html.desk-pointer-drag *{cursor:grabbing!important;user-select:none!important}
 
 .zone-grip{flex:none;color:#8f9db5;display:grid;place-items:center;padding:0;width:14px;min-height:27px;cursor:grab;touch-action:none}

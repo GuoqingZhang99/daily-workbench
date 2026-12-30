@@ -241,7 +241,7 @@ function inspector(s,entry,path){
         ${fact.evidence?`<p><span>当时依据</span>${h(fact.evidence)}</p>`:''}
         ${fact.blocker?`<p><span>阻碍</span>${h(fact.blocker)}</p>`:''}`:hint('尚未确认进展。')}
       <p><span>下一步</span>${next?link(next):h(nextText||'尚未指定')}</p>
-      <div class="pn-actions">${go(path('record/'+p.id),'任务与预约 · '+slots.length+' 段')}
+      <div class="pn-actions">${go(path('record/'+p.id),'任务与时段 · '+slots.length+' 段')}
       ${source?go(path('record/'+source.id),'查看依据关联'):''}</div>
     </div><div class="pn-actions">
       ${btn('progress','更新进展','edit','primary',p.id)}
@@ -272,7 +272,7 @@ function attention(s,v,scope,path){
     ${verify.length?title('待验证反馈',verify.length+' 项')+collection(v,'verify',verify,x=>`<div data-pn-verify="${h(x.id)}" class="pn-verify-row">
       ${link(x)}${btn('decide','核实结果','','pn-action',x.id)}</div>`,'',3):''}
     ${title('当日安排','同一事项按时段归组')}
-    ${collection(v,'agenda',agenda,agendaGroup,'选中日没有本机预约。',4,'个事项')}
+    ${collection(v,'agenda',agenda,agendaGroup,'选中日没有本机时段。',4,'个事项')}
   </section>`;
   return `<div class="pn-attention">${block}<aside class="pn-inspector" data-pn-inspector id="pn-inspector" tabindex="-1" aria-label="项目与依据">
     ${inspector(s,selected,path)}</aside></div>`;
@@ -288,19 +288,19 @@ function overview(s,r,path,date,error,v,today){
     ${count('impact','受影响项目',affected.length,'个','pn-impact')}
     <div class="pn-counts">${count('all','全库待办',tasks.length,'项','pn-tasks')}
       ${count('scheduled','当日任务',scheduled.length,'项','pn-tasks')}
-      ${count('slots','预约',slots.length,'段','pn-slots')}</div></div>`;
+      ${count('slots','已排时段',slots.length,'段','pn-slots')}</div></div>`;
   const selected=focus==='scheduled';
   const reason=t=>meta(planned.has(t.id)&&'日计划',booked.has(t.id)&&'已排期');
   const taskList=collection(v,selected?'scheduled':'all',selected?scheduled:tasks,t=>taskRow(s,t,reason(t)),
     selected?'当天没有已安排的待办。':'当前没有未完成的任务。',5);
   const available=s.items.some(canArrange);
   const appointments=collection(v,'slots',slots,x=>appointment(s,x),
-    available?'当天还没有预约。':'先建一项任务或记录，再安排时间。',5,'段');
+    available?'当天还没有时段。':'先建一项任务或记录，再安排时间。',5,'段');
   const details=(id,body,note)=>`<div id="${id}">${note?`<p class="pn-scope-note">${note}</p>`:''}${body}</div>`;
   const queue=panel(selected?'当日任务':'全库待办','list',details('pn-tasks',taskList,
-    selected?'选入日计划或已有本机预约的待办，按任务去重。':focus==='all'&&'全库未完成的任务，当日已安排的排在前面。'),
+    selected?'选入日计划或已有本机时段的待办，按任务去重。':focus==='all'&&'全库未完成的任务，当日已安排的排在前面。'),
     (tasks.length?btn('plan','选日计划','','pn-action',date):'')+create('task','新建任务')+go('tasks','任务'));
-  const agenda=panel('当天预约','clock',details('pn-slots',appointments,focus==='slots'&&'按本机时段计，含已完成任务和阅读。'),
+  const agenda=panel('当天已排时段','clock',details('pn-slots',appointments,focus==='slots'&&'按本机时段计，含已完成任务和阅读。'),
     (available?btn('schedule','安排时段','plus','pn-action'):'')+go('calendar','日历'));
   const strategy=s.items.filter(x=>active(x)&&['goal','plan'].includes(x.kind));
   const goals=panel('目标与规划','target',collection(v,'goals',strategy,x=>strategyRow(s,x),'写下目标，或添加独立规划。',4),
@@ -405,7 +405,7 @@ function rules(s,v,packageAvailable,path){
   const actions=panel('工作台怎样更新记录','link',
     guide('项目下一步','选作下一步的任务完成或移出项目后，下一步会留空。打开项目可另选任务或直接填写。','projects','查看项目')+
     guide('反馈跟进','跟进中的反馈至少有一项关联任务完成，且没有未完成的跟进任务时，转入待验证。',path('monitor'),'查看待跟进')+
-    guide('预约与期限','调整预约只移动该时段。任务期限在任务详情中单独修改。','calendar/planner','打开周排期')+
+    guide('时段与期限','调整时段只移动这一段。任务期限在任务详情中单独修改。','calendar/planner','打开周排期')+
     guide('周期复盘','每次保存都会新增一个版本，保留当时的任务完成数和决定。',path('periods'),'打开复盘中心'));
   const note=packageAvailable||v.name==='panorama'?'这里显示个人库的日计划、周计划和内置规则。':'可通过本地定义包扩展资料类型和视图。日计划和周计划由本人选择、确认。';
   return columns(plan('day')+plan('week'),actions+hint(note));
@@ -448,7 +448,7 @@ function relatedProject(s,entry,item,path){
   const {project:p,source,via,tasks,slots}=entry;
   const reasons={source:source?.id===item.id?'当前进展依据':'历史进展依据',direct:'直接关联',parent:'所属项目',task:'关联任务',indirect:'经资料关联'};
   const work=tasks.length?`<details data-section="pn-related-${h(p.id)}">
-    <summary>任务 ${tasks.length} 项 · 预约 ${slots.length} 段</summary>
+    <summary>任务 ${tasks.length} 项 · 时段 ${slots.length} 段</summary>
     <div class="pn-task-links">${tasks.map(link).join('')}</div>
     ${slots.map(slot=>appointment(s,slot,true)).join('')}</details>`:'';
   return `<section data-pn-related-project="${h(p.id)}" class="pn-associated">
@@ -468,8 +468,8 @@ function record(s,id,path){
     x.archived?'':btn('link','关联','plus','pn-action',x.id),related.length);
   const sub=children.length?panel('下级工作','stack',children.map(y=>dataRow(s,y,path)).join(''),'',children.length):'';
   const links=projects.length?panel('关联项目','project',projects.map(p=>relatedProject(s,p,x,path)).join(''),'',projects.length):'';
-  const schedule=panel(x.kind==='project'?'项目与下级任务预约':'本记录预约','clock',
-    list(slots,a=>appointment(s,a,true),'此记录没有直接预约。'),canArrange(x)?btn('schedule','安排时段','plus','pn-action',id):'',slots.length);
+  const schedule=panel(x.kind==='project'?'项目与下级任务时段':'本记录时段','clock',
+    list(slots,a=>appointment(s,a,true),'此记录没有直接安排的时段。'),canArrange(x)?btn('schedule','安排时段','plus','pn-action',id):'',slots.length);
   return `<div data-pn-record="${h(id)}">${columns(main+links+sub,relations+schedule)}</div>`;
 }
 

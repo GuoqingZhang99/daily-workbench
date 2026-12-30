@@ -245,6 +245,13 @@ body[data-screen=calendar] #desk .main>main {
   #desk .cal-toolbar .cal-planning {padding-inline:3px; gap:2px}
 }
 @container calendar-content (max-width:315px){
+  /* The month heading, toolbar padding and return-to-today button need a separate date row sooner. */
+  #desk main .cal-toolbar {
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"title create create" "date date date" "period display planning";
+  }
+  #desk .cal-toolbar-date {justify-self:stretch; justify-content:space-between}
+  #desk .cal-toolbar>.btn.primary span {display:inline}
   #desk .cal-toolbar .seg {padding:2px}
   #desk .cal-toolbar .seg button {padding-inline:2px}
 }

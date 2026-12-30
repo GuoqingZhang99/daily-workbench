@@ -2,15 +2,29 @@ import {makeDesk,countsForProgress} from './dense.js';
 import {previewStages,stageAttributes,stageLabel,applyStage} from './preview-stage.js';
 import {openPreviewTheme,roomyRows,rememberRows} from './preview-theme.js';
 import {art} from './icons.js';
+import {destinations,menuToggle,templateTabs,fullPage,bindMenuKeys} from './template-nav.js';
 import {renderSchedulePicker,timeLanes,scheduleWindow,saveScheduleWindow,watchScheduleWindow,
   scheduleRange,scheduleGaps,suggestStart,reserveCoverage} from './schedule-picker.js';
 import {createAgendaWindow} from './agenda-window.js';
+import {placeDialog} from './dialog-position.js';
+import {projectSortControl,sortProjectsByChoice} from './project-display.js';
+import {guardDialogDraft} from './dialog-draft.js';
 import {ordered,sortControl,bindArrange,resetLayout,focusButton} from './tree-arrange.js';
 import {restoreFocus} from './tree-focus.js';
 import {slotCommand,canWork,linkedTask,daySlots,conflictAt,reopenConflict,bookingLength,minute as minutes,clock as time,h as safe} from './tree-planner.js';
 
 const d=makeDesk(),work=document.querySelector('#work'),modal=document.querySelector('#modal');
+bindMenuKeys(modal);
 const agendaWindow=createAgendaWindow(),visibleSlots=9;
+const listWindows=new Map(['projects','notes','feedback','reading'].map(key=>[key,createAgendaWindow()]));
+const listSizes=new ResizeObserver(entries=>{
+  for(const {target:list} of entries){
+    const overflow=list.scrollHeight>list.clientHeight+1;
+    list.parentElement.querySelector('.week-scroll-hint').hidden=!overflow;
+    list.tabIndex=overflow?0:-1;
+  }
+});
+let projectOrder='';
 const embedded=window!==window.top;
 let date=d.today,filter='open',pick='',toastTimer,search='',wide=false,readable=roomyRows(),mobile='tasks',projectFilter='';
 let undo=null;
@@ -82,9 +96,14 @@ const tabs=()=>[
   ['done','已完成',todayTasks(date).filter(t=>t.done)],
   ['late','逾期',d.tasks.filter(t=>canWork(t)&&t.due&&t.due<d.today&&(!projectFilter||t.projectId===projectFilter))],
 ];
-const navItems=[['home','工作台','home'],['tasks','任务','jobs'],['projects','项目','projects'],['calendar','日历','calendar'],['notes','笔记','notes'],['feedback','反馈','feedback'],['books','阅读','book']];
+const navItems=[...destinations,['feedback','反馈','feedback'],['books','阅读','book']];
 const library=()=>[[d.tasks,'task','任务'],[d.projects,'project','项目'],[d.feedback,'feedback','反馈'],[d.notes,'note','笔记'],[d.books,'book','阅读']];
-const header=(title,n,cmd,text)=>`<div class="section-head"><h2>${title} ${count(n)}</h2>${b(cmd,text+art('chevron',13),'link')}</div>`;
+function listPanel(cls,title,cmd,text,rows,control=''){
+  return `<section class="${cls}">
+    <div class="section-head"><h2>${title} ${count(rows.length)}<small class="week-scroll-hint" hidden>可滚动</small></h2>${control}${b(cmd,text+art('chevron',13),'link')}</div>
+    <div class="week-list" role="region" tabindex="-1" aria-label="${title} · 共 ${rows.length} 条">${rows.join('')}</div>
+  </section>`;
+}
 
 function intervals(day,skip){
   const rows=daySlots(d,day).filter(s=>s.id!==skip).sort((a,b)=>a.start.localeCompare(b.start));
@@ -113,12 +132,12 @@ function menuLinks(){
   return navItems.map(([key,label,pic])=>b(key,art(pic,17)+label+(key==='tasks'||key==='feedback'?`<small>${key==='tasks'?d.tasks.filter(canWork).length:d.feedback.length}</small>`:''),'rail-link','',chosen(key==='home'))).join('');
 }
 function navigation(menu=false){
-  const commands=menu?`<small>排期操作</small>${b('settings',art('settings',17)+'排期显示设置','rail-link')+
+  const commands=menu?`<small class="template-group">排期操作</small>${b('settings',art('settings',17)+'排期显示设置','rail-link')+
     b('project-filter',art('folder',17)+'按项目筛选','rail-link')+b(d.live?'planner':'calendar',art('calendar',17)+'打开周排期','rail-link')}`:'';
   return `${b('add',art('plus',17)+'快速记录','quick')}
     ${commands}
-    <small>工作</small>${menuLinks()}
-    <small>项目</small>${d.projects.slice(0,8).map(p=>b('project:'+p.id,`<i class="dot" ${tone(p.id)}></i>${safe(p.title)}`,'rail-link')).join('')}`;
+    <small class="template-group">工作</small>${menuLinks()}
+    ${d.projects.length?'<small class="template-group">项目快捷入口</small>':''}${d.projects.map(p=>b('project:'+p.id,`<i class="dot" ${tone(p.id)}></i>${safe(p.title)}`,'rail-link')).join('')}`;
 }
 function chrome(){
   return `${embedded?'':`<aside class="rail">
@@ -127,8 +146,8 @@ function chrome(){
   </aside>`}
   <div class="shell">
     <header class="top">
-      ${ico('menu','menu','日常工作台菜单','menu')}
-      <nav aria-label="工作区">${navItems.slice(0,5).map(([key,title])=>b(key,title,'top-link','',key==='home'?'aria-current="page"':'')).join('')}</nav>
+      ${menuToggle('排期','data-action="menu"','icon menu')}
+      <nav class="template-tabs" aria-label="主要页面">${templateTabs(key=>`class="top-link" data-action="${key}"`)}</nav>
       <span class="breadcrumb">${art('home',17)}工作台</span>
       ${b('search',art('search',16)+'<span>搜索任务、项目或笔记</span><kbd>Ctrl K</kbd>','search','搜索')}
       ${b('assistant',art('sparkles',16)+'<span>工作台助手</span>','assistant','工作台助手')}
@@ -194,7 +213,7 @@ function taskRow(t,context=''){
     ${interactive?`draggable="true" data-drag="${t.id}"`:''}>
     ${b('toggle:'+t.id,`<i>${t.done?art('check',13):t.state==='已取消'?'×':''}</i>`,'check',(t.state==='已取消'?'重新打开 · ':'')+t.title,`role="checkbox" aria-checked="${t.done}"`)}
     ${b('task:'+t.id,`<span>${safe(t.title)}</span>${markers}${dueOnly?'<small class="due-only">仅到期</small>':''}`,'task-title',t.title+(dueOnly?'，仅到期，未加入日计划':due?'，'+pretty(t.due)+'到期':''))}
-    ${context==='project'?`<span class="due">${pretty(t.date)}</span>`:b('project:'+t.projectId,`<i class="dot"></i>${safe(shortName(t.projectId))}`,'owner',projectLabel(t.projectId),t.projectId?'':'disabled')}
+    ${context==='project'?`<span class="due">${pretty(t.date)}</span>`:b('project:'+t.projectId,`<i class="dot"></i><span>${safe(shortName(t.projectId))}</span>`,'owner',projectLabel(t.projectId),t.projectId?'':'disabled')}
     <button type="button" class="task-state" ${stageAttributes(t)}>${stageLabel(t)}</button>
     ${extra?`<div class="week-booked">${place}${b('pick:'+t.id,extra,'continue','续排「'+t.title+'」 · '+lengthLabel,chosen(pick===t.id))}</div>`:place}
     ${context?'':focusButton(t)}
@@ -210,7 +229,7 @@ function tasksPanel(){
     </div>
     ${projectFilter?b('project-filter:all',safe(projectLabel(projectFilter))+art('plus',15),'clear-filter','取消项目筛选'):''}
     ${rows.map(t=>taskRow(t)).join('')||empty('该组没有任务。')}
-    <div class="day-summary" title="只统计明确加入当天计划的任务，预约与截止提醒单独显示">${art('today',15)}日计划 ${done}/${list.length}
+    <div class="day-summary" title="只统计明确加入当天计划的任务，时段与截止提醒单独显示">${art('today',15)}日计划 ${done}/${list.length}
       ${bar(list.length?100*done/list.length:0)}${b('tasks','全部任务'+art('chevron',13),'link')}</div>
   </section>`;
 }
@@ -219,18 +238,19 @@ function projectRow(p){
   const iconIndex=(Number(p.mark)||d.projects.indexOf(p)+1)-1;
   return `<div class="project" ${tone(p.id)} data-content="${p.id}">
     ${b('project:'+p.id,`<i>${art(p.icon||['bolt','folder','book','chart','image','notes','media','travel'][iconIndex%8],15)}</i><strong>${safe(shortName(p.id))}</strong>`,'project-title',p.title)}
-    ${p.nextId&&task(p.nextId)?b('task:'+p.nextId,art('arrow',12)+`<span>${safe(p.next)}</span>`,'next','下一步，'+p.next):`<span>${d.live?safe(p.next||'尚未指定'):'确认交付'}</span>`}
+    ${p.nextId&&task(p.nextId)?b('task:'+p.nextId,art('arrow',12)+`<span>${safe(p.next)}</span>`,'next','下一步，'+p.next):`<span class="next">${d.live?safe(p.next||'尚未指定'):'确认交付'}</span>`}
     ${b('project:'+p.id,`<span>${pct==null?'未拆分':pct+'%'}</span>${bar(pct)}`,'progress',`${p.title}，${completion(p)}`)}
+    <small class="project-deadline" title="${p.due?'截止 '+safe(p.due):'未设截止日期'}">${p.due?safe(p.due.slice(5).replace('-','/')):'未定'}</small>
   </div>`;
 }
 function projectsPanel(){
   const list=d.projects.filter(p=>!projectFilter||projectFilter===p.id);
-  return `<section class="projects">${header('项目进度',list.length,'projects','查看全部')}${list.map(projectRow).join('')}</section>`;
+  return listPanel('projects','项目进度','projects','查看全部',sortProjectsByChoice(list,projectOrder).map(projectRow),projectSortControl(projectOrder));
 }
 function notesPanel(){
-  return `<section class="notes">${header('最近笔记',d.notes.length,'notes','全部笔记')}${d.notes.map(n=>
+  return listPanel('notes','最近笔记','notes','全部笔记',d.notes.map(n=>
     b('note:'+n.id,art('note',15)+`<span>${safe(n.title)}</span><small>${pretty(n.date)}</small>`,
-      'note-row','',`data-content="${n.id}"`)).join('')}</section>`;
+      'note-row','',`title="${safe(n.title)}" data-content="${n.id}"`)));
 }
 function timeBox(s){
   const title=s.google?(d.live?'Google 日历，只读':'Google 日历模拟时段，只读'):s.taskId?'查看任务':'查看资料';
@@ -283,41 +303,64 @@ function feedbackRow(f){
 }
 function feedbackPanel(){
   const open=d.feedback.filter(f=>!f.resolved);
-  return `<section class="feedback">${header('未结反馈',open.length,'feedback','收件箱')}${open.map(feedbackRow).join('')}</section>`;
+  return listPanel('feedback','未结反馈','feedback','收件箱',open.map(feedbackRow));
 }
 function bookRow(o){
-  return b('book:'+o.id,art('book',15)+`<span>${safe(o.title)}</span><small>${o.page} / ${o.pages||'—'} ${safe(o.unit||'页')}</small>`,'book-line','','data-content="'+o.id+'"');
+  return b('book:'+o.id,art('book',15)+`<span>${safe(o.title)}</span><small>${o.page} / ${o.pages||'—'} ${safe(o.unit||'页')}</small>`,'book-line','',`title="${safe(o.title)}" data-content="${o.id}"`);
 }
 function booksPanel(){
-  return `<section class="reading">${header('继续阅读',d.books.length,'books','书架')}${d.books.map(bookRow).join('')}</section>`;
+  return listPanel('reading','继续阅读','books','书架',d.books.map(bookRow));
 }
 
+function resetProjectSort(){
+  const sorted=!!projectOrder;
+  projectOrder='';
+  return sorted;
+}
+work.addEventListener('change',e=>{
+  if(!e.target.matches('[data-project-sort]'))return;
+  projectOrder=e.target.value;
+  work.querySelector('.projects .week-list').scrollTop=0;
+  render();
+});
 function render(){
   d.live?.changed();
   agendaWindow.capture();
+  listSizes.disconnect();
+  for(const view of listWindows.values())view.capture();
   displayMinute=now();
   indexBookings();
   if(pick&&!canWork(task(pick)))pick='';
   if(projectFilter&&!project(projectFilter))projectFilter='';
   const key=document.activeElement?.dataset.action;
+  const focusedSort=document.activeElement?.matches('[data-project-sort]');
+  const focusedBox=document.activeElement?.closest('[data-box]')?.dataset.box;
   const focusedSlot=document.activeElement?.closest('.agenda [data-desk-slot]')?.dataset.deskSlot;
   work.className=[embedded&&'embedded',readable&&'readable',wide&&'wide'].filter(Boolean).join(' ');
   work.innerHTML=chrome();
-  bindArrange(work,{d,week:true,day:date,render,jump,notice,convert:f=>add(f.projectId,f),
+  bindArrange(work,{d,week:true,day:date,render,jump,notice,resetProjectSort,convert:f=>add(f.projectId,f),
     plan:({task:t,date:target,minute,end,slot})=>plan(t.id,minute,end,target,slot)});
   const list=work.querySelector('.agenda-scroll');
   // Keep the drag surface on the whole panel, but anchor the clock to the scrolling rows.
   if(list)delete list.parentElement.dataset.deskAgenda;
   agendaWindow.bind(list,{day:date});
+  for(const [name,view] of listWindows){
+    const section=work.querySelector('.'+name+' .week-list');
+    view.bind(section);
+    listSizes.observe(section);
+  }
+  if(focusedSort)work.querySelector('[data-project-sort]').focus({preventScroll:true});
   if(key&&!modal.open){
-    // A task title and several appointments can all have the same action.
-    const selector=focusedSlot?`.agenda [data-desk-slot="${CSS.escape(focusedSlot)}"] .event`:`[data-action="${CSS.escape(key)}"]`;
+    // A task, its project next step and several slots can share one action.
+    const scope=focusedBox?`[data-box="${CSS.escape(focusedBox)}"] `:'';
+    const selector=focusedSlot?`.agenda [data-desk-slot="${CSS.escape(focusedSlot)}"] .event`:`${scope}[data-action="${CSS.escape(key)}"]`;
     const target=Array.from(work.querySelectorAll(selector)).find(e=>e.getClientRects().length);
     if(target)target.focus({preventScroll:true});
     else if(focusedSlot)list?.focus({preventScroll:true});
   }
 }
 const stack=[];
+const dialogDraft=guardDialogDraft(modal,{back,close});
 function close(){
   modal.close();stack.length=0;modal.replaceChildren();
 }
@@ -342,7 +385,9 @@ function show(){
     <div class="modal-body">${state.body()}</div>`;
   if(!modal.open)modal.showModal();
   preview();
+  dialogDraft.remember();
   modal.scrollTop=0;
+  placeDialog(modal,!!modal.querySelector('.task-info'));
   (modal.querySelector('[autofocus]')||modal.querySelector('.cross')).focus({preventScroll:true});
 }
 function pop(title,body,cls=''){
@@ -511,8 +556,8 @@ function searchResult(){
   ).join('')||empty('未找到匹配内容。');
 }
 function action(cmd,id,node){
-  if(cmd==='back')return back();
-  if(cmd==='close')return close();
+  if(cmd==='back')return dialogDraft.leave(back);
+  if(cmd==='close')return dialogDraft.leave(close);
   if(cmd==='undo'&&undo){if(undo()!==false)notice('已撤销');return;}
   if(cmd==='home')return jump(d.today);
   if(cmd==='menu')return pop('排期菜单',()=>navigation(true),'menu-dialog');
@@ -537,7 +582,7 @@ function action(cmd,id,node){
     <p>与「计划与日历」共用设置。只影响空档推荐和可用时间统计，不会移动日程。结束 00:00 表示当日结束。</p>
     ${submit('应用',b('reset-hours','恢复默认','link'))}
   </form>`);
-  if(cmd==='reset-hours')return applyHours(null);
+  if(cmd==='reset-hours')return dialogDraft.leave(()=>applyHours(null));
   if(cmd==='settings')return pop('显示设置',()=>`<div class="settings">
     ${b('theme',art('theme',16)+'本模板外观','text-row')}
     ${b('density','舒展行距'+(readable?art('check',17):''),'text-row','',chosen(readable))}
@@ -559,8 +604,8 @@ function action(cmd,id,node){
   }
   if(cmd==='task')return showTask(task(id),node.closest('[data-desk-slot]')?.dataset.deskSlot);
   if(cmd==='project')return showProject(project(id));
-  if(cmd==='projects')return pop('全部项目',()=>d.projects.map(projectRow).join(''));
-  if(cmd==='tasks')return pop('全部任务',()=>[false,true].map(done=>`<h3>${done?'已完成':'待办'}</h3>`+d.tasks.filter(t=>t.done===done).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(t=>taskRow(t,'list')).join('')).join(''));
+  if(cmd==='projects')return pop('全部项目',()=>fullPage(d,'projects')+d.projects.map(projectRow).join(''));
+  if(cmd==='tasks')return pop('全部任务',()=>fullPage(d,'tasks')+[false,true].map(done=>`<h3>${done?'已完成':'待办'}</h3>`+d.tasks.filter(t=>t.done===done).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(t=>taskRow(t,'list')).join('')).join(''));
   if(cmd==='next'){
     const t=task(id),p=t&&project(t.projectId);
     if(!p||!canWork(t))return notice('任务已更新，请重新选择。');
@@ -574,7 +619,7 @@ function action(cmd,id,node){
     if(!modal.open)notice((t.done?'已完成':'已恢复')+'「'+t.title+'」',()=>changeStage(t,before));
     return;
   }
-  if(cmd==='calendar')return pop('本周日历',()=>week().map(day=>{
+  if(cmd==='calendar')return pop('本周日历',()=>fullPage(d,'calendar')+week().map(day=>{
     const {rows,busy}=intervals(day);
     return `<div class="week-line">${b('date:'+day,`<strong>${pretty(day)}　${dayName(day)}</strong><small>${rows.length} 个时段　${duration(busy)}</small>`,'text-row')}
       ${rows.map(timeBox).join('')}</div>`;
@@ -599,7 +644,7 @@ function action(cmd,id,node){
     if(d.live&&node.dataset.booking&&!slot)return notice('日程已更新，请重新选择。');
     return plan(id,null,null,slot?.date||(!d.live&&t.time?t.date:date),slot);
   }
-  if(cmd==='new-gap')return add(projectFilter,null,time(+id),+node.dataset.size);
+  if(cmd==='new-gap')return dialogDraft.leave(()=>add(projectFilter,null,time(+id),+node.dataset.size));
   if(cmd==='fit'){node.form.elements.start.value=time(+id);preview();return;}
   if(cmd==='find-gap'){
     const {day,start,len}=node.form.elements;
@@ -611,13 +656,13 @@ function action(cmd,id,node){
     }
     return;
   }
-  if(cmd==='unset'){
+  if(cmd==='unset')return dialogDraft.leave(()=>{
     const t=task(id),original=d.slots.find(s=>s.id===node.form.dataset.original&&s.taskId===id);
     if(!original)return;
     const len=bookingLength(original);
     setSlot(t,original.date,'',len,original.id);jump(original.date);
-    notice('已取消时段，保留任务与截止日',()=>{setSlot(t,original.date,original.start,len,original.id);jump(original.date)});return;
-  }
+    notice('已取消时段，保留任务与截止日',()=>{setSlot(t,original.date,original.start,len,original.id);jump(original.date)});
+  });
   if(cmd==='feedback'&&!id)return pop('反馈收件箱',()=>d.feedback.map(feedbackRow).join(''));
   if(cmd==='feedback'){
     const f=d.feedback.find(x=>x.id===id);
@@ -628,7 +673,7 @@ function action(cmd,id,node){
       <div class="actions">${follow?b('task:'+follow.id,'查看关联任务','primary'):b('convert:'+f.id,'转为任务','primary')}</div>`);
   }
   if(cmd==='convert'){const f=d.feedback.find(x=>x.id===id);return add(f.projectId,f);}
-  if(cmd==='notes')return pop('笔记',()=>d.notes.map(n=>b('note:'+n.id,art('notes',15)+safe(n.title)+`<small>${pretty(n.date)}</small>`,'text-row')).join(''));
+  if(cmd==='notes')return pop('笔记',()=>fullPage(d,'notes')+d.notes.map(n=>b('note:'+n.id,art('notes',15)+safe(n.title)+`<small>${pretty(n.date)}</small>`,'text-row')).join(''));
   if(cmd==='note'){
     const n=d.notes.find(x=>x.id===id);
     if(!n)return notice('笔记已更新，请重新选择。');
@@ -664,11 +709,6 @@ document.addEventListener('keydown',e=>{
   if(!modal.open&&e.key==='Escape'&&pick){pick='';render();}
   if(!modal.open&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();action('search');}
   if(e.key==='Enter'&&e.target.name==='search'){e.preventDefault();modal.querySelector('.results button')?.click();}
-});
-modal.addEventListener('cancel',e=>{e.preventDefault();back();});
-modal.addEventListener('click',e=>{
-  const r=modal.getBoundingClientRect();
-  if(e.target===modal&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))close();
 });
 modal.addEventListener('input',e=>{
   if(e.target.name==='search'){search=e.target.value;modal.querySelector('.results').innerHTML=searchResult();return;}

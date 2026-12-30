@@ -1,9 +1,12 @@
 // Atlas and Digest share the same screen code for live data and isolated samples.
 import {makeDesk,isOpenTask} from './dense.js';
 import {art} from './icons.js';
+import {menuToggle,templateTabs,fullPage,bindMenuKeys} from './template-nav.js';
 import {bindPointerDrag} from './drag-pointer.js';
 import {digestWindow,bindDigestWindow} from './digest-window.js';
 import {createAgendaWindow} from './agenda-window.js';
+import {placeDialog} from './dialog-position.js';
+import {sortProjects} from './project-display.js';
 import {renderSchedulePicker,timeLanes} from './schedule-picker.js';
 import {previewStages,stageAttributes} from './preview-stage.js';
 import {openPreviewTheme} from './preview-theme.js';
@@ -13,6 +16,7 @@ const d=makeDesk();
 const digest=document.body.classList.contains('digest');
 const agendaWindow=createAgendaWindow();
 const $=id=>document.getElementById(id);
+bindMenuKeys($('panel'));
 const h=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const get=(set,id)=>d[set].find(item=>item.id===id);
 const task=id=>get('tasks',id);
@@ -118,7 +122,7 @@ function defaultLayout(){
   return {left:['todos','progress','notes'],right:['agenda','inbox','shelf'],ratio:digest?58:61,
     rows:{todos:digest?8:9,progress:digest?4:5,notes:5,agenda:9,inbox:digest?3:5,shelf:4},hidden:[]};
 }
-const v={date:d.today,tab:'open',sort:'default',filter:'',marker:'all',layout:defaultLayout(),side:false,
+const v={date:d.today,tab:'open',sort:'default',projectSort:'default',filter:'',marker:'all',layout:defaultLayout(),side:false,
   capture:'',type:'task',pid:'',active:'',draft:null,
   detail:'',trail:[],next:1,folded:new Set(),pinned:new Set()};
 const localId=prefix=>prefix+(d.live?crypto.randomUUID():v.next++);
@@ -259,10 +263,12 @@ function restoreTask(id,allowOverlap=false){
   v.tab=t.done?'done':isPaused(t)?'other':'open';
   showUpdate('todos','t:'+id,'已恢复「'+t.title+'」');
 }
-function menu(transaction=false){
+function menu(transaction=false,drawer=false){
   const nav=(action,name,icon,amount='')=>`<button type="button" class="nav-row" data-key="${action}" ${action==='today'?'aria-current="page"':''}>${glyph(icon,16)} ${name} <small>${amount}</small></button>`;
-  return `<div class="brand">${glyph('today',22)}日常工作台</div>${btn('add:t','快速记录','plus','solid')}
-    ${transaction?`<h3>事务操作</h3>${nav('filter','筛选事务','settings')}${nav('tab:late','逾期事务','clock',liveTasks().filter(late).length)}${nav('list:inbox','反馈收件箱','feedback',feedbacks().length)}`:''}
+  return `${drawer?'':`<div class="brand">${glyph('today',22)}日常工作台</div>`}${btn('add:t','快速记录','plus','solid')}
+    <h3>${transaction?'事务':'总台'}操作</h3>
+    ${transaction?nav('filter','筛选事务','settings')+nav('tab:late','逾期事务','clock',liveTasks().filter(late).length)+nav('list:inbox','反馈收件箱','feedback',feedbacks().length):nav('filter','任务筛选与排序','settings')}
+    ${nav('layout','分区布局','layout')}${nav('theme','本模板外观','theme')}
     <h3>工作</h3>
     ${nav('today','今天','home')}${nav('list:todos','任务','jobs',liveTasks().filter(actionable).length)}
     ${nav('list:agenda','计划与日历','calendar')}${nav('list:progress','项目','projects',d.projects.length)}
@@ -271,14 +277,15 @@ function menu(transaction=false){
     ${nav('library','阅读与笔记','records')}${transaction?'':nav('list:inbox','反馈','feedback',feedbacks().length)}
     ${nav('review','复盘','review')}
     <h3>工作区</h3>
-    ${nav('search','全部资料库','database')}${nav('layout','分区布局','layout')}${nav('theme','本模板外观','theme')}
+    ${nav('search','全部资料库','database')}
     ${nav('trash','回收站','trash',bin.size||'')}`;
 }
 function toolbar(){
+  const keys={home:'today',tasks:'list:todos',projects:'list:progress',calendar:'list:agenda',notes:'library'};
   return `<div class="mobile-top">
-    ${tool('menu','menu','打开菜单','',18)}
-    <nav aria-label="主要页面">
-      ${btn('today','工作台','','is-on')}${btn('list:todos','任务')}${btn('list:progress','项目')}${btn('list:agenda','日历')}${btn('library','笔记','','notes-link')}
+    ${menuToggle(digest?'事务':'总台','data-key="menu"','icon')}
+    <nav class="template-tabs" aria-label="主要页面">
+      ${templateTabs(key=>`data-key="${keys[key]}"`)}
     </nav></div>
     <div class="desktop-top">${tool('menu','toggle','切换侧栏','',17)}<b>今天</b><span class="sample">${d.live?'个人工作区':'示例工作区'}</span></div>
     <button type="button" class="search" data-key="search" aria-label="搜索">${glyph('search',15)}<span>搜索任务、项目或资料</span><kbd>Ctrl K</kbd></button>
@@ -473,11 +480,17 @@ function moveTaskRow(id,near,after){
   $('surface').querySelector(`[data-row="t:${id}"] .row-title`)?.focus({preventScroll:true});
   say('已调整任务顺序');
 }
-function sortColumn(key,label){
-  const active=v.sort===key?'ascending':v.sort===key+'-desc'?'descending':'none';
+const nextSort=(sort,key)=>sort===key?key+'-desc':sort===key+'-desc'?'default':key;
+const sortHints={
+  project:'按中文项目名称排列，独立任务始终在最后',status:statuses.map(x=>x[1]).join('、'),
+  state:'按项目状态排列',done:'按已完成的任务项数排列',
+  progress:'按任务完成比例排列，未拆分的项目排在最后',due:'按项目截止日期排列，未设日期的项目排在最后'
+};
+function sortColumn(key,label,action='sort'){
+  const sort=v[action];
+  const active=sort===key?'ascending':sort===key+'-desc'?'descending':'none';
   const next=active==='none'?'升序':active==='ascending'?'降序':'恢复原顺序';
-  const details=key==='project'?'按中文项目名称排列，独立任务始终在最后':statuses.map(x=>x[1]).join('、');
-  return `<span role="columnheader" aria-sort="${active}"><button class="sort-column" type="button" data-key="sort:${key}" aria-label="${label}排序，点击${next}" title="${details}。点击${next}">
+  return `<span role="columnheader" aria-sort="${active}"><button class="sort-column" type="button" data-key="${action}:${key}" aria-label="${action==='projectSort'?'项目':''}${label}排序，点击${next}" title="${sortHints[key]}。点击${next}">
     ${label}<svg width="11" height="14" viewBox="0 0 11 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M2 5l3.5-3L9 5"/><path d="M2 9l3.5 3L9 9"/></svg></button></span>`;
 }
@@ -486,11 +499,43 @@ function taskHead(){
     <div class="tools">${digest?options('task-order',v.sort,Object.fromEntries(Object.entries(sortLabels).map(([k,s])=>[k,k==='default'?'排序':s.replace(' · 升序',' ↑').replace(' · 降序',' ↓')])),'任务排序'):''}${tool('filter','settings','任务筛选与排序',v.filter||v.marker!=='all'||v.sort!=='default'?'active':'')}
       ${tool('list:todos','expand','全部任务')}</div>`;
 }
-function displayed(key,list){
-  const limit=v.layout.rows[key];
+function manualOrder(key,list){
   const idx=sectionOrders.get(key);
-  if(idx)list=[...list].sort((a,b)=>(idx.get(a.id)??Infinity)-(idx.get(b.id)??Infinity));
-  return list.slice(0,limit);
+  return idx?[...list].sort((a,b)=>(idx.get(a.id)??Infinity)-(idx.get(b.id)??Infinity)):list;
+}
+function sectionList(key,items,row,head=''){
+  const limit=v.layout.rows[key],ordered=manualOrder(key,items);
+  const [field,reverse]=v.projectSort.split('-');
+  const list=key==='progress'&&field!=='default'?sortProjects(ordered,field,reverse?-1:1):ordered;
+  const content=head+list.map(item=>row(item)).join('');
+  if(list.length<=limit)return content;
+  return `<div class="record-window" role="region" tabindex="0" data-section="${key}" data-limit="${limit}"
+    aria-label="${partNames[key]}，共 ${list.length} 项，可上下滚动">${content}</div>`;
+}
+// Use the actual end of the configured rows. Feedback can wrap and Digest
+// uses a second line for the next action. Both change as the splitter moves.
+const sectionOffsets=new Map();
+function rememberSection(list){
+  // Hidden layout frames report a zero scroll position during a live update.
+  if(list.clientHeight)sectionOffsets.set(list.dataset.section,list.scrollTop);
+}
+function sizeRecordWindow(list){
+  const rows=list.querySelectorAll('[data-row]'),height=rows[Number(list.dataset.limit)]?.offsetTop;
+  if(!height||list.style.maxHeight===height+'px')return;
+  list.style.maxHeight=height+'px';
+  list.scrollTop=sectionOffsets.get(list.dataset.section)||0;
+}
+const sectionObserver=new ResizeObserver(entries=>{
+  for(const list of new Set(entries.map(e=>e.target.closest('.record-window')))){
+    if(list?.isConnected)sizeRecordWindow(list);
+  }
+});
+function bindRecordWindows(){
+  for(const list of $('columns').querySelectorAll('.record-window')){
+    sizeRecordWindow(list);
+    list.addEventListener('scroll',()=>rememberSection(list),{passive:true});
+    for(const row of [...list.querySelectorAll('[data-row]')].slice(0,Number(list.dataset.limit)))sectionObserver.observe(row);
+  }
 }
 function empty(text){return `<div class="empty">${h(text)}</div>`}
 function todoContent(){
@@ -534,8 +579,11 @@ function projectRow(p,forceCompact=false){
   </div>`;
 }
 function progressContent(){
-  return `${!digest?'<div class="p-labels"><span>项目</span><span>状态</span><span class="wide-next">下一项</span><span>完成</span><span>进度</span><span>截止</span></div>':''}
-    ${displayed('progress',d.projects).map(p=>projectRow(p)).join('')}`;
+  const labels=digest?'':`<div class="p-labels" role="row"><span role="columnheader">项目</span>
+    ${sortColumn('state','状态','projectSort')}<span role="columnheader" class="wide-next">下一项</span>
+    ${sortColumn('done','完成','projectSort')}${sortColumn('progress','进度','projectSort')}
+    ${sortColumn('due','截止','projectSort')}</div>`;
+  return sectionList('progress',d.projects,projectRow,labels);
 }
 function slotHandle(event){
   if(!event)return '';
@@ -621,11 +669,12 @@ function block(key){
   const optional=({notes:'n',agenda:'s',inbox:'f'})[key];
   const actions=`<div class="tools">${optional?tool('add:'+optional,'plus','添加'+({n:'笔记',s:'日程',f:'反馈'})[optional]):''}
     ${btn('list:'+key,({progress:'全部项目',notes:'更多',agenda:'',inbox:'收件箱',shelf:'书架'})[key],'top','minor all','aria-label="全部'+partNames[key]+'"')}</div>`;
-  const header=key==='todos'?taskHead():`<button type="button" class="caption" data-key="fold:${key}" aria-expanded="${!folded}">${partNames[key]}${badge(amount[key])}${glyph(folded?'chevron':'down',12)}</button>${actions}`;
+  const scroll=!folded&&key!=='agenda'&&amount[key]>v.layout.rows[key]?'<small class="scroll-hint">可滚动</small>':'';
+  const header=key==='todos'?taskHead():`<button type="button" class="caption" data-key="fold:${key}" aria-expanded="${!folded}">${partNames[key]}${badge(amount[key])}${scroll}${glyph(folded?'chevron':'down',12)}</button>${actions}`;
   const content={todos:todoContent,progress:progressContent,agenda:agendaContent,
-    inbox:()=>displayed(key,feedbacks()).map(inboxRow).join('')||empty('反馈均已处理'),
-    notes:()=>displayed(key,notes()).map(noteRow).join(''),
-    shelf:()=>displayed(key,d.books).map(bookRow).join('')};
+    inbox:()=>sectionList(key,feedbacks(),inboxRow)||empty('反馈均已处理'),
+    notes:()=>sectionList(key,notes(),noteRow),
+    shelf:()=>sectionList(key,d.books,bookRow)};
   return `<section class="zone ${key}" data-zone="${key}" aria-label="${partNames[key]}">
     <div class="zone-top">${header}</div>${!folded?content[key]():key==='agenda'&&focus.id?focusEntry(booking(focus.id)):''}</section>`;
 }
@@ -673,12 +722,15 @@ function render(notify=true){
   const previous=$('surface').querySelector('.todo-scroll');
   const listView=previous?.dataset.view,offset=previous?.scrollTop;
   agendaWindow.capture();
+  sectionObserver.disconnect();
+  for(const list of $('surface').querySelectorAll('.record-window'))rememberSection(list);
   const pos=$('surface').scrollTop;
   $('desk').classList.toggle('side',v.side);
   $('rail').innerHTML=menu();
   $('top').innerHTML=toolbar();
   $('surface').innerHTML=header()+(digest?capture():ruler())+timebar()+workarea();
   refreshClocks();
+  bindRecordWindows();
   $('surface').scrollTop=pos;
   setupAtlasRows(listView,offset);
   const agenda=$('columns').querySelector('.agenda-scroll');
@@ -769,6 +821,7 @@ function openPanel(title,html,opts={}){
   if(!panel.open)panel.showModal();
   refreshClocks();
   panel.scrollTop=0;
+  placeDialog(panel,!!opts.task);
   const target=opts.focus?panel.querySelector(opts.focus):null;
   (target||panel.querySelector('header button')).focus({preventScroll:true});
 }
@@ -932,7 +985,8 @@ function listPage(key){
     case 'notes':html=notes().map(noteRow).join('');break;
     case 'shelf':html=d.books.map(bookRow).join('');break;
   }
-  openPanel(label,html||empty('暂无记录'));
+  const page={todos:'tasks',progress:'projects',agenda:'calendar',notes:'notes'}[key];
+  openPanel(label,fullPage(d,page)+(html||empty('暂无记录')));
 }
 function review(ai=false){
   const summary=`<div class="statline">${short(v.date)}　完成 ${finished().length} / ${rowsForDate().length} ${meter(finished().length,rowsForDate().length)}</div>`;
@@ -993,7 +1047,7 @@ function placement(id){
   const t=task(id);
   if(!isOpenTask(t))return;
   openPanel('加入日程',`<form data-form="place" data-id="${id}">
-    <h3>${h(t.title)}</h3><p>预计 ${t.minutes} 分钟</p>
+    <h3>${h(t.title)}</h3><p>${estimate(t)?'':'任务未估时，'}本次安排 ${t.minutes} 分钟</p>
     <label>安排日期<input type="date" required name="date" value="${v.date}"></label>
     <label>开始时间<input name="time" type="time" required value="12:30"></label>
     <p role="alert" class="error"></p>${formEnd('确定安排')}</form>`);
@@ -1046,7 +1100,7 @@ function layout(){
     <div>${tool('up:'+key,'up','上移'+partNames[key],'',16,i===0)}${tool('down:'+key,'down','下移'+partNames[key],'',16,i===config[side].length-1)}${tool('move:'+key,side==='left'?'arrow':'left','移动到另一栏','',15)}</div>
   </div>`;
   const body=`<form data-form="layout">
-    <small>任务和日程行数决定列表高度，超出时可在列表内滚动。</small>
+    <small>各分区的行数决定列表高度，超出时可在列表内滚动。</small>
     <div class="slider"><label for="width">左栏宽度</label><input id="width" name="ratio" min="51" max="66" type="range" value="${config.ratio}"><span>${config.ratio}%</span></div>
     ${['left','right'].map(side=>sub(side==='left'?'左栏':'右栏')+config[side].map((k,i)=>label(k,side,i)).join('')).join('')}
     <p class="error" role="alert"></p>
@@ -1067,7 +1121,7 @@ function openPage(key,remember=true){
   const [type,part,pid,bookId]=key.split(':');
   const id=type==='s'?key.slice(2):part;
   switch(type){
-    case 'menu':openPanel(digest?'事务菜单':'菜单',menu(digest),{cls:'menu-panel'});break;
+    case 'menu':openPanel(digest?'事务菜单':'总台菜单',menu(digest,true),{cls:'menu-panel'});break;
     case 'trash':trashPage(id);break;
     case 'trashTask':trashConfirm(id);break;
     case 'restoreConflict':restoreConflict(id,pid);break;
@@ -1077,7 +1131,7 @@ function openPage(key,remember=true){
     case 'switchFocus':switchFocus(id);break;
     case 'review':review();break;
     case 'goals':openPanel('目标与规划',d.goals.map(g=>`<div class="goal">${btn('g:'+g.id,g.title,'goal','sublink')}${rows(d.plans.filter(l=>l.goalId===g.id),'l',l=>d.projects.filter(p=>p.planId===l.id).length+' 个项目')}</div>`).join(''));break;
-    case 'library':openPanel('阅读与笔记',sub('继续阅读')+d.books.map(bookRow).join('')+sub('笔记')+notes().map(noteRow).join(''));break;
+    case 'library':openPanel('阅读与笔记',fullPage(d,'notes')+sub('继续阅读')+d.books.map(bookRow).join('')+sub('笔记')+notes().map(noteRow).join(''));break;
     case 'read':openPanel('阅读进度',`<form data-form="read" data-id="${id}"><h3>${h(book(id).title)}</h3>
       <label>当前页码${book(id).pages?'，共 '+book(id).pages+' 页':''}<input name="page" type="number" value="${book(id).page}" min="0" ${book(id).pages?'max="'+book(id).pages+'"':''} required></label>
       ${formEnd('保存进度')}</form>`,{focus:'input'});break;
@@ -1129,8 +1183,15 @@ document.addEventListener('click',e=>{
     case 'tab':if(digest&&v.active==='menu')clear();v.tab=id;render();break;
     case 'regroup':digestManual.delete(handKey());render();break;
     case 'sort':{
-      v.sort=v.sort===id?id+'-desc':v.sort===id+'-desc'?'default':id;
+      v.sort=nextSort(v.sort,id);
       render();break;
+    }
+    case 'projectSort':{
+      v.projectSort=nextSort(v.projectSort,id);
+      render(false);
+      const list=$('columns').querySelector('.progress .record-window');
+      if(list)list.scrollTop=0;
+      break;
     }
     case 'step':v.detail=v.detail===id?'':id;render();if(v.detail)$('detail-'+id)?.scrollIntoView({block:'nearest'});break;
     case 'unfilter':resetFilters();render();break;
@@ -1269,13 +1330,20 @@ function confirmDrop(form){
 function moveRecord(el,row,after){
   if(el.dataset.deskTask)return moveTaskRow(el.dataset.deskTask,row.dataset.row.slice(2),after);
   const group=el.closest('.zone');
-  const order=[...group.querySelectorAll('[data-desk-ref]')].map(r=>r.dataset.row.slice(2));
+  const key=group.dataset.zone;
+  // Moving a project under a temporary sort must not save that sort as
+  // the new manual order of all the other projects.
+  const order=key==='progress'?manualOrder(key,d.projects).map(p=>p.id):
+    [...group.querySelectorAll('[data-desk-ref]')].map(r=>r.dataset.row.slice(2));
   const id=el.dataset.row.slice(2);
   order.splice(order.indexOf(id),1);order.splice(order.indexOf(row.dataset.row.slice(2))+Number(after),0,id);
-  const previous=sectionOrders.get(group.dataset.zone);
-  if(previous)for(const key of previous.keys())if(!order.includes(key))order.push(key);
-  sectionOrders.set(group.dataset.zone,new Map(order.map((key,index)=>[key,index])));
-  render();say('已调整'+partNames[group.dataset.zone]+'顺序');
+  const previous=sectionOrders.get(key);
+  if(previous)for(const prior of previous.keys())if(!order.includes(prior))order.push(prior);
+  sectionOrders.set(key,new Map(order.map((key,index)=>[key,index])));
+  if(key==='progress')v.projectSort='default';
+  render(false);
+  $('columns').querySelector(`[data-row="${el.dataset.row}"]`)?.scrollIntoView({block:'nearest'});
+  say('已调整'+partNames[key]+'顺序');
 }
 function bindDrop(){
   const selector='[draggable=true][data-desk-task],[draggable=true][data-desk-slot],[draggable=true][data-desk-ref]';

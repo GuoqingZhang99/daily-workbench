@@ -1,5 +1,6 @@
 // Lucide and Feather. Full attribution and license in icon-license.txt.
 const source={
+  "trash": "<path d=\"M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7\"/>",
   "training": "<path d=\"M3 8v8m3-11v14M18 5v14m3-11v8M1 12h2m3 0h12m3 0h2\"/>",
   "overview": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"M3 10h18m-7 0v11\"/>",
   "home": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M9 21V9\" />",

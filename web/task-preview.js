@@ -33,9 +33,11 @@ function actions(s,t,m){
   const done=t.state==='done',cancelled=t.state==='cancelled',blocked=!!m.blockedCount;
   const wait=blocked?'disabled title="请先完成前置任务"':'';
   const focusDisabled=!m.focus&&s.busy?'disabled title="另一项专注正在进行"':wait;
+  const schedule=m.upcoming.length?'再排时段':'安排时段';
   return `<div class="tp-actions">
     ${cancelled?btn('state','更改状态','circle','primary',t.id):btn('toggle',done?'重新打开':'完成任务',done?'back':'check','primary',t.id,wait)}
     ${canArrange(t)?btn('timer',m.focus?'结束专注':'专注',m.focus?'stop':'play',m.focus?'tp-running':'',t.id,focusDisabled):''}
+    ${canArrange(t)?btn('schedule',schedule,'calendar','',t.id,'title="选择开始时间和时长，加入日历"'):''}
     ${btn('edit','编辑','edit','',t.id,'title="编辑标题、所属项目和说明"')}
     ${iconBtn('taskmenu','more','更多任务操作',t.id,'tp-more')}
   </div>`;
@@ -50,6 +52,7 @@ function properties(t,m){
   // Keep the four native fields in a single form so a change to several
   // properties can be checked and saved as one operation.
   return `<form class="peek-edit tp-fields" aria-label="快速修改任务">
+    <h3>快速修改</h3>
     <label><span>状态</span><span class="tp-state"><select name="state" aria-label="状态">${stateOptions}</select>${I('down',13)}</span></label>
     <label><span>优先级</span><span class="tp-priority"><select name="priority" aria-label="优先级">${priorities.map((label,i)=>option(i,label,t.priority)).join('')}</select>${I('down',13)}</span></label>
     <label><span>截止</span><span class="tp-date">
@@ -95,7 +98,6 @@ function planning(s,t,m){
     </div>`:'';
   const timeLine=edit||upcoming.length?`<div class="tp-line">
     ${I('clock',16)}<span>日程</span><small>${upcoming.length?upcoming.length+' 个时段':'暂无后续时段'}</small>
-    ${edit?btn('schedule',upcoming.length?'再排时段':'安排时段','plus','tp-inline',t.id,'title="选择开始时间和时长，加入日历"'):''}
     </div>${compact(upcoming,slot=>booking(slot,s,edit))}`:'';
   const morePlans=m.plans.filter(c=>!(c.unit==='day'&&c.first===day)&&!(c.unit==='week'&&c.first===monday(day)));
   const weekLine=m.inWeek?`<div class="tp-plan-note">${art('calendar',14)}已加入 ${dateText(monday(day),s.today)} 开始的周计划</div>`:'';

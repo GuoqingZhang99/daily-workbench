@@ -7,7 +7,7 @@ import {nextPicker} from './project-next.js';
 import {feedbackProgress} from './feedback-model.js';
 import {calendarSetting,readCalendar} from './google-calendar.js';
 import {estimate,plannerContext,inspectSlot,slotCommand,openCalendarSlot} from './planner.js';
-import {I,h,btn,iconBtn,mono,labels,kinds,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,membership,projectInfo,option,stateChoices,relationTitles} from './ui.js';
+import {I,h,btn,iconBtn,mono,labels,kinds,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,membership,projectInfo,option,stateChoices,relationTitles,editorFieldChanged} from './ui.js';
 export const field=(label,name,value='',type='text',props='')=>`<label class="field"><span>${label}</span><input type="${type}" name="${name}" value="${h(value)}" ${props}></label>`;
 export const area=(label,name,value='',size=3,req='')=>`<label class="field"><span>${label}</span><textarea name="${name}" rows="${size}" ${req}>${h(value)}</textarea></label>`;
 export const select=(label,name,opts,value='',props='')=>`<label class="field"><span>${label}</span><select name="${name}" ${props}>${opts.map(([v,t])=>option(v,t,value)).join('')}</select></label>`;
@@ -138,8 +138,60 @@ function scheduleForm(app,show,slot,id,date){
   draw();
 }
 
+// Nested task details can replace the editor on Back as well as close it.
+// Intercept user exits before those callbacks, never a save or an already
+// confirmed workspace navigation.
+function guardTaskEditor(dialog){
+  let source;
+  const current=()=>dialog.open&&dialog.querySelector('form[data-task-editor]');
+  const saving=form=>form.querySelector('[type=submit]:disabled');
+  const dirty=form=>[...form.elements].some(editorFieldChanged);
+  const mayLeave=form=>!saving(form)&&(!dirty(form)||window.confirm('任务有未保存的修改。要放弃这些修改吗？'));
+  function cancel(event){
+    const form=current();
+    if(!form||mayLeave(form))return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+  dialog.addEventListener('cancel',event=>{
+    // A nested task dialog translates Escape into a Back click. Let that
+    // click own the decision, just like a direct press on the Back button.
+    if(!current()?.querySelector('[data-ta=back]'))cancel(event);
+  },true);
+  dialog.addEventListener('click',event=>{
+    if(event.target.closest('[data-do=dismiss],[data-ta=back]'))cancel(event);
+  },true);
+  function leaving(event){
+    const form=current();
+    if(!form||!saving(form)&&!dirty(form))return;
+    event.preventDefault();
+    if(event.type==='beforeunload')event.returnValue=true;
+  }
+  window.addEventListener('desk:check-drafts',leaving);
+  window.addEventListener('beforeunload',leaving);
+  // A history step inside the pane changes the hash without unloading it.
+  // Restore the same history entry on cancellation, keeping the form alive.
+  window.addEventListener('hashchange',event=>{
+    const form=current();
+    if(!form||event.newURL!==source.url&&mayLeave(form))return;
+    event.stopImmediatePropagation();
+    if(event.newURL===source.url)return;
+    const {key,url,state}=source;
+    const restore=()=>history.pushState(state,'',url);
+    if(key&&window.navigation.entries().some(entry=>entry.key===key)){
+      window.navigation.traverseTo(key).finished.catch(restore);
+    }else restore();
+  },true);
+  return form=>{
+    form.dataset.taskEditor='';
+    form.dataset.draftGuard='';
+    source={key:window.navigation?.currentEntry?.key,url:location.href,state:history.state};
+  };
+}
+
 export function editors(app){
  const dlg=document.querySelector('#modal');
+ const protectTask=guardTaskEditor(dlg);
  const {toast,api,execute,navigate}=app;
  const show=(title,content,onSubmit=null,submit='保存',wide=false,variant='')=>{
    dlg.className=wide?'wide':'';
@@ -197,7 +249,7 @@ export function editors(app){
        (book?field('作者','author',d.author)+two(field('总量','pages',d.pages||'','number','min="0"'),field('单位','unit',d.unit||'页')):'')+
        (doc?two(field('日期','on',d.on||date,'date','required'),field(kind==='life'?'类别':'来源',kind==='life'?'category':'source',d.category||initialSource)):'')+
        (work||task?two(field('开始日','start',item?.start||'','date'),field('期限','due',item?.due||'','date'))+
-         two(select('优先级','priority',priorities.map((n,i)=>[i,n]),item?.priority||0),field(task?'预计分钟':kind==='project'?'预定任务数':kind==='goal'?'预定规划数':'预定项目数','estimate',d.estimate||'','number','min="0"')):'')+
+         two(select('优先级','priority',priorities.map((n,i)=>[i,n]),item?.priority||0),field(task?'预估（分钟）':kind==='project'?'预定任务数':kind==='goal'?'预定规划数':'预定项目数','estimate',d.estimate||'','number','min="0"')):'')+
        (task?field('负责人','owner',d.owner):'')+
        (task?box('完成后需要成果','resultRequired',!!d.resultRequired):'')+
        (task||kind==='project'?select('四象限','quadrant',[['','未选择'],...['重要紧急','重要不紧急','紧急不重要','不紧急不重要'].map(t=>[t,t])],d.quadrant??(task&&!editing?s.map.get(parent)?.details.quadrant:'')):'')+
@@ -233,8 +285,17 @@ export function editors(app){
          app.openLibrary(result.result[0].id);
        }else if(!editing&&!task&&v.name!=='item')navigate('item/'+result.result[0].id)
      },editing?'保存修改':'创建',doc,kind==='project'?'project':task&&projectPage?'task':'');
-     if(!editing)dlg.querySelector('[name=kind]').onchange=e=>{
-       const title=dlg.querySelector('[name=title]').value;revise(e.target.value);
+     const form=dlg.querySelector('form');
+     if(task)protectTask(form);
+     if(!editing)form.elements.kind.onchange=e=>{
+       const title=form.elements.title.value;
+       // Switching type carries the title to the replacement form.
+       if(task&&[...form.elements].some(el=>!['kind','title'].includes(el.name)&&editorFieldChanged(el))&&
+          !window.confirm('切换类型会保留标题，放弃其他任务修改。要切换吗？')){
+         e.target.value=kind;
+         return;
+       }
+       revise(e.target.value);
        dlg.querySelector('[name=title]').value=title
      };
      if(fromBook){

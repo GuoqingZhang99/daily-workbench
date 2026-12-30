@@ -44,7 +44,7 @@ body.personal-home .clock{color:var(--wb-fg,#374780);font-weight:600}
 <button type="button" id="again" title="重新载入当前方案，清除本次试用改动" aria-label="刷新当前方案"><span>刷新</span></button></header>
 <script type="module">
 import './common-sidebar.js?workspace-pane';
-import {initialLayoutDay} from './workspace-switch.js';
+import {initialLayoutDay,openShortcut} from './workspace-switch.js';
 import {homes as modes,layoutAtAddress} from './layout-catalog.js';
 const nav=document.querySelector('nav'),refresh=document.querySelector('#again'),frames=new Map();
 const live=document.documentElement.hasAttribute('data-live-desk');
@@ -84,7 +84,7 @@ if(live){
   refresh.onclick=()=>location.reload();
   try{
     const {openWorkbench}=await import('./desk-live.js');
-    window.workbench=await openWorkbench({notify:notice,onCompleted,initialDay:initialLayoutDay,openPage:key=>{location.hash=key}});
+    window.workbench=await openWorkbench({notify:notice,onCompleted,initialDay:initialLayoutDay,openShortcut,openPage:key=>{location.hash=key}});
   }catch(e){
     const hint=document.createElement('p');hint.setAttribute('role','alert');
     hint.textContent='工作台暂未连接，请点击刷新重试。';document.body.append(hint);
@@ -157,8 +157,8 @@ function show(){
  if(live)window.workbench.foreground();
 }
 refresh.onclick=async()=>{
- refresh.disabled=true;
  if(!live){frames.get(selected).contentWindow.location.reload();return}
+ refresh.disabled=true;
  try{await window.workbench.reload()}catch(error){notice(error.message)}
  finally{refresh.disabled=false}
 };

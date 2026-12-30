@@ -1,6 +1,6 @@
 import {art} from './desk-icons.js';
 import {h,sectionNames} from './ui.js';
-import {layouts,layoutById} from './layout-catalog.js';
+import {layouts,layoutById,cycleMenuFocus} from './layout-catalog.js';
 import {mountRailEditor} from './rail-editor.js';
 import {workspaceProfile as profile} from './workspace-profile.js';
 
@@ -89,7 +89,7 @@ export function openLayoutMenu(app,mode,enterLayout,workspacePane){
     <h3>工作区</h3>
     ${link(sectionNames.panorama,'layout','#panorama')}${link(profile.title,'folder','#'+profile.route)}${link(sectionNames.fitness,'today','#fitness')}
     ${link(sectionNames.settings,'settings','#settings')}${action('工作台助手','sparkles','data-do="chat"')}
-    ${link(sectionNames.database,'database','#database')}${link('回收站','repeat','#trash')}${action('外观','theme','data-do="appearance"')}
+    ${link(sectionNames.database,'database','#database')}${link('回收站','trash','#trash')}${action('外观','theme','data-do="appearance"')}
     ${link('反馈','feedback','#feedback')}${action('搜索','search','data-do="search"')}${action('编辑导航','pencil','data-edit-menu-rail')}
   </div>`);
   dlg.classList.add('menu-panel');
@@ -100,7 +100,11 @@ export function openLayoutMenu(app,mode,enterLayout,workspacePane){
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close();
   };
   dlg.addEventListener('click',outside);
-  dlg.addEventListener('close',()=>dlg.removeEventListener('click',outside),{once:true});
+  dlg.addEventListener('keydown',cycleMenuFocus);
+  dlg.addEventListener('close',()=>{
+    dlg.removeEventListener('click',outside);
+    dlg.removeEventListener('keydown',cycleMenuFocus);
+  },{once:true});
   root.onclick=async e=>{
     const entry=e.target.closest('a,button');if(!entry)return;
     dlg.close();
