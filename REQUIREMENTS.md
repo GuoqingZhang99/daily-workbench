@@ -1,42 +1,40 @@
-# Daily Workbench v1.0.0 · 安装要求与版本兼容
+# Daily Workbench v1.0.1 · 安装要求
 
-[项目首页](README.md) · [使用指南](docs/USER_GUIDE.md) · [功能验收](docs/ACCEPTANCE.md)
+[项目首页](README.md) · [使用指南](docs/USER_GUIDE.md) · [模块手册](docs/MODULES.md) · [功能验收](docs/ACCEPTANCE.md)
 
-## 必需环境
+## 运行环境
 
 | 组件 | 要求 |
 | --- | --- |
-| Node.js | 22.21.0 或更高版本，支持内置 SQLite。无需单独安装数据库或项目依赖 |
-| npm | 使用 `npm start` 和 `npm test` 时需要。没有 npm 可用 `node server.mjs` 启动 |
-| 浏览器 | 支持 JavaScript 模块、对话框和弹出菜单。允许本机站点使用 Cookie。禁用本地存储会影响偏好记忆 |
-| 本机目录 | 需要读写权限。工作区默认位于 `data/personal/`。可用 `--root` 指定目录，相对路径从启动命令所在目录解析 |
-| 本机端口 | 默认只在 `127.0.0.1:43381` 提供工作台。可用 `--port` 改端口，按终端显示的地址访问。随附的 Obsidian 插件固定连接默认地址 |
+| Node.js | 22.21.0 或更高版本，使用内置 SQLite。无需另装数据库或运行 `npm install` |
+| 浏览器 | 支持 JavaScript 模块、对话框和弹出菜单。允许本机站点使用 Cookie 和本地存储 |
+| 工作区 | 本机可读写的目录。默认使用程序目录下的 `data/personal/`，同一工作区一次只由一个服务打开 |
 
-## 安装与启动
+## 启动与停止
 
-下载[源码 ZIP](https://github.com/gqz04/daily-workbench/archive/refs/heads/main.zip) 并完整解压，或用 `git clone https://github.com/gqz04/daily-workbench.git` 获取代码。进入同时包含 `server.mjs` 和 `package.json` 的目录，检查版本并启动。
+从[发行页](https://github.com/gqz04/daily-workbench/releases/latest)下载 `Source code (zip)` 并完整解压。在包含 `package.json` 和 `server.mjs` 的目录打开终端，检查 Node.js 版本并启动服务。
 
 ```sh
 node --version
-npm --version
 npm start
 ```
 
-不需要运行 `npm install`。服务启动后打开[工作台](http://127.0.0.1:43381/)。八套排版和侧栏共用一个工作区。不要直接打开静态 HTML。启动失败时参阅[常见问题](docs/operating.md#常见问题)。
+没有 npm 时可直接运行 `node server.mjs`。保持终端开启，在同一台电脑访问 [http://127.0.0.1:43381/](http://127.0.0.1:43381/)。停止前先保存编辑，再在终端按 `Ctrl+C`。
 
-## 升级与可选组件
-
-升级前先[备份并停止旧版](docs/data.md#保留原工作区升级)。新版放在独立目录，用 `--root` 指回原有的工作区。新旧服务不能同时打开同一工作区。旧版书签及 Obsidian 插件需一并更新。
-
-只有工作台自己创建目录时才会载入 137 条初始记录。想从空白开始，先建一个空文件夹再用 `--root` 指向它。以后重启时沿用同一目录。
-
-日常功能可以离线运行。下面各项仅在使用对应功能时需要。
-
-| 组件 | 兼容条件 |
+| `node server.mjs` 的可选参数 | 用法 |
 | --- | --- |
-| Obsidian | 随附插件要求桌面版 1.10.0 或更高版本 |
-| Google 日历 | 需要网络、本人 Google 账号和 Desktop app 类型的 OAuth 客户端，启用 Calendar API |
-| 本机 Ollama | 需要本机服务和已安装的聊天模型。服务须支持 `:local`，模型须支持对话和 JSON 输出 |
-| 领域工作区扩展 | 仅加载兼容且本人有权使用的定义包。未提供扩展时使用内置功能 |
+| `--root <目录>` | 指定工作区。相对路径从执行命令的目录解析。沿用已有工作区时，选择含 `desk.sqlite` 的目录 |
+| `--port <端口号>` | 指定可用的本机端口。按终端显示的地址访问。随附的 Obsidian 插件固定连接默认端口 |
 
-配置步骤见[本机数据、备份与可选连接](docs/data.md)。
+工作台只在创建目录时写入初始记录。已有目录保持原有内容，空目录从空白开始。具体步骤见[选择工作区](docs/operating.md#选择工作区)和[数据与备份](docs/data.md)。
+
+## 可选组件
+
+日常规划和记录可离线使用。按需配置以下功能。
+
+| 功能 | 条件 |
+| --- | --- |
+| Obsidian 侧栏插件 | Obsidian 桌面版 1.10.0 或更高版本 |
+| Google 日历 | 网络连接、Google 账号、已启用 Calendar API 的桌面应用 OAuth 客户端 |
+| 本机助手 | 支持 `:local` 的本机 Ollama 服务，已安装支持对话和 JSON 输出的模型 |
+| 领域工作区扩展 | 与工作台兼容的本地定义包。未加载扩展时使用内置功能 |

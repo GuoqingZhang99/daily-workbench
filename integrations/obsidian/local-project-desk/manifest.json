@@ -1,9 +1,9 @@
 {
   "id": "local-project-desk",
   "name": "Daily Workbench",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.10.0",
   "description": "在当前笔记旁查看关联项目、捕获任务，或将选定的摘录送到本机助手。",
-  "author": "Daily Workbench",
+  "author": "gqz04",
   "isDesktopOnly": true
 }

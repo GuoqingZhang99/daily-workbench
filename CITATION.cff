@@ -4,6 +4,6 @@ type: software
 title: Daily Workbench
 authors:
   - name: gqz04
-version: "1.0.0"
+version: "1.0.1"
 date-released: 2027-01-01
 repository-code: "https://github.com/gqz04/daily-workbench"
