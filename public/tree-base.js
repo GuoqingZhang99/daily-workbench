@@ -2,8 +2,9 @@ import {art} from './icons.js';
 import {menuToggle,templateTabs,fullPage,bindMenuKeys} from './template-nav.js';
 import {makeDesk,countsForProgress} from './dense.js';
 import {ordered,sortControl,bindArrange,resetLayout} from './tree-arrange.js';
-import {assignTask,bookingLength,canWork,clock,conflictAt,daySlots,h,linkedTask,minute as mins,prepareDrop,primarySlot,reopenConflict,slotCommand} from './tree-planner.js';
-import {previewStages,applyStage,stageChoices} from './preview-stage.js';
+import {addForBooking,assignTask,bookingLength,canWork,clock,conflictAt,daySlots,h,hideFeedbackDrafts,linkedTask,minute as mins,freeTime,prepareDrop,primarySlot,reopenConflict,slotCommand,watchFeedbackDraft} from './tree-planner.js';
+import {previewStages,applyStage,stageOptions,stageValue} from './preview-stage.js';
+import {guardFormExit,rememberDraft,draftVersions,saveDraft} from './dialog-draft.js';
 import {openPreviewTheme} from './preview-theme.js';
 import {restoreFocus,stopTaskFocus} from './tree-focus.js';
 import {timeLanes} from './schedule-picker.js';
@@ -13,6 +14,7 @@ export {focusButton} from './tree-focus.js';
 export {art,canWork,clock,h,mins};
 export const d=makeDesk(), desk=document.getElementById('desk'), panel=document.getElementById('panel');
 bindMenuKeys(panel);
+guardFormExit(panel,el=>el.closest('button[data-cmd]'));
 const message=document.getElementById('message');
 const embedded=window.self!==window.top;
 export const s={day:d.today,view:'open',selected:'',rail:true,reading:true,feedback:true,notes:true,slotLabels:true};
@@ -89,7 +91,46 @@ export const heading=(label,n,control='')=>`<div class="heading"><h2>${label}${n
 export const empty=text=>`<p class="empty">${h(text)}</p>`;
 export const list=(label,cmd,detail='',glyph='')=>tag(`${glyph?art(glyph,15):''}<span><b>${h(label)}</b>${detail?`<small>${h(detail)}</small>`:''}</span>${art('chevron',14)}`,cmd,'list-link');
 export const choices=(values,current)=>values.map(([id,name])=>`<option value="${h(id)}" ${String(id)===String(current)?'selected':''}>${h(name)}</option>`).join('');
-export const projectOptions=id=>choices([...(d.live?[['','独立任务']]:[]),...d.projects.map(p=>[p.id,p.title])],id);
+// Show paths only for duplicate names. Build once per redraw for the ledger,
+// including a display index when the entire visible path is the same.
+let projectLabels=new Map(),projectPaths=new Map();
+// Compare the visible identity and name at each level, not the revisions
+// of unrelated ancestors or changes to their notes and progress.
+const lineage=nodes=>JSON.stringify(nodes.map(n=>[n.id,n.title,!!n.missingParent]));
+export const projectLineage=id=>projectPaths.get(id)||'';
+export function projectLineageCurrent(id,snapshot){
+  if(!id)return !snapshot;
+  if(!snapshot||snapshot!==projectLineage(id))return false;
+  return !d.live||snapshot===lineage(d.live.currentProjectPath(id));
+}
+function indexProjectLabels(){
+  const goals=new Map(d.goals.map(g=>[g.id,g])),plans=new Map(d.plans.map(p=>[p.id,p]));
+  projectPaths=new Map();
+  const names=new Map(),groups=new Map();
+  for(const p of d.projects)names.set(p.title,(names.get(p.title)||0)+1);
+  for(const p of d.projects){
+    const plan=plans.get(p.planId),goal=goals.get(plan?.goalId);
+    const chain=[p,plan,goal].filter(Boolean).map(n=>({
+      id:n.id,title:n.title,missingParent:d.live?.missingParent(n.id)
+    }));
+    projectPaths.set(p.id,lineage(chain));
+    let label=p.title;
+    if(names.get(label)>1){
+      const path=plan?[goal?.title||(plan.goalId||chain[1].missingParent?'目标不可见':'独立规划'),plan.title].join(' / '):
+        p.planId||chain[0].missingParent?'规划不可见':'独立项目';
+      label+=' · '+path;
+    }
+    if(!groups.has(label))groups.set(label,[]);
+    groups.get(label).push(p.id);
+  }
+  projectLabels=new Map();
+  for(const [label,ids] of groups)ids.forEach((id,i)=>projectLabels.set(id,ids.length>1?label+' · '+(i+1):label));
+}
+export const projectLabel=id=>!id?'独立任务':projectLabels.get(id)??'项目不可用';
+const hiddenProject=t=>!!t?.id&&!!d.live?.missingParent(t.id);
+const taskOwner=t=>hiddenProject(t)?'原项目不可见':projectLabel(t.projectId);
+export const projectOptions=(id,t)=>choices(hiddenProject(t)?[[id,'原项目不可见，保留归属']]:
+  [...(d.live?[['','独立任务']]:[]),...d.projects.map(p=>[p.id,projectLabel(p.id)])],id);
 export const formEnd=label=>`<p class="error" role="alert"></p><footer>${tag('取消','close','plain')}<button type="submit" class="save">${h(label)}</button></footer>`;
 export const onError=(form,text)=>{const box=form.querySelector('.error');box.textContent=text;box.scrollIntoView({block:'nearest'})};
 export const selectedProject=()=>proj(task(s.selected)?.projectId||s.selected);
@@ -101,30 +142,39 @@ export function modal(title,body,submit,taskDetail=false){
   // replace an input, selection or draft when a later desk update arrives.
   delete panel.dataset.progressReadonly;
   delete panel.dataset.progressProject;
+  delete panel.dataset.feedbackId;
   panel.innerHTML=`<div class="row cap"><h2 id="cap">${h(title)}</h2>${ic('plus','关闭','close','close',19)}</div><article>${body}</article>`;
   const form=panel.querySelector('form');
+  if(form&&!form.matches('.outline-draft,.owner-form'))rememberDraft(form);
   if(form&&submit)form.onsubmit=e=>{e.preventDefault();submit(Object.fromEntries(new FormData(form)),form)};
   if(!panel.open)panel.showModal();
   panel.scrollTop=0;
   placeDialog(panel,taskDetail);
   (panel.querySelector('[autofocus]')||panel.querySelector('.close')).focus({preventScroll:true});
 }
-let timer,hooks,fromShortcut=false;
+let timer,hooks,rebindAgenda,fromShortcut=false;
+const agendaDay=()=>hooks?.agendaDay?.()||s.day;
 export function tell(text,restore){
   clearTimeout(timer);message.textContent=text;
   if(restore){
     const button=document.createElement('button');
     button.textContent='撤销';button.type='button';
-    button.onclick=()=>{restore();tell('已撤销排期')};
+    button.onclick=()=>{
+      button.disabled=true;
+      // Asynchronous undo owns its confirmation, including any conflict.
+      const result=restore();
+      if(result!==false&&!result?.then)tell('已撤销排期');
+    };
     message.append(button);
   }
   timer=setTimeout(()=>message.textContent='',restore?5000:2400);
 }
 function arrangeContext(){
-  return {d,day:s.day,render:redraw,sorted:hooks.sorted,allowTask:!hooks.locked?.(),
-    resetProjectSort:hooks.resetProjectSort,
+  return {d,day:s.day,agendaDay,render:redraw,sorted:hooks.sorted,allowTask:!hooks.locked?.(),
+    resetProjectSort:hooks.resetProjectSort,reorder:hooks.reorder,
     convert:f=>edit(null,f.projectId,f),notice:tell,
     jump(date,t){
+      if(hooks.agendaDay&&agendaDay()!==s.day)return finish('');
       if(t)return reveal(t,date);
       s.day=date;finish('');
     }};
@@ -136,6 +186,7 @@ const agendaWindow=createAgendaWindow();
 const overviewWindows=new Map(['feedback','reading','notes','projects'].map(key=>[key,createAgendaWindow()]));
 export function redraw(cmd=''){
   d.live?.changed();
+  indexProjectLabels();
   if(d.live)indexAppointments();
   if(d.live&&!proj(s.selected)){
     const current=rows();
@@ -150,10 +201,10 @@ export function redraw(cmd=''){
     <div class="columns"><section class="primary-pane" aria-label="${hooks.name}">${hooks.main()}</section>
       <aside class="right" aria-label="今日概览">${side()}</aside></div></main></div>`;
   if(!embedded)desk.querySelector('.rail').scrollTop=railY;
-  bindArrange(desk,arrangeContext());
+  rebindAgenda=bindArrange(desk,arrangeContext());
   const agenda=desk.querySelector('.schedule > .agenda-scroll');
   const active=agenda?.querySelector('[data-live-focus]');
-  agendaWindow.bind(agenda,{day:s.day,active,focusId:active?.dataset.focusId});
+  agendaWindow.bind(agenda,{day:agendaDay(),active,focusId:active?.dataset.focusId});
   window.scrollTo(0,y);
   if(cmd)desk.querySelector(`[data-cmd="${cmd}"]`)?.focus({preventScroll:true});
   hooks.ready?.();
@@ -167,16 +218,16 @@ function navigation(){
   const nav=(text,glyph,cmd,total,pressed)=>tag(art(glyph,16)+`<span class="cut">${h(text)}</span>${total!=null?`<small>${total}</small>`:''}`,cmd,'',pressed?'aria-pressed="true"':'');
   return `<nav class="navs" aria-label="工作区"><h3>工作</h3>
     ${nav('今天','home','home',null,true)}
-    ${nav('任务','jobs','tasks',d.tasks.filter(canWork).length)}
+    ${nav('全部任务','jobs','tasks',d.tasks.length)}
     ${nav('计划与日历','calendar','schedule')}
     ${nav('项目','folder','projects',d.projects.length)}
     ${nav('目标与规划','goal','goals')}
     <h3>收集与回顾</h3>
     ${nav('阅读与笔记','records','books')}
-    ${nav('反馈','feedback','inbox',pending().length)}
+    ${nav('全部反馈','feedback','inbox',d.feedback.length)}
     ${nav('复盘','review','report')}
     <h3>项目快捷入口</h3>
-    ${d.projects.map(p=>tag(`<span style="${tone(p.id)}">${dot}</span><span class="cut">${h(p.title)}</span><small>${p.total?p.total-p.done:'未拆分'}</small>`,'project:'+p.id,'',`title="${h(p.title)}"`)).join('')}</nav>`;
+    ${d.projects.map(p=>tag(`<span style="${tone(p.id)}">${dot}</span><span class="cut">${h(projectLabel(p.id))}</span><small>${p.total?p.total-p.done:'未拆分'}</small>`,'project:'+p.id,'',`title="${h(projectLabel(p.id))}"`)).join('')}</nav>`;
 }
 function header(){
   const actions={home:'home',tasks:'quick-tasks',projects:'projects',calendar:'schedule',notes:'notes'};
@@ -223,13 +274,38 @@ function overview(key,cls,label,command,items,render,emptyText){
   return `<section class="${cls}">${heading(label,count,command)}
     <div class="overview-scroll" data-overview-list="${key}"${controls}>${rows||empty(emptyText)}</div></section>`;
 }
-function side(){
-  const visible=slots(),groups=timeLanes(visible),m=groups.busy;
+function agendaBody(){
+  const day=agendaDay(),visible=slots(day),groups=timeLanes(visible),m=groups.busy;
   const more=visible.length>agendaLimit?`<span class="agenda-hint">可滚动 · 共 ${visible.length} 段</span>`:'';
   const booked=m?`${art('clock',13)}已排 ${Math.floor(m/60)?Math.floor(m/60)+' 小时 ':''}${m%60?m%60+' 分钟':''}${visible.some(x=>x.google)?(d.live?'，含外部日历':'，含模拟日历'):''}`:'';
+  const title=hooks.agendaDay?(day===s.day?'日程':'排期日程')+' · '+dateText(day):'日程';
+  return heading(title,visible.length,'<div class="inline">'+ic('plus','安排时间','timed')+ic('top','打开日程','schedule')+'</div>')+
+    scheduleList(false,visible,groups)+(booked||more?`<small class="booked">${booked}${more}</small>`:'');
+}
+export function refreshAgenda(){
+  const section=desk.querySelector('[data-box=agenda]');
+  if(!section||!rebindAgenda)return;
+  agendaWindow.capture();
+  const grip=section.querySelector('[data-desk-section-drag]');
+  const temp=document.createElement('template');
+  temp.innerHTML=agendaBody();
+  // Keep the heading and its keyboard/drag handles, and never rebuild the
+  // ledger's editing context when its target day changes.
+  const next=temp.content.querySelector('h2');
+  if(grip&&next){
+    const handle=grip.querySelector('[data-drag-grip]');
+    grip.replaceChildren(...next.childNodes);
+    if(handle)grip.append(handle);
+    next.replaceWith(grip);
+  }
+  section.replaceChildren(temp.content);
+  rebindAgenda();
+  const agenda=section.querySelector('.agenda-scroll'),active=agenda?.querySelector('[data-live-focus]');
+  agendaWindow.bind(agenda,{day:agendaDay(),active,focusId:active?.dataset.focusId});
+}
+function side(){
   return `${hooks.context?.()||''}
-    <section class="schedule">${heading('日程',visible.length,'<div class="inline">'+ic('plus','安排时间','timed')+ic('top','打开日程','schedule')+'</div>')}
-      ${scheduleList(false,visible,groups)}${booked||more?`<small class="booked">${booked}${more}</small>`:''}</section>
+    <section class="schedule">${agendaBody()}</section>
     ${overview('feedback','feedbacks','待处理反馈',link('收件箱','inbox'),pending(),
       f=>tag(`<i>${h(f.from?.slice(0,1))}</i><span><b class="cut">${h(f.title)}</b><small class="cut">${h(f.from)}　${md(f.date)}　${h(f.status)}</small></span>`,
         'feedback:'+f.id,'feedback',`style="${tone(f.projectId)}" title="${h(f.title)}"`),'已处理全部反馈。')}
@@ -249,22 +325,22 @@ export function conflict(date,start,duration,exclude=[],slots){
 export function assign(t,date,time,minutes,slot=appointment(t)){
   return assignTask(d,t,date,time,minutes,slot,true);
 }
-export function fields(t={}){
+export function fields(t={},timed=false){
   const project=t.projectId??selectedProject()?.id??'';
-  const lengthLabel=t.time?'时段时长（分钟）':t.estimate===0?'待估，预填 '+(t.minutes??30)+' 分钟':'预估（分钟）';
+  const lengthLabel=timed||t.time?'本段时长（分钟）':t.estimate===0?'待估，预填 '+(t.minutes??30)+' 分钟':'预估（分钟）';
   const priorities=[[3,'高'],[2,'中'],[1,'低']];
   if(d.live)priorities.push([0,'未设置']);
   return `<label>任务名称<input autofocus autocomplete="off" required maxlength="160" name="title" placeholder="写下要完成的事…" value="${h(t.title)}"></label>
-   <label>项目<select name="project">${projectOptions(project)}</select></label>
+   <label>项目<select name="project">${projectOptions(project,t)}</select></label>
    <div class="fields">
-   <label>安排日期<input type="date" name="date" ${d.live?'':'required'} min="1900-01-01" max="${d.live?'2199':'2099'}-12-31" value="${t.date??s.day}"></label>
-   <label>开始时间，可留空<input type="time" name="time" value="${t.time||''}"></label>
+   <label>安排日期<input type="date" name="date" ${d.live&&!timed?'':'required'} min="1900-01-01" max="${d.live?'2199':'2099'}-12-31" value="${t.date??s.day}"></label>
+   <label>${timed?'开始时间，必填':'开始时间，可留空'}<input type="time" name="time" ${timed?'required':''} value="${t.time||''}"></label>
    <label>${lengthLabel}<input type="number" min="1" max="${d.live?1440:720}" name="minutes" required value="${t.minutes??30}"></label>
    <label>截止日期<input type="date" name="due" value="${t.due||''}"></label>
-   <label>状态<select name="state">${choices([...stageChoices,'等待'].map(x=>[x,x]),t.state)}</select></label>
+   <label>状态<select name="state">${choices(stageOptions(t),stageValue(t))}</select></label>
    <label>优先级<select name="priority">${choices(priorities,t.priority??2)}</select></label></div>`;
 }
-export function update(t,v,form,slot=t&&appointment(t)){
+export function update(t,v,form,slot=t&&appointment(t),newBooking=false){
   if(!v.title.trim()){onError(form,'请填写任务名称。');return}
   const before=t&&timing(t,slot);
   const moved=!t||before.date!==v.date||before.time!==v.time||before.minutes!==+v.minutes;
@@ -272,12 +348,12 @@ export function update(t,v,form,slot=t&&appointment(t)){
     (t&&v.state!=='已取消'&&reopenConflict(d,t,slot));
   if(hit){onError(form,hit);return}
   if(t&&hooks.beforeUpdate?.(t,v,form)===false)return;
-  t=t||d.addTask(v.title,v.project,v.date);
+  if(!t)t=newBooking?addForBooking(d,v.title,v.project,v.date):d.addTask(v.title,v.project,v.date);
   const done=v.state==='完成';
   if(done!==t.done)t.completedOn=done?d.today:'';
   Object.assign(t,{title:v.title.trim(),projectId:v.project,state:v.state,due:v.due,priority:+v.priority,done,note:v.note??t.note});
   if(!d.live||moved){
-    const timed=!!(d.live&&before&&(slot||v.time));
+    const timed=!!(d.live&&(newBooking||before&&(slot||v.time)));
     assignTask(d,t,v.date,v.time,+v.minutes,slot,timed);
     if(d.live&&!timed&&before?.minutes!==+v.minutes)t.estimate=+v.minutes;
     if(d.live&&before&&!timed&&before.date!==v.date){
@@ -298,31 +374,57 @@ export function reveal(t,date){
   finish('');
   desk.querySelector(`[data-task="${t.id}"]`)?.scrollIntoView({block:'nearest'});
 }
-function edit(t,pid,from,timed,slot=t&&appointment(t)){
+function edit(t,pid,from,timed,slot=t&&appointment(t),day=s.day){
   if(from){
+    if(from.private||!d.feedback.includes(from))return tell('这条反馈已不可见。');
     const linked=linkedTask(d,from);
     if(linked)return showTask(linked);
     if(from.taskId)return tell('关联任务不可用，已保留原反馈。');
   }
-  const start=timed?Array.from({length:51},(_,i)=>clock(540+i*15)).find(time=>!conflict(s.day,time,30))||'':'';
-  const draft=t?{...t,...timing(t,slot)}:{title:from?.title,projectId:pid,time:start};
+  const unchanged=draftVersions(d,t,slot,from);
+  // The source project's next step can change without a task revision.
+  // Snapshot both choices before either tab edits the relationship.
+  const projects=new Map(d.projects.map(p=>{
+    const current=draftVersions(d,p),path=projectLineage(p.id);
+    return [p.id,()=>current()&&projectLineageCurrent(p.id,path)];
+  }));
+  const source=t?.projectId||'',owner=proj(source);
+  const next=owner&&owner.nextId===t?.id;
+  const closing=state=>state==='完成'||state==='已取消';
+  const current=v=>{
+    if(!unchanged())return false;
+    const moving=source!==v.project;
+    if(source&&(moving||closing(v.state))&&!projects.get(source)?.())return false;
+    return !moving||!v.project||projects.get(v.project)?.();
+  };
+  const start=timed?freeTime(d,day,30):'';
+  const draft=t?{...t,...timing(t,slot)}:{title:from?.title,projectId:pid,time:start,date:day};
   modal(t?'编辑任务':from?'将反馈转为任务':timed?'添加日程':'添加任务',`<form>
-    ${from?`<div class="hint">来源　${h(from.from)}<br>${h(from.body)}</div>`:''}${fields(draft)}
-    <label>说明<textarea name="note" rows="2">${h(draft.note)}</textarea></label>${formEnd(t?'保存修改':from?'确认创建关联任务':'添加任务')}</form>`,(v,form)=>{
+    ${timed&&d.live?'<p class="hint">新任务只安排这个时段，不加入日计划。任务预估保持待估。</p>':''}
+    ${from?`<div class="hint">来源　${h(from.from)}<br>${h(from.body)}</div>`:''}${fields(draft,timed)}
+    <label>说明<textarea name="note" rows="2">${h(draft.note)}</textarea></label>
+    ${next?`<p class="hint">这是「${h(projectLabel(owner.id))}」的下一步。移到其他项目、完成或取消任务后，原项目的下一步将清空。</p>`:''}
+    ${formEnd(t?'保存修改':from?'确认创建关联任务':timed?'添加任务并排期':'添加任务')}</form>`,async(v,form)=>{
     if(timed&&!v.time){onError(form,'请选择开始时间。');return}
     if(from&&(from.taskId||linkedTask(d,from))){onError(form,'该反馈已有跟进任务。');return}
-    const result=update(t,v,form,slot);if(!result)return;
-    if(from){from.taskId=result.id;from.status='跟进中';result.feedbackId=from.id}
+    const result=await saveDraft(d,form,()=>current(v),()=>{
+      const record=update(t,v,form,slot,timed);if(!record)return;
+      if(from){from.taskId=record.id;from.status='跟进中';record.feedbackId=from.id}
+      return record;
+    });
+    if(!result)return;
+    hooks.afterUpdate?.(result,form);
     // A shortcut may sit over an unfinished ledger row or a filtered outline.
     // Saving here updates the data in place without navigating to the new row.
-    if(fromShortcut)finish('');
+    if(fromShortcut||timed&&hooks.agendaDay&&day!==s.day)finish('');
     else reveal(result,v.date);
     tell(t?'已保存任务':'已添加任务');
   });
+  if(from)watchFeedbackDraft(panel.querySelector('form'),from.id,'convert');
 }
 export function item(t){
-  const p=proj(t.projectId),{date,time}=timing(t);
-  return `<div class="scope-task">${tick(t)}${list(t.title,'task:'+t.id,`${relative(date)} ${time||''}　${p?.title||''}`)}</div>`;
+  const {date,time}=timing(t);
+  return `<div class="scope-task">${tick(t)}${list(t.title,'task:'+t.id,`${relative(date)} ${time||''}　${taskOwner(t)}`)}</div>`;
 }
 export function showTask(t,slot=appointment(t)){
   const p=proj(t.projectId);
@@ -332,7 +434,7 @@ export function showTask(t,slot=appointment(t)){
   modal(t.title,`<div class="row"><span>${h(t.state)}　${relative(date)} ${time}　${duration}</span><small class="${due(t)?'late':''}">${t.due?dateText(t.due)+'截止':'无期限'}</small></div>
     ${t.note?`<p>${h(t.note)}</p>`:''}
     ${source&&!source.private?list(source.title,'feedback:'+source.id,'反馈来源　'+source.from,'feedback'):''}
-    ${p?list(p.title,'project:'+p.id,nextLabel(p),'folder'):''}
+    ${p?list(projectLabel(p.id),'project:'+p.id,nextLabel(p),'folder'):`<p>${h(taskOwner(t))}</p>`}
     <div class="actions">${canWork(t)&&p&&p.nextId!==t.id?tag('设为下一步','next:'+t.id,'plain'):''}
     ${tag('编辑','edit:'+t.id,'plain',slot?'data-slot-ref="'+h(slot.id)+'"':'')+tag(closed(t)?'重新打开':'完成任务','tick:'+t.id,'save')}</div>`,null,true);
 }
@@ -378,7 +480,7 @@ function projectBody(p,source){
     <div>${heading('关联资料',notes.length+feedback.length)}${notes.map(n=>list(n.title,'note:'+n.id,md(n.date),'notes')).join('')}${feedback.map(f=>list(f.title,'feedback:'+f.id,f.status,'feedback')).join('')}</div>`;
 }
 function projectTitle(p,source){
-  return source?(d.live?'项目进展 · '+p.title:p.source):p.title;
+  return source?(d.live?'项目进展 · '+projectLabel(p.id):p.source):projectLabel(p.id);
 }
 export function projectCard(p,source=false){
   if(!p)return finish('该项目已不可用。');
@@ -401,14 +503,31 @@ function refreshProject(){
   panel.scrollTop=position;
 }
 function directory(){
-  modal('全部项目',fullPage(d,'projects')+`<div>${d.projects.map(p=>list(p.title+'　'+projectRatio(p,'/'),'project:'+p.id,
+  modal('全部项目',fullPage(d,'projects')+`<div>${d.projects.map(p=>list(projectLabel(p.id)+'　'+projectRatio(p,'/'),'project:'+p.id,
     d.live?[progressSummary(p),nextLabel(p)].filter(Boolean).join('　'):nextLabel(p),'folder')).join('')}</div>`);
 }
 function taskDirectory(){
-  const today=rows('open'),rest=rows('all').filter(t=>!today.includes(t));
+  const today=rows('open'),local=new Set(today),all=rows('all');
+  const group=(name,items)=>items.length?heading(name,items.length)+'<div>'+items.map(item).join('')+'</div>':'';
   modal('任务',fullPage(d,'tasks')+`<div class="row">${heading(dateText(s.day)+'待办',today.length)}${tag(art('plus',14)+'添加任务','add','primary')}</div>
-    <div>${today.map(item).join('')||empty('当天没有待办。')}</div>
-    ${heading('其他任务',rest.length)}<div>${rest.map(item).join('')}</div>`);
+    <div>${today.map(item).join('')||empty('当天没有待办。')}</div>`+
+    group('其他待办',all.filter(t=>canWork(t)&&!local.has(t)))+
+    group('已完成',all.filter(t=>t.done))+group('已取消',all.filter(t=>t.state==='已取消')));
+}
+function goalsAndPlans(){
+  const goals=new Set(d.goals.map(g=>g.id));
+  const group=(name,plans)=>'<section><h3>'+h(name)+'</h3>'+plans.map(l=>list(l.title,'plan:'+l.id,
+    d.projects.filter(p=>p.planId===l.id).map(p=>projectLabel(p.id)).join('、'),'folder')).join('')+'</section>';
+  const known=d.goals.map(g=>group(g.title,d.plans.filter(l=>l.goalId===g.id)));
+  const independent=[],unavailable=[];
+  for(const plan of d.plans){
+    if(goals.has(plan.goalId))continue;
+    if(plan.goalId||d.live?.missingParent(plan.id))unavailable.push(plan);
+    else independent.push(plan);
+  }
+  if(independent.length)known.push(group('独立规划',independent));
+  if(unavailable.length)known.push(group('上级目标不可见',unavailable));
+  modal('目标与规划',known.join('')||empty('还没有目标或规划。'));
 }
 function search(){
   modal('搜索',`<input type="search" aria-label="搜索任务、项目或资料" autocomplete="off" autofocus class="query" placeholder="任务、项目或资料…"><div id="answers"></div>`);
@@ -416,13 +535,13 @@ function search(){
   const index=[[d.projects,'project','项目'],[d.tasks,'task','任务'],[d.notes,'note','笔记'],[d.feedback,'feedback','反馈'],[d.books,'book','阅读']];
   function refresh(){
     const q=field.value.trim().toLowerCase();
-    panel.querySelector('#answers').innerHTML=index.flatMap(([arr,cmd,label])=>arr.filter(x=>[x.title,x.note,x.body].join(' ').toLowerCase().includes(q)).map(x=>list(x.title,cmd+':'+x.id,label))).join('')||empty('没有找到匹配的内容。');
+    panel.querySelector('#answers').innerHTML=index.flatMap(([arr,cmd,label])=>arr.filter(x=>[x.title,x.note,x.body].join(' ').toLowerCase().includes(q)).map(x=>list(cmd==='project'?projectLabel(x.id):x.title,cmd+':'+x.id,label))).join('')||empty('没有找到匹配的内容。');
   }
   field.oninput=refresh;refresh();
 }
 function layout(){
   modal('显示设置',
-    `<form><h3>右侧概览</h3>${[['feedback','待处理反馈'],['notes','最近笔记'],['reading','继续阅读']].map(([id,v])=>`<label class="choice"><input type="checkbox" name="${id}" ${s[id]?'checked':''}>${v}</label>`).join('')}${tag('恢复默认分区','reset-layout')}${formEnd('应用')}</form>`,(v)=>{
+    `<form><h3>概览分区</h3>${[['feedback','待处理反馈'],['notes','最近笔记'],['reading','继续阅读']].map(([id,v])=>`<label class="choice"><input type="checkbox" name="${id}" ${s[id]?'checked':''}>${v}</label>`).join('')}${tag('恢复默认分区','reset-layout')}${formEnd('应用')}</form>`,(v)=>{
       s.feedback=!!v.feedback;s.notes=!!v.notes;s.reading=!!v.reading;
       finish('已应用设置');
     });
@@ -456,6 +575,24 @@ function changeStage(t,label){
   if(message.querySelector('button')){clearTimeout(timer);message.replaceChildren()}
   hooks.toggled?.(t);return true;
 }
+// Revocation is immediate even if another form, a search or a ledger cell
+// postpones rendering. Only remove controls bound to the revoked IDs.
+function feedbackHidden(ids){
+  const draft=hideFeedbackDrafts(ids);
+  const detail=panel.open&&ids.has(panel.dataset.feedbackId);
+  if(detail){panel.close();panel.replaceChildren();delete panel.dataset.feedbackId}
+  hooks.feedbackHidden?.(ids);
+  for(const button of document.querySelectorAll('button[data-cmd^="feedback:"]')){
+    if(!ids.has(button.dataset.cmd.slice('feedback:'.length)))continue;
+    const links=button.closest('.lw-links');
+    button.remove();
+    if(links&&!links.querySelector('button'))links.remove();
+  }
+  const total=desk.querySelector('.feedbacks .heading .number');
+  if(total)total.textContent=pending().length;
+  for(const count of document.querySelectorAll('.navs [data-cmd=inbox] small'))count.textContent=d.feedback.length;
+  if((detail||draft)&&!message.querySelector('button'))tell(draft?'反馈已不可见。恢复可见后，可在原入口继续编辑。':'这条反馈已不可见。');
+}
 export function setup(cfg){
   hooks=cfg;
   s.selected=rows()[0]?.id||'';
@@ -481,6 +618,7 @@ export function setup(cfg){
     if(!panel.open)fromShortcut=!!control.closest('.jumps')&&cmd!=='home';
     if(control.closest('.trial-menu'))panel.close();
     const f=d.feedback.find(x=>x.id===id),b=d.books.find(x=>x.id===id);
+    if(['feedback','convert','track'].includes(cmd)&&!f)return tell('这条反馈已不可见。');
     switch(cmd){
       case 'close':panel.close();break;
       case 'menu':
@@ -506,15 +644,27 @@ export function setup(cfg){
       }
       case 'task':if(t)showTask(t,slot);else tell('关联任务已不可用。');break;
       case 'edit':if(t)edit(t,null,null,false,slot);break;
-      case 'add':case 'timed':edit(null,id,null,cmd==='timed');break;
+      case 'add':edit(null,id);break;
+      case 'timed':edit(null,null,null,true,null,control.closest('[data-box=agenda]')?agendaDay():control.dataset.agendaDay||s.day);break;
       case 'next':Object.assign(proj(t.projectId),{nextId:t.id,next:t.title});d.sync();finish('已更新下一步');break;
       case 'projects':directory();break;
       case 'project':projectCard(p);break;
-      case 'goals':modal('目标与规划',d.goals.map(g=>`<section><h3>${h(g.title)}</h3>${d.plans.filter(l=>l.goalId===g.id).map(l=>list(l.title,'plan:'+l.id,d.projects.filter(p=>p.planId===l.id).map(p=>p.title).join('、'),'folder')).join('')}</section>`).join(''));break;
-      case 'plan':modal(d.plans.find(l=>l.id===id).title,d.projects.filter(p=>p.planId===id).map(p=>list(p.title,'project:'+p.id,progressSummary(p),'projects')).join(''));break;
+      case 'goals':goalsAndPlans();break;
+      case 'plan':{
+        const plan=d.plans.find(l=>l.id===id);
+        if(!plan)return tell('这条规划已不在当前范围内。');
+        const projects=d.projects.filter(p=>p.planId===id);
+        modal(plan.title,projects.map(p=>list(projectLabel(p.id),'project:'+p.id,progressSummary(p),'projects')).join('')||empty('未关联项目。'));
+        break;
+      }
       case 'quick-tasks':taskDirectory();break;
       case 'tasks':s.view='all';hooks.reset?.();finish('');window.scrollTo(0,0);break;
-      case 'schedule':modal(dateText(s.day)+'　日程',fullPage(d,'calendar')+scheduleList(true)+tag(art('plus',15)+'添加日程','timed','primary'));break;
+      case 'schedule':{
+        const day=control.closest('[data-box=agenda]')?agendaDay():s.day;
+        modal(dateText(day)+'　日程',fullPage(d,'calendar')+scheduleList(true,slots(day))+
+          tag(art('plus',15)+'添加日程','timed','primary','data-agenda-day="'+h(day)+'"'));
+        break;
+      }
       case 'google':{
         const slot=d.slots.find(x=>x.google&&x.id===id);
         if(slot)modal(slot.title,`<p>${h(slot.start)} 至 ${h(slot.end)}</p><small>${d.live?'':'模拟 '}Google 日历的只读安排。</small>`);
@@ -525,22 +675,29 @@ export function setup(cfg){
       case 'note':{const n=d.notes.find(x=>x.id===id);modal(n.title,`<small>${dateText(n.date)}</small><p>${h(n.body)}</p>${relatedProject(n)}`);break}
       case 'inbox':modal('反馈收件箱',`<div>${d.feedback.map(f=>list(f.title,'feedback:'+f.id,[f.from,md(f.date),f.status].join('　'),'feedback')).join('')}</div>`);break;
       case 'feedback':modal(f.title,`<small>${h(f.from)}　${md(f.date)}　${h(f.status)}</small><p>${h(f.body)}</p>${relatedProject(f)}
-        <div class="actions">${tag(f.status==='待处理'?'标为跟进中':'移回待处理','track:'+id,'plain')+tag(f.taskId?'查看任务':'转为任务',f.taskId?'task:'+f.taskId:'convert:'+id,'primary')}</div>`);break;
+        <div class="actions">${tag(f.status==='待处理'?'标为跟进中':'移回待处理','track:'+id,'plain')+tag(f.taskId?'查看任务':'转为任务',f.taskId?'task:'+f.taskId:'convert:'+id,'primary')}</div>`);
+        panel.dataset.feedbackId=id;break;
       case 'track':f.status=f.status==='待处理'?'跟进中':'待处理';if(f.resolved)f.resolved=false;finish('已更新反馈状态');break;
       case 'convert':edit(null,f.projectId,f);break;
       case 'books':modal('阅读与笔记',`<div>${d.books.map(b=>list(b.title,'book:'+b.id,bookProgress(b),'book')).join('')}</div>${link('全部笔记','notes')}`);break;
-      case 'book':modal(b.title,`<form><label>${!b.unit||b.unit==='页'?'已读页码':'阅读进度'}，共 ${b.pages||'—'} ${h(b.unit||'页')}<input autofocus type="number" name="page" min="0" ${b.pages?'max="'+b.pages+'"':''} required value="${b.page}"></label>${formEnd('更新阅读进度')}</form>${relatedProject(b)}`,v=>{b.page=+v.page;finish('已更新阅读进度')});break;
+      case 'book':{
+        const current=draftVersions(d,b);
+        modal(b.title,`<form><label>${!b.unit||b.unit==='页'?'已读页码':'阅读进度'}，共 ${b.pages||'—'} ${h(b.unit||'页')}<input autofocus type="number" name="page" min="0" ${b.pages?'max="'+b.pages+'"':''} required value="${b.page}"></label>${formEnd('更新阅读进度')}</form>${relatedProject(b)}`,async(v,form)=>{
+          if(await saveDraft(d,form,current,()=>{b.page=+v.page;return b}))finish('已更新阅读进度');
+        });
+        break;
+      }
       case 'report':modal(dateText(s.day)+'　复盘',`<p>还有 ${rows('open').length} 项当日待办，已完成 ${rows('done').length} 项。</p><div>${rows('done').map(item).join('')||empty('当天没有完成记录。')}</div>`);break;
       default:hooks.action(cmd,id,control,e);
     }
   });
-  d.live?.attach({render:()=>{redraw();refreshProject()},day:()=>s.day,setDay:day=>{
+  d.live?.attach({render:()=>{redraw();refreshProject()},feedbackHidden,day:()=>s.day,agendaDay,setDay:day=>{
     if(day&&s.day!==day){s.day=day;s.view='open';s.selected=rows()[0]?.id||'';hooks.reset?.()}
   },focus:timer=>restoreFocus(d,timer),notify:tell,closeProject:()=>panel.close()});
   redraw();
 }
 function relatedProject(item){
   const p=proj(item.projectId);
-  return p?list(p.title,'project:'+p.id,'','folder'):'';
+  return p?list(projectLabel(p.id),'project:'+p.id,'','folder'):'';
 }
 function bookProgress(b){return `${b.page} / ${b.pages||'—'} ${b.unit||'页'}`}

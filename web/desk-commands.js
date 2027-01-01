@@ -20,7 +20,7 @@ function mergeFields(previous,patch){
   return fields;
 }
 
-export function buildDeskCommands(before,after,state,{stop,start,allowOverlap=false}={}){
+export function buildDeskCommands(before,after,state,{stop,start,allowOverlap=false,followups,conversions,calendar}={}){
   const actions=[],last=[],bodies=[],notices=[],bindings=new Map();
   let count=0;
   function enqueue(queue,action){
@@ -31,7 +31,7 @@ export function buildDeskCommands(before,after,state,{stop,start,allowOverlap=fa
   const add=action=>{enqueue(actions,action);return '$'+(actions.length-1)};
   const ref=id=>bindings.get(id)??id;
   const ctx={
-    state,add,ref,allowOverlap:allowOverlap===true,
+    state,add,ref,followups,conversions,calendar,allowOverlap:allowOverlap===true,
     mergeUpdate(action){
       const i=actions.findIndex(a=>a.op==='update'&&a.id===action.id&&a.rev===action.rev);
       if(i<0)return add(action);

@@ -46,7 +46,7 @@ const httpError=status=>({
 })[status]||'工作台没有接受本次请求。';
 
 function configured(env){
-  const token=env.DESK_AGENT_TOKEN||'',port=env.DESK_AGENT_PORT||'43130';
+  const token=env.DESK_AGENT_TOKEN||'',port=env.DESK_AGENT_PORT||'43381';
   requireTrue(/^[a-zA-Z0-9_-]{43}$/.test(token),'需要工作台签发的 AI 设备令牌。');
   requireTrue(/^[1-9]\d{3,4}$/.test(port)&&Number(port)>=1024&&Number(port)<=65535,'工作台端口配置无效。');
   return {token,port:Number(port)};

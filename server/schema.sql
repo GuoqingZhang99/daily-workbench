@@ -97,6 +97,13 @@ CREATE TABLE IF NOT EXISTS proposal (
 CREATE TABLE IF NOT EXISTS event_batch (
   version INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, affected TEXT NOT NULL
 ) STRICT;
+-- The eight layouts share one revision of execution notes and follow-ups.
+-- No row is needed until the first write, including on a pre-existing desk.
+CREATE TABLE IF NOT EXISTS home_details (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  rev INTEGER NOT NULL CHECK(rev>=1),
+  data TEXT NOT NULL CHECK(json_valid(data))
+) STRICT;
 -- Fields owned by the regular desk are resolved by identity, never copied into attributes.
 CREATE TABLE IF NOT EXISTS folio (
   id TEXT PRIMARY KEY, db TEXT NOT NULL, title TEXT,

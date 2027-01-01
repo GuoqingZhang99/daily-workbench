@@ -2,10 +2,11 @@ import {DatabaseSync} from 'node:sqlite';
 import {dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
 import {existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync,utimesSync,writeFileSync} from 'node:fs';
 import {check,hash,uid,Problem} from './domain.mjs';
+import {readHomeDetails} from './home-details.mjs';
 
 const schema=readFileSync(new URL('./schema.sql',import.meta.url),'utf8');
 const format='local-project-desk-backup/1';
-const extraTables=['folio','folio_link','folio_settings','folio_log','folio_runs','task_result','reading_unit'];
+const extraTables=['folio','folio_link','folio_settings','folio_log','folio_runs','task_result','reading_unit','home_details'];
 const tables=['meta','item','edge','progress','slot','commitment','baseline','review','activity','body','journal','event_batch',...extraTables];
 const idPattern=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
 const digestPattern=/^[a-f0-9]{64}$/;
@@ -88,6 +89,19 @@ function checkResultHistory(db){
     LIMIT 1`),'任务成果与完成记录或引用来源不匹配');
 }
 
+// Validate the unfiltered history on our rebuilt schema. An old workspace
+// may have no home row, but every saved home has one even after a reset.
+function checkHomeHistory(db){
+  let home;
+  try{home=readHomeDetails(db)}
+  catch(error){
+    if(!(error instanceof Problem))throw error;
+    throw new Problem('首页数据检查失败。'+error.message,409);
+  }
+  verify(home.rev>0||!single(db,"SELECT 1 FROM journal WHERE op='home-details' LIMIT 1"),
+    '首页跟进或执行记录缺失');
+}
+
 // Build the archive from this application's schema. Never replay a backup's SQL text.
 // No pages belonging to device keys, proposal drafts or retry receipts enter the archive.
 function copyData(source,restore=false){
@@ -121,6 +135,7 @@ function copyData(source,restore=false){
     target.exec('COMMIT');
     validDb(target);
     checkResultHistory(target);
+    checkHomeHistory(target);
     verify(!single(target,`SELECT 1 FROM reading_unit u JOIN activity a ON a.id=u.activity_id
       JOIN item i ON i.id=a.target WHERE a.kind<>'reading' OR i.kind<>'book' LIMIT 1`),
       '阅读单位与活动或书籍不匹配');
@@ -150,7 +165,7 @@ function bodyList(db){
   });
 }
 
-function checkEvidence(db,files){
+export function checkEvidence(db,files){
   for(const r of db.prepare(`SELECT source,source_hash FROM progress WHERE source_hash IS NOT NULL
     UNION SELECT source,source_hash FROM task_result WHERE source_hash IS NOT NULL`).iterate()){
     verify(files.has(objectName(r.source,r.source_hash)),'项目进展或任务成果引用的历史正文修订缺失');

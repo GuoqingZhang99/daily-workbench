@@ -83,8 +83,14 @@ export function calendarDay(value){
   return typeof value==='string'&&/^(19|20|21)\d\d-\d\d-\d\d$/.test(value)&&
     Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
 }
-function sectionEditorBusy(doc){
-  return doc?.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-editor',{cancelable:true}));
+function sectionEditor(doc){
+  const check=new CustomEvent('desk:check-editor',{cancelable:true,detail:{saving:false}});
+  doc?.defaultView?.dispatchEvent(check);
+  return {busy:check.defaultPrevented,saving:check.detail.saving};
+}
+function savingNotice(doc,destination){
+  const record=doc.querySelector('#modal[open] form')?.dataset.recordEditor||'';
+  notice(record+'正在保存，请稍后再切换'+destination+'。');
 }
 function guardedDraft(doc){
   return doc?.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-drafts',{cancelable:true}));
@@ -93,8 +99,8 @@ function unfinished(doc,replacePane=false){
   if(!doc)return false;
   // Replacing a pane does not fire beforeunload. Include its hidden drafts.
   if(replacePane&&guardedDraft(doc))return true;
-  if(doc.querySelector('dialog[open] form[data-draft-guard]')&&sectionEditorBusy(doc))return true;
-  if(doc.querySelector('dialog[open] form:not([data-draft-guard])')&&(!doc.defaultView?.frameElement?.sectionMode||sectionEditorBusy(doc)))return true;
+  if(doc.querySelector('dialog[open] form')&&sectionEditor(doc).busy)return true;
+  if(doc.defaultView?.frameElement?.id!=='workspace-pane'&&doc.querySelector('dialog[open] form:not([data-draft-guard])'))return true;
   if(doc.querySelector('.inline-form:not([data-draft-guard]),[contenteditable=true]:focus'))return true;
   if([...doc.querySelectorAll('.pl-window-form [data-applied]')].some(el=>el.value!==el.dataset.applied))return true;
   return [...doc.querySelectorAll('textarea:not([data-lib-text],[data-lib-draft]),input[name=title],input[name=quick],input[name=t]')]
@@ -135,9 +141,8 @@ function sectionView(key,mode){
   if(key==='records/cards'&&type==='cards'&&['kind','month','related','none'].includes(b))
     return {libraryKind:a,libraryGroup:b};
 }
-// The optional companion renderer runs on the same loopback host. The two
-// origins cannot share session storage. Carry only bounded view coordinates
-// in a one-use fragment, then restore the ordinary bookmark before loading.
+// Older bookmarks use a one-time fragment for layout and calendar position.
+// Accept only known view fields, then restore the ordinary page bookmark.
 export function readViewPosition(fragment){
   const [key,coords,extra]=fragment.split('~');
   if(extra!==undefined||!coords||coords.length>90)return;
@@ -175,69 +180,19 @@ export let initialLayoutDay='';
 // Supplied only by the data-backed shell. Offline layouts have no workspace
 // destination and must never fall through to the personal library.
 export let openShortcut;
-async function viewReady(){
-  try{
-    const result=await fetch('/?view-check=1',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500)});
-    if(!result.ok)return false;
-    if(result.headers.get('content-type')?.startsWith('application/json'))return (await result.json()).ready===true;
-    // A desk already running during the upgrade serves its normal HTML.
-    return (await result.text()).includes('data-live-desk');
-  }catch{return false}
-}
-function mountViewSwitch({rail,activeLayout,currentPane,currentDay}){
-  const ports=profile.viewPorts,root=document.documentElement;
-  if(!ports||!root.hasAttribute('data-live-desk')||root.hasAttribute('data-example-desk')||
-     location.protocol!=='http:'||location.hostname!=='127.0.0.1')return;
-  const apple=root.hasAttribute('data-ap-shared');
-  if(Number(location.port)!==(apple?ports.apple:ports.regular))return;
-  const target=apple?ports.regular:ports.apple,overlay=matchMedia('(max-width:950px)');
-  const initial=readViewPosition(location.hash.slice(1));
-  if(initial){
-    history.replaceState({deskLayout:initial.layout},'','#'+initial.key);
-    initialLayoutDay=initial.home;
-    if(initial.rail&&!overlay.matches&&rail.hidden===(initial.rail==='1'))document.getElementById('review-toggle').click();
-    root.dataset.arrivedFromView='';
-  }
-  const button=document.createElement('button'),name=apple?profile.viewNames.regular:profile.viewNames.apple;
-  button.type='button';button.id='desk-view-switch';
-  button.setAttribute('aria-label','切换到'+name);
-  button.title='切换到'+name+' · 共用当前工作区数据';
-  button.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg><span></span>';
-  button.lastElementChild.textContent=name;
-  document.querySelector('body>header .clock').before(button);
-  button.onclick=async()=>{
-    if(button.disabled)return;
-    button.disabled=true;
-    try{
-      if(!await viewReady())return notice(name+'暂未连接，已保留当前页面。请检查本机服务后重试。',5500);
-      if(needsDiscardPrompt()&&
-         !window.confirm('还有未保存的编辑。放弃这些编辑并切换界面吗？'))return;
-      await window.workbench?.flush();
-      const layout=activeLayout(),key=workspaceBookmark(location.hash.slice(1))||layout;
-      const frame=currentPane();
-      const page=calendarRoute(entrySection(key))?frame?.contentDocument:null;
-      const date=page?.querySelector('#date-jump')?.value;
-      const grid=page?.querySelector('.wg-plot,.pl-grid');
-      const start=Number(grid?.dataset.wgStart??grid?.dataset.plStart);
-      const end=Number(grid?.dataset.wgEnd??grid?.dataset.plEnd);
-      const pad=grid?.closest('.wg-grid.week')?grid.offsetTop:0;
-      const minute=grid?.clientHeight?Math.round(start+Math.max(0,grid.parentElement.scrollTop-pad)*(end-start)/grid.clientHeight):'';
-      const planner=page?.querySelector('[data-plan-root]');
-      const range=planner??page?.querySelector('.cal-toolbar');
-      const monthTab=page?.querySelector('[data-cm-tab][aria-pressed=true]')?.dataset.cmTab;
-      const mode=sectionView(key,frame?.sectionMode)?frame.sectionMode:
-        monthTab?'month-'+monthTab:planner?.dataset.plView==='agenda'&&planner.dataset.planSpan==='day'?'agenda-day':planner?.dataset.plView;
-      const density=planner?.dataset.planDensity??page?.querySelector('[data-wg-action=density]')?.value;
-      const coords=[layout,overlay.matches?'':Number(!rail.hidden),date,minute,mode,
-        density,Number(planner?.dataset.planAllDay==='true'),currentDay(),range?.dataset.windowStart,range?.dataset.windowEnd,range?.dataset.windowStep].join(',');
-      const destination=new URL('/',location.origin);
-      destination.port=String(target);
-      destination.hash=key+'~'+coords;
-      if(!readViewPosition(destination.hash.slice(1)))destination.hash=key;
-      location.assign(destination.href);
-    }finally{button.disabled=false}
-  };
-  return initial;
+
+// A refresh on a sidebar page must never reload its frame or repaint the
+// underlying layout. Keep inline edits, open dialogs and hidden drafts intact.
+export function refreshWorkspace(){
+  const view=document.getElementById('workspace-view');
+  if(!view||view.hidden)return false;
+  const frame=view.querySelector('#workspace-pane');
+  if(!frame||frame.inert)return true;
+  const doc=frame.contentDocument;
+  if(doc?.querySelector('dialog[open]')||unfinished(doc,true))
+    notice('已保留当前输入，请完成编辑后再刷新。');
+  else frame.contentWindow.postMessage({type:'desk:refresh'},location.origin);
+  return true;
 }
 export function mountWorkspace({rail,activeLayout,month}){
   const supported=document.documentElement.hasAttribute('data-workspace-pane');
@@ -272,10 +227,7 @@ export function mountWorkspace({rail,activeLayout,month}){
   document.body.append(view);
   const status=view.querySelector('#workspace-status'),retry=view.querySelector('button');
   let pane,ready=false,route='',pending='',initial='',timeout,focus,calendarStart;
-  let homeDay,shown='',resumeFocus;
-  const initialView=mountViewSwitch({rail,activeLayout,currentPane:()=>pane,currentDay:()=>homeDay?.date});
-  calendarStart=initialView?.calendar;
-  let sectionStart=initialView?.section;
+  let homeDay,shown='',resumeFocus,sectionStart;
   window.addEventListener('desk:home-date',event=>{
     homeDay=event.detail;
     if(!calendarRoute(route))month?.update(homeDay);
@@ -287,6 +239,11 @@ export function mountWorkspace({rail,activeLayout,month}){
     history.replaceState({...history.state,deskLayout:mode},'','#'+(bookmark||mode));
   }
   function sync(){
+    const highlightParent=route==='calendar/planner'&&!rail.querySelector('a[href="#calendar/planner"]');
+    if(again&&document.documentElement.hasAttribute('data-live-desk')){
+      again.title=route?'刷新当前页面数据':'刷新工作台数据';
+      again.setAttribute('aria-label',again.title);
+    }
     for(const a of rail.querySelectorAll('a[href]')){
       const key=a.hash.slice(1);
       if(!routes.has(key))continue;
@@ -301,14 +258,15 @@ export function mountWorkspace({rail,activeLayout,month}){
         const fold=a.closest('details');
         if(fold&&shown!==route)fold.open=true;
         shown=route;
-      }else a.removeAttribute('aria-current');
+      }else if(highlightParent&&key==='calendar')a.setAttribute('aria-current','location');
+      else a.removeAttribute('aria-current');
     }
     if(!route)shown='';
     if(route){
       document.title=library+' · '+workspaceTitle(route,location.hash.slice(1));
       if(pane)pane.title=document.title;
     }
-    if(route==='calendar')calendar.setAttribute('aria-current','page');
+    if(calendarRoute(route))calendar.setAttribute('aria-current',route==='calendar'?'page':'location');
     else calendar.removeAttribute('aria-current');
   }
   function close(restore=true){
@@ -395,9 +353,9 @@ export function mountWorkspace({rail,activeLayout,month}){
     // in the shell. Reopening that section must resume the same editor.
     const resume=section===key&&form&&pane.currentSection===key;
     if(!resume){
-      const task=form?.hasAttribute('data-task-editor');
-      if(task&&form.querySelector('[type=submit]:disabled'))return notice('任务正在保存，请稍后再切换页面。');
-      if((task||pane?.sectionMode&&!sectionView(key,pane.sectionMode))&&sectionEditorBusy(doc)){
+      const {saving,busy}=sectionEditor(doc);
+      if(saving)return savingNotice(doc,'页面');
+      if(busy){
         if(!window.confirm('当前页面还有未保存的编辑。放弃编辑并切换页面吗？'))return;
       }else if(shortcut&&unfinished(doc))return notice('其他页面还有未提交的输入，请先完成编辑。');
     }
@@ -518,7 +476,7 @@ export function mountWorkspace({rail,activeLayout,month}){
     if(!calendarDay(day))return;
     const doc=pane?.contentDocument;
     const jump=calendarRoute(route)&&!pending&&doc?.querySelector('#date-jump');
-    if(doc?.querySelector('#modal[open] form[data-task-editor] [type=submit]:disabled'))return notice('任务正在保存，请稍后再切换日期。');
+    if(sectionEditor(doc).saving)return savingNotice(doc,'日期');
     if(unfinished(doc,!jump)){
       if(!window.confirm('日历或当前页面还有未保存的编辑。放弃这些编辑并切换日期吗？'))return;
       for(const dialog of doc.querySelectorAll('dialog[open]'))dialog.close();
@@ -563,14 +521,24 @@ export function mountWorkspace({rail,activeLayout,month}){
     if(a&&!event.defaultPrevented&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey)close(a.hash===location.hash);
   });
   function enter(){
-    const url=new URL(location.href),raw=url.hash.slice(1),key=workspaceBookmark(raw)||raw;
+    const url=new URL(location.href),fragment=url.hash.slice(1);
+    const position=!example&&document.documentElement.hasAttribute('data-live-desk')&&readViewPosition(fragment);
+    const raw=position?.key||fragment,key=workspaceBookmark(raw)||raw;
     const section=entrySection(key);
     // A layout opened via its URL need not be the saved preference. Keep
     // that live layout under a detail page without changing the preference.
-    const current=section&&nav.querySelector('a[aria-current="page"]')?.hash.slice(1);
+    const current=position?.layout||section&&nav.querySelector('a[aria-current="page"]')?.hash.slice(1);
     close(false);
+    if(position){
+      initialLayoutDay=position.home;
+      calendarStart=position.calendar;
+      sectionStart=position.section;
+      if(position.rail&&!matchMedia('(max-width:950px)').matches&&rail.hidden===(position.rail==='1'))
+        document.getElementById('review-toggle').click();
+    }
     // Historical scope parameters never select a different store or renderer.
-    if(url.searchParams.has('scope'))url.searchParams.delete('scope');
+    url.searchParams.delete('scope');
+    url.searchParams.delete('original');
     let mode=key.startsWith('home/')?key.slice(5):key;
     if(layoutById.has(current))mode=current;
     else if(section&&layoutById.has(history.state?.deskLayout))mode=history.state.deskLayout;

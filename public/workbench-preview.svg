@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="820" height="630" viewBox="0 0 820 630" font-family="Segoe UI, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="14" fill="#1c2d49" stroke-linecap="round" stroke-linejoin="round">
-  <title>日常工作台 · 总台</title>
-  <desc>左栏列出任务和项目进展，右栏显示日程和反馈。2026 年 12 月 31 日星期四，校对文件和确认报价都从十点开始，分别占用 25 分钟和 15 分钟。工作坊排练分为上午和下午两段。</desc>
+  <title>日常工作台 1.0 · 总台</title>
+  <desc>总台示意。左栏列出任务和可搜索的项目进展，右栏显示日程和反馈。示例中，校对文件与确认报价都从十点开始，两项分别占用 25 和 15 分钟。时间带右侧的当天摘要提示 15 分钟重叠。</desc>
   <rect x="0.5" y="0.5" width="819" height="629" rx="10" fill="#ffffff" stroke="#cfd8e8"/>
   <path d="M1 38V11Q1 1 11 1H809Q819 1 819 11V38Z" fill="#f5f7fb"/>
   <path d="M1 38H819M1 75H819" stroke="#dce3ef"/>
@@ -9,10 +9,10 @@
     <rect x="19" y="13" width="14" height="12" rx="2" fill="none" stroke="#566987" stroke-width="1.4"/>
     <path d="M24 13V25" stroke="#566987" stroke-width="1.4"/>
     <text x="40" y="24">侧栏</text>
-    <circle cx="96" cy="19" r="3.5" fill="#504fc9"/>
+    <circle cx="96" cy="19" r="3.5" fill="#16836c"/>
     <text x="106" y="24" fill="#374780" font-weight="600">个人库</text>
     <rect x="166" y="5" width="61" height="28" rx="6" fill="#e2e5ff"/>
-    <g text-anchor="middle" font-size="14">
+    <g text-anchor="middle" font-size="14" transform="translate(10 0) scale(.95 1)">
       <text x="196" y="24" fill="#4140b4" font-weight="700">1 总台</text>
       <text x="258" y="24">2 大纲</text>
       <text x="320" y="24">3 表格</text>
@@ -22,6 +22,7 @@
       <text x="576" y="24">7 周进度</text>
       <text x="646" y="24">8 精排</text>
     </g>
+    <path d="M669 12a7.3 7.3 0 1 0 7 10A8.4 8.4 0 0 1 669 12Z" stroke="#506786" stroke-width="1.45" fill="none"/>
     <rect x="683" y="6" width="65" height="26" rx="6" fill="#e8ecff"/>
     <text x="690" y="24" fill="#403ea9">个人日历</text>
     <rect x="754" y="6" width="55" height="26" rx="6" fill="#ffffff" stroke="#d8dfec"/>
@@ -88,7 +89,8 @@
   <circle cx="26" cy="182" r="7" stroke="#506786" stroke-width="1.4" fill="none"/>
   <path d="M26 178V182L29 184" stroke="#506786" stroke-width="1.4" fill="none"/>
   <text x="40" y="187" font-size="13" fill="#425979">已排 3 小时 10 分</text>
-  <g text-anchor="middle" font-size="12" fill="#4d607f">
+  <g transform="translate(34 0) scale(.75 1)">
+  <g text-anchor="middle" font-size="13" fill="#4d607f">
     <text x="159" y="175">08</text>
     <text x="251" y="175">10</text>
     <text x="343" y="175">12</text>
@@ -108,7 +110,12 @@
   <rect x="573" y="180" width="23" height="13" rx="2" fill="#16836c"/>
   <path d="M258.7 180V195" stroke="#d74534" stroke-width="2"/>
   <circle cx="258.7" cy="180" r="2.2" fill="#d74534"/>
-  <text x="802" y="188" text-anchor="end" fill="#b03b29" font-size="13" font-weight="600">10:10</text>
+  </g>
+  <text x="648" y="188" text-anchor="end" fill="#b03b29" font-size="13" font-weight="600">10:10</text>
+  <path d="M658 173V193" stroke="#dce3ef"/>
+  <text x="668" y="188" font-size="13" fill="#a74019" font-weight="600">重叠 15 分</text>
+  <text x="736" y="188" font-size="13" fill="#263757" font-weight="600">当天摘要</text>
+  <path d="M793 182l4 4 4-4" stroke="#536989" stroke-width="1.4" fill="none"/>
   <path d="M493 205V614M18 229H479M507 229H802M18 496H479M507 496H802" stroke="#dbe2ed"/>
   <path d="M20 212h.1m4 0h.1m-4.2 4h.1m4 0h.1m-4.2 4h.1m4 0h.1" stroke="#a5b3c9" stroke-width="2.1"/>
   <path d="M35 229H90" stroke="#504fc9" stroke-width="2.5"/>
@@ -122,6 +129,7 @@
     <text x="198" y="221">逾期</text>
     <rect x="232" y="207" width="20" height="19" rx="4" fill="#edf1f7"/>
     <text x="242" y="221" text-anchor="middle" font-size="13">0</text>
+    <text x="364" y="221" font-size="13" fill="#354b6a">任务摘要</text>
   </g>
   <g stroke="#506786" stroke-width="1.4" fill="none">
     <path d="M432 213H435M439 213H447M432 219H440M444 219H447"/>
@@ -216,11 +224,16 @@
   <text x="35" y="488" font-size="16" font-weight="700">项目进展</text>
   <rect x="106" y="474" width="20" height="19" rx="4" fill="#edf1f7"/>
   <text x="116" y="488" text-anchor="middle" font-size="13" fill="#465a79">3</text>
+  <rect x="256" y="471" width="135" height="23" rx="6" stroke="#d4ddec" fill="#fff"/>
+  <circle cx="268" cy="481" r="4" fill="none" stroke="#607392"/>
+  <path d="M271 484l4 4" stroke="#607392" stroke-width="1.25"/>
+  <text x="281" y="487" font-size="13" fill="#506381">搜索项目</text>
   <text x="405" y="488" font-size="13" fill="#3d5475">全部项目</text>
   <path d="M464 487l9-9m-8 0h8v8" fill="none" stroke="#516686" stroke-width="1.4"/>
   <rect x="18" y="500" width="461" height="22" rx="3" fill="#f1f4f9"/>
   <g fill="#506381" font-size="13">
-    <text x="37" y="516">项目</text>
+    <text x="37" y="516">名称</text>
+    <path d="M70 510l3-3 3 3M70 513l3 3 3-3" fill="none" stroke="#7889a4" stroke-width="1.2"/>
     <text x="148" y="516">状态</text>
     <text x="199" y="516">下一项</text>
     <text x="329" y="516" text-anchor="middle">完成</text>

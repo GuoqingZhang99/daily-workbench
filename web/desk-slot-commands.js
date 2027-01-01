@@ -13,6 +13,11 @@ function interval(row,old) {
   return {day:row.date,time:row.start,minutes:end-start};
 }
 const intersects=(a,b)=>a.day===b.day&&minute(a.time)<minute(b.time)+b.minutes&&minute(b.time)<minute(a.time)+a.minutes;
+export function checkCalendarSlots(plans,external){
+  if(plans.some(plan=>external.some(row=>row.busy!==false&&intersects(plan,row))))
+    throw Object.assign(Error('所选时间与 Google 日历的忙碌时段重叠，请重新选择时间。'),
+      {code:422,data:{overlap:true}});
+}
 const unchanged=(a,b)=>a.day===b.day&&a.time===b.time&&a.minutes===b.minutes;
 function byId(slots){
   const map=new Map();
@@ -68,9 +73,32 @@ export function slotCommands(before,after,ctx){
     !['cancelled','已取消','已作废'].includes(t.state)).map(t=>ref(t.id)));
   const oldTasks=new Set(before.tasks.map(t=>ref(t.id)));
   // An edited or hidden external row must not erase its original busy time.
-  const external=[...new Map([...next,...prior]).values()].filter(s=>locked(s)&&s.busy!==false);
+  const external=ctx.calendar??[...new Map([...next,...prior]).values()]
+    .filter(s=>locked(s)&&s.busy!==false).map(row=>interval(row));
   const removals=[],moves=[],inserts=[],followups=new Map();
   const allow=ctx.allowOverlap===true;
+  // Converting a block replaces the database interval, without changing
+  // the visual row. Its exact inverse must restore the former owner before
+  // the newly-created task goes to the recycle bin, all in one transaction.
+  for(const row of next.values())if(row.undoConversionId){
+    const task=ref(row.undoConversionId),receipt=ctx.conversions?.get(task);
+    const slot=saved.get(ref(row.id)),old=prior.get(row.id);
+    const original=receipt&&items.get(receipt.source),created=items.get(task);
+    const plans=state.commitments.filter(c=>c.active&&c.target===task).map(c=>c.unit+':'+c.first).sort();
+    if(!receipt||!old||!slot||locked(row)||locked(old)||!original||!created||
+       slot.id!==receipt.slot||slot.target!==task||slot.rev!==receipt.slotRev||old.taskId!==task||
+       !oldTasks.has(task)||activeTasks.has(task)||created.rev!==receipt.taskRev||created.state!=='open'||
+       original.rev!==receipt.sourceRev||row.taskId||row.target!==receipt.source||row.sourceId!==receipt.source||
+       row.date!==receipt.day||row.start!==receipt.time||interval(row).minutes!==receipt.minutes||
+       JSON.stringify(plans)!==JSON.stringify(receipt.plans)||
+       state.slots.some(s=>s.target===task&&s.id!==slot.id)||
+       state.activities?.some(a=>a.target===task)||
+       state.edges.some(e=>e.src===task||e.dst===task)||
+       state.items.some(i=>i.kind==='project'&&i.details.nextId===task))
+      throw Error('任务、来源或时段已有变化，已保留现有安排。');
+    removals.push({op:'slot',id:slot.id,rev:slot.rev,remove:true});
+    inserts.push(row);
+  }
   for(const [id,old] of prior){
     if(locked(old)||locked(next.get(id)))continue;
     const current=next.get(id),prev=saved.get(ref(id));
@@ -115,9 +143,7 @@ export function slotCommands(before,after,ctx){
   function write(action,plan){
     // External events are not persisted. Local collisions are checked again
     // by the transaction, including records outside the projected desk.
-    if(!allow&&external.some(row=>row.date===plan.day&&intersects(plan,interval(row))))
-      throw Object.assign(Error('所选时间与日历事件重叠，请调整时间或明确允许重叠。'),
-        {code:422,data:{overlap:true}});
+    if(!allow)checkCalendarSlots([plan],external);
     return add({...action,...plan,overlap:allow});
   }
   for(const action of removals)add(action);

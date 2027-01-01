@@ -31,7 +31,7 @@ const specs={
 // Items themselves always use the whole batch's affected set so implicit
 // next-step and feedback transitions cannot be omitted.
 const scopes={
-  create:[],update:[],state:[],next:[],repeat:[],milestone:[],folio:[],
+  create:[],update:[],state:[],next:[],repeat:[],milestone:[],folio:[],'home-details':[],
   'feedback-check':[],decide:[],'task-result':[],
   link:['edges'],unlink:['edges'],progress:['progress'],backfill:['progress'],
   attempt:['activities'],reading:['activities'],follow:['activities'],
@@ -108,7 +108,7 @@ function readChanges(store,options){
     const seen=new Set();
     for(const row of rows){
       if(!Object.hasOwn(scopes,row.op))return reset('opcode');
-      const global=row.op==='freeze'||row.op==='review'||row.op==='folio';
+      const global=row.op==='freeze'||row.op==='review'||row.op==='folio'||row.op==='home-details';
       if(global?row.target!==null:!affected.has(row.target))return reset('scope');
       if(!global)seen.add(row.target);
       for(const section of scopes[row.op])sections.set(section,(sections.get(section)||0)+1);

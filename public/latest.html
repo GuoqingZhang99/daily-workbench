@@ -33,6 +33,98 @@ body.personal-home .clock{color:var(--wb-fg,#374780);font-weight:600}
   body>header:has(#desk-source) #desk-source svg{display:none}
   body.personal-home>header:not(:has(#review-home)) #desk-source{grid-column:3/5}
 }
+/* The eight live layouts share one header. */
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header{
+ --hdr-bg:var(--wb-panel,#fff);--hdr-fg:var(--wb-ink,#162233);
+ --hdr-quiet:var(--wb-dim,#596477);--hdr-action:var(--wb-fg,#4a4fc1);
+ --hdr-border:color-mix(in srgb,var(--wb-stroke,#dbe1eb) 72%,transparent);
+ height:43px;min-height:43px;border-bottom:1px solid var(--hdr-border);
+ padding:5px clamp(10px,1.25vw,22px);background:var(--hdr-bg);
+ gap:10px;font-variant-numeric:tabular-nums;
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav{
+ height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(0px,.34vw,7px);
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a{
+ position:relative;font-size:13px;height:31px;font-weight:500;padding-inline:6px;max-width:93px;
+ border-radius:7px;color:var(--hdr-quiet);background:none;gap:6px;
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a small{
+ font-size:11.5px;font-weight:500;color:inherit;opacity:.67;
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a[aria-current]{
+ color:var(--hdr-action);font-weight:650;background:var(--wb-chosen,#ecedff);
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a[aria-current] small{
+ font-weight:600;opacity:1;color:inherit;
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header :is(#review-toggle,#again:not(.fresh),#review-theme,#review-surface,#live-calendar){
+ color:var(--hdr-quiet);background:none;border:0;box-shadow:none;height:30px;padding-inline:7px;
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header #review-toggle{
+ font-size:12.5px;gap:7px;padding-left:4px;
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header #again:not(.fresh){font-size:12px;gap:5px}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header #again:not(.fresh)::before{font-size:16px}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header .clock{
+ font-size:11px;color:var(--hdr-quiet);padding:0 3px;gap:6px;flex-shrink:0
+}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header .clock i{width:6px;height:6px;background:#299676}
+:root.native-current[data-workspace-pane] body:not(.workspace-active)>header :is(button,nav a):not([aria-current],:disabled):hover{
+ background:var(--wb-soft,#f1f4f8);color:var(--hdr-fg)
+}
+@media(min-width:1201px){
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a{font-size:13.5px;max-width:106px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header #live-calendar{font-size:12.5px}
+}
+@media(max-width:1050px){
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header{gap:5px;padding-inline:10px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header #review-toggle span{display:none}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a{gap:4px;padding-inline:3px}
+}
+@media(max-width:935px){
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header{
+  display:flex;flex-wrap:nowrap;gap:5px;padding-inline:8px;height:41px;min-height:41px
+ }
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav{
+  order:0;grid-area:auto;flex:1 1 auto;padding:0;min-width:0;display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,1.26fr) minmax(0,1fr);gap:1px
+ }
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a {
+  min-width:0;width:100%;max-width:none;gap:0;font-size:13px;padding:0;flex:none;letter-spacing:0
+ }
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a small{display:none}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a span{display:inline!important}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header #again:not(.fresh) span{display:none}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header #again:not(.fresh){padding-inline:4px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header .clock{display:flex;padding:0;gap:4px;margin:0}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header .clock>span{display:inline;font-size:11px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header :is(#live-calendar,#review-theme,#review-surface){padding-inline:4px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header #review-toggle{width:29px;padding:0}
+}
+@media(max-width:685px) and (min-width:546px) {
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header{padding-inline:5px;gap:3px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a{font-size:12px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header #live-calendar{font-size:0;gap:0}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header #live-calendar::after{content:"日历";font-size:12px}
+}
+@media(max-width:545px){
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header{
+  display:flex;flex-wrap:wrap;align-items:center;align-content:center;min-height:71px;height:auto;gap:1px 7px;
+  padding:2px 9px 4px
+ }
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav{order:9;flex:1 0 100%;height:31px;gap:1px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header .clock{margin-right:auto}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header .clock i{display:block}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a{font-size:12.5px;height:30px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header #live-calendar{width:auto;font-size:12px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header :is(#again,#review-toggle,#review-theme,#review-surface,#live-calendar){min-width:29px;height:30px;grid-area:auto}
+}
+@media(max-width:344px){
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header{padding-inline:4px;column-gap:3px}
+ :root.native-current[data-workspace-pane] body:not(.workspace-active)>header nav a{font-size:11px}
+}
+
 </style></head>
 <body><header>
 <div class="clock" title="试用排版使用示例数据，修改只保留在当前页面"><i></i><span>试用排版</span></div>
@@ -44,7 +136,7 @@ body.personal-home .clock{color:var(--wb-fg,#374780);font-weight:600}
 <button type="button" id="again" title="重新载入当前方案，清除本次试用改动" aria-label="刷新当前方案"><span>刷新</span></button></header>
 <script type="module">
 import './common-sidebar.js?workspace-pane';
-import {initialLayoutDay,openShortcut} from './workspace-switch.js';
+import {initialLayoutDay,openShortcut,refreshWorkspace} from './workspace-switch.js';
 import {homes as modes,layoutAtAddress} from './layout-catalog.js';
 const nav=document.querySelector('nav'),refresh=document.querySelector('#again'),frames=new Map();
 const live=document.documentElement.hasAttribute('data-live-desk');
@@ -53,6 +145,7 @@ function notice(text){
   line.className='trial-notice';line.setAttribute('role','status');line.textContent=text;
   document.querySelector('.trial-notice')?.remove();document.body.append(line);
   setTimeout(()=>line.remove(),5500);
+  return ()=>line.remove();
 }
 function onCompleted(task){
   const line=document.createElement('div');
@@ -80,7 +173,9 @@ if(live){
   // A failed connection must never fall back to an independent sample.
   document.getElementById('desk-source')?.remove();
   nav.setAttribute('aria-label','工作台排版');
-  refresh.title='重新读取当前工作台数据';refresh.setAttribute('aria-label','刷新工作台数据');
+  if(!document.body.classList.contains('workspace-active')){
+    refresh.title='刷新工作台数据';refresh.setAttribute('aria-label',refresh.title);
+  }
   refresh.onclick=()=>location.reload();
   try{
     const {openWorkbench}=await import('./desk-live.js');
@@ -136,6 +231,7 @@ if(!live){
 
 function show(){
  const key=layoutAtAddress(),[id,label]=modes.find(t=>t[0]===key&&!(key==='daily'&&versions&&!versions.daily))||modes[0];selected=id;
+ document.documentElement.classList.toggle('native-current',live);
  const title=(live?'日常工作台':'试用排版')+' · '+label;
  if(!document.body.classList.contains('workspace-active'))document.title=title;
  for(const a of nav.children)if(a.hash==='#'+id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
@@ -158,6 +254,7 @@ function show(){
 }
 refresh.onclick=async()=>{
  if(!live){frames.get(selected).contentWindow.location.reload();return}
+ if(refreshWorkspace())return;
  refresh.disabled=true;
  try{await window.workbench.reload()}catch(error){notice(error.message)}
  finally{refresh.disabled=false}

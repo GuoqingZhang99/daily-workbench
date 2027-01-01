@@ -12,7 +12,50 @@ function closed({target}){
   if(!target.open)reset(target);
 }
 
-export function placeDialog(dialog,task=false){
+// Inline details can rebuild a row and its scrollable ancestors. The caller
+// owns the record identity and supplies its replacement after the redraw.
+function scrollParents(node){
+  const parents=[];
+  for(let el=node?.parentElement;el&&el!==document.scrollingElement;el=el.parentElement){
+    const style=getComputedStyle(el);
+    if(el.scrollTop||el.scrollLeft||/auto|scroll/.test(style.overflow))
+      parents.push(el);
+  }
+  return parents;
+}
+
+export function rememberPosition(trigger){
+  if(!trigger?.isConnected||trigger.ownerDocument!==document)return ()=>false;
+  const x=scrollX,y=scrollY;
+  const saved=scrollParents(trigger).map(el=>({el,left:el.scrollLeft,top:el.scrollTop}));
+  return (target=trigger,{scroll=true}={})=>{
+    if(document.hidden||!document.hasFocus())return false;
+    const active=document.activeElement;
+    if(active!==target&&active?.matches('input,textarea,select,[contenteditable=true]'))return false;
+    const valid=target?.isConnected&&target.ownerDocument===document&&target.getClientRects().length&&
+      !target.matches(':disabled')&&!target.closest('[inert],[hidden]')&&getComputedStyle(target).visibility==='visible';
+    if(document.querySelector('dialog[open]')&&!target?.closest('dialog[open]'))return false;
+    const chain=valid?scrollParents(target):[];
+    if(scroll){
+      const remaining=new Set(chain);
+      for(const {el,left,top} of saved){
+        const next=el.isConnected?el:[...remaining].find(n=>el.id?n.id===el.id:
+          n.tagName===el.tagName&&el.classList[0]&&n.classList.contains(el.classList[0]));
+        if(!next||valid&&!remaining.has(next))continue;
+        remaining.delete(next);
+        if(next.scrollTop!==top||next.scrollLeft!==left)next.scrollTo({left,top,behavior:'instant'});
+      }
+      if(scrollX!==x||scrollY!==y)window.scrollTo({left:x,top:y,behavior:'instant'});
+    }
+    if(!valid)return false;
+    const rect=target.getBoundingClientRect();
+    if(rect.bottom<=0||rect.top>=innerHeight||rect.right<=0||rect.left>=innerWidth)return false;
+    target.focus({preventScroll:true});
+    return document.activeElement===target;
+  };
+}
+
+export function placeDialog(dialog,task=false,whole=false){
   const style=dialog.style;
   if(task&&dialog.open&&!activation?.eventPhase)return;
   reset(dialog);
@@ -26,7 +69,9 @@ export function placeDialog(dialog,task=false){
   // Chromium can snap a tap on empty space to a nearby button.
   const gap=activation.pointerType==='touch'?24:10;
   const zones=[];
-  for(const el of dialog.querySelectorAll('button,a[href],select,input,textarea,[role=button]')){
+  // A menu can leave its opener on the backdrop even over empty panel space.
+  const regions=whole?[dialog]:dialog.querySelectorAll('button,a[href],select,input,textarea,[role=button]');
+  for(const el of regions){
     const r=el.getBoundingClientRect();
     if(!r.width||!r.height||x<r.left-Math.max(0,transform.e)-gap||x>r.right-Math.min(0,transform.e)+gap)continue;
     zones.push([y-r.bottom+Math.min(0,transform.f)-gap,y-r.top+Math.max(0,transform.f)+gap]);

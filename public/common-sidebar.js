@@ -250,6 +250,11 @@ function install(){
     theme.hidden=true;theme.innerHTML=art('theme',16);
     head.querySelector('nav').after(theme);
   }
+  if(document.documentElement.hasAttribute('data-live-desk')&&!head.querySelector('#review-surface')){
+    const surface=document.createElement('button');
+    surface.id='review-surface';surface.type='button';surface.hidden=true;
+    head.querySelector('#review-theme').after(surface);
+  }
   style('workbench-theme');
   document.dispatchEvent(new Event('review:sidebar-ready'));
   import('./preview-theme.js');

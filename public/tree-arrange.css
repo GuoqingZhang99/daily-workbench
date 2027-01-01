@@ -30,6 +30,13 @@
 [data-drag-grip]::before{content:"";position:absolute;inset:6px auto auto 1px;width:8px;height:12px;background:radial-gradient(currentColor 1px,transparent 1.2px) 0 0/4px 4px}
 .action-row [data-drag-grip]{left:-8px}
 [data-desk-section-drag] [data-drag-grip]{color:#7b88a4}
+/* Keep the section handle at the start of the whole tab group. Its current
+   tab can be separated from the previous counter by less than the handle. */
+.pills{position:relative}
+.columns .pills [data-desk-section-drag]{position:static;box-shadow:inset 0 -2px var(--blue)}
+.columns .pills [data-desk-section-drag]::after{display:none}
+/* A filter on the pressed tab would move its absolute grip under the label. */
+.pills [data-desk-section-drag]:active{filter:none;opacity:.85}
 [data-desk-section-drag]:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 [draggable=true]:hover>[data-drag-grip]{color:var(--blue);opacity:1}
 .desk-pointer-drag,.desk-pointer-drag *{user-select:none;cursor:grabbing!important}

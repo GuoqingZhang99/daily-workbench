@@ -332,7 +332,10 @@ export function plannerCapacity(s,m,minute=workspaceMinute(s),day=null){
   }
   const balance=free-needed;
   const fragmented=balance>=0&&!split.length&&cannotFitTogether(durations,gaps);
-  return {scope,first,last,period,minute,free,longest,gap,gaps,remaining,coverage,allTasks:planned.concat(others),planned,tasks,
+  // A fully booked window can reach its end without losing another free
+  // minute. A week still has working hours left until its last day ends.
+  const windowEnded=last===s.today&&minute>=m.window.end;
+  return {scope,first,last,period,minute,windowEnded,free,longest,gap,gaps,remaining,coverage,allTasks:planned.concat(others),planned,tasks,
     unbooked:groups.unbooked,partial:groups.partial,covered:groups.covered,unestimated:groups.unknown,
     review,estimated,booked,minutes:needed,needed,unknown,balance,split,fragmented};
 }
@@ -384,6 +387,7 @@ const slotWrite=(candidate,existing,overlap)=>({op:'slot',...(existing?{id:exist
 const icon=(key,size=15)=>I(key,size);
 const e=s=>h(s);
 const googleName=x=>x.title.startsWith('Google 日历')?x.title:'Google 日历 · '+x.title;
+const googleTitle=x=>googleName(x).replace(/^Google 日历 · (?=\S)/,'');
 const itemName=(s,x)=>x.google?googleName(x):s.map.get(x.target)?.title||'未知安排';
 const countLabel=(local,google)=>google?'本地 '+local+' 段 · Google '+google+' 段':local+' 段';
 const googleStatus=x=>x.busy?'忙碌':'空闲';
@@ -426,17 +430,22 @@ export function calendarModel(state,v){
   return m;
 }
 const coverageLabels={unbooked:'未安排',partial:'部分安排',covered:'已覆盖',unknown:'已排，待估时'};
-function poolRow(s,m,t){
+function splitWarning(c){
+  if(!c.split.length)return '';
+  if(c.windowEnded)return '工作时段已过，需改期';
+  return c.free?'待拆分或改期，连续空档不足':'可用时段已满，需改期';
+}
+function poolRow(s,m,t,warning){
   const {booked,estimate,remaining,status,review,planned}=m.capacity.coverage.get(t.id);
   // A card always creates another booking. Only an appointment moves an existing slot.
   const length=remaining>0&&remaining<=1440?remaining:30;
   const attrs=`data-pl-task="${e(t.id)}" data-pl-minutes="${length}"`;
   const note=booked?`已排 ${booked} 分 / ${estimate?'预计 '+estimate+' 分':'未估时'}`:
-    estimate?'预计 '+poolLabel(t):'未估时';
+    estimate?'预计 '+(warning?duration(estimate):poolLabel(t)):'未估时';
   const rest=status==='partial'?'剩 '+remaining+' 分':booked?'可再排':'';
   const action=booked?'再安排':'安排';
   const marks=[m.deps.has(t.id)?'有前置':t.state==='waiting'?'等待':'',review?'需复查':''].filter(Boolean);
-  const label=[action+' '+t.title,coverageLabels[status],note,rest,...marks].filter(Boolean).join('，');
+  const label=[action+' '+t.title,coverageLabels[status],note+(warning?' · '+warning:''),rest,...marks].filter(Boolean).join('，');
   return `<div class="pl-task-row">
     <button type="button" class="pl-card" draggable="true" ${paint(m,t)} data-plan="capture" ${attrs}
       data-pl-coverage="${status}" data-pl-review="${review}" aria-label="${e(label)}">
@@ -447,6 +456,7 @@ function poolRow(s,m,t){
         ${!planned?'<span class="pl-tag">计划外</span>':''}
         <span class="pl-est">${note}${rest?' · <b>'+rest+'</b>':''}</span>
       </span>
+      ${warning?'<span class="pl-split-warning">'+warning+'</span>':''}
     </button>
     <button type="button" class="pl-pick-task" data-plan="pick-task" ${attrs} aria-label="为${e(t.title)}选时段">选时段</button>
   </div>`;
@@ -485,6 +495,7 @@ function taskCards(s,v,m,filters=poolFilters(m)){
   const [scope,label,tasks]=filters.find(([key])=>key===v.planScope)||filters[0];
   const available=query?tasks.filter(t=>(t.title+' '+owner(s,t)).toLocaleLowerCase().includes(query)):tasks;
   const grouped=new Map(),c=m.capacity;
+  const split=new Set(c.split),warning=splitWarning(c);
   let minutes=0,unknown=0;
   for(const t of available){
     const {status,remaining}=c.coverage.get(t.id);
@@ -501,7 +512,7 @@ function taskCards(s,v,m,filters=poolFilters(m)){
     const slice=section.slice(0,limit-seen);
     seen+=slice.length;
     return `<div class="pl-group-title"><span>${name}</span><b>${section.length}</b></div>
-      ${slice.map(t=>poolRow(s,m,t)).join('')}`;
+      ${slice.map(t=>poolRow(s,m,t,split.has(t)?warning:'')).join('')}`;
   }).join('');
   // Keep the selected plan's load distinct from search results and the backlog.
   const showMinutes=c.period!=='past'&&['planned','unbooked','partial'].includes(scope);
@@ -546,7 +557,7 @@ function slotBlock(s,b,m){
   if(x.google){
     const label=e(info+' · '+googleStatus(x)+' · 只读');
     return `<div class="pl-block pl-google ${b.conflict?'pl-collision':''} ${x.minutes<56?'pl-short':''}" data-pl-tone="google" style="${position}" role="note" aria-label="${label}" title="${label}">
-      <span class="pl-slot-name">${icon('lock',12)} ${e(googleName(x).replace(/^Google 日历 · (?=\S)/,''))}</span>
+      <span class="pl-slot-name">${icon('lock',12)} ${e(googleTitle(x))}</span>
       ${x.minutes>=36?'<small>'+range(x)+' · '+googleStatus(x)+'</small>':''}</div>`;
   }
   return `<button type="button" class="pl-block ${flags}" ${paint(m,item)} style="${position}" draggable="${canMove}" data-plan="edit" data-pl-id="${e(x.id)}" title="${e(info)}" aria-label="${e(week(x.day)+' '+info)}">
@@ -571,9 +582,10 @@ function dayReading(s,d,capacity){
   const text=d.overlap?'重叠'+d.overlap+'′':showBusy?scheduled:free?'余'+short(free):'无空档';
   return {caption,text};
 }
+const weekendMark=day=>[0,6].includes(new Date(day).getUTCDay())?' data-pl-weekend':'';
 function dayHeading(s,v,d,capacity){
   const {caption,text}=dayReading(s,d,capacity);
-  return `<button type="button" data-plan="date" data-pl-day="${d.day}" class="pl-day ${d.day===s.today?'pl-real':''}" aria-pressed="${d.day===v.date}" aria-label="${caption}" title="${caption}">
+  return `<button type="button" data-plan="date" data-pl-day="${d.day}"${weekendMark(d.day)} class="pl-day ${d.day===s.today?'pl-real':''}" ${d.day===s.today?'aria-current="date"':''} aria-pressed="${d.day===v.date}" aria-label="${caption}" title="${caption}">
     <span>${week(d.day)}</span><b>${Number(d.day.slice(8))}</b>
     <small class="${d.overlap?'pl-hot':''}">${text}</small>
     ${meter(d.window.busy,d.window.total)}
@@ -582,12 +594,19 @@ function dayHeading(s,v,d,capacity){
 function strip(s,v,m){
   return `<div class="pl-gridhead"><span>时段</span>${m.days.map(d=>dayHeading(s,v,d,m.capacity)).join('')}</div>`;
 }
+function allDayEvent({x}){
+  const name=googleName(x),title=googleTitle(x);
+  const status=title===(x.busy?'已占用':'空闲')?'':' · '+googleStatus(x);
+  const label=e(name+status+' · 只读');
+  const source=name===title?'':'<span class="pl-slot-source">Google 日历 · </span>';
+  return `<div class="pl-google" data-pl-tone="google" role="note" aria-label="${label}" title="${label}">${icon('lock',12)} ${source}${e(title)}${status}</div>`;
+}
 function timeline(s,v,m){
   const hours=(m.end-m.start)/60;
   const days=viewMode(v)==='day'?[m.lookup.get(v.date)]:m.days;
   const percent=n=>(n-m.start)/(m.end-m.start)*100+'%';
   const allDay=days.some(d=>d.allDay.length)?`<div class="pl-all-days"><span>全天</span>${days.map(d=>
-    `<div class="${d.day===v.date?'pl-focus':''}">${d.allDay.map(({x})=>`<div class="pl-google" data-pl-tone="google" title="${e(googleName(x))} · ${googleStatus(x)} · 只读">${icon('lock',12)} ${e(googleName(x))} · ${googleStatus(x)}</div>`).join('')}</div>`
+    `<div class="${d.day===v.date?'pl-focus':''}">${d.allDay.map(allDayEvent).join('')}</div>`
   ).join('')}</div>`:'';
   return `<div class="pl-gridbox">
     ${strip(s,v,m)}
@@ -595,7 +614,7 @@ function timeline(s,v,m){
     <div class="pl-panel-scroll" tabindex="0" role="region" aria-label="排期时间轴，可上下滚动查看日程">
       <div class="pl-grid" data-pl-start="${m.start}" data-pl-end="${m.end}" style="--hours:${hours};--pl-from:${percent(m.window.start)};--pl-to:${percent(m.window.end)}">
         <div class="pl-axis">${Array.from({length:hours},(_,i)=>'<span>'+time(m.start+i*60)+'</span>').join('')}</div>
-        ${days.map(d=>`<div class="pl-day-column ${d.day===v.date?'pl-focus':''}" data-pl-col="${d.day}">
+        ${days.map(d=>`<div class="pl-day-column ${d.day===v.date?'pl-focus':''}" data-pl-col="${d.day}"${weekendMark(d.day)}${d.day===s.today?' data-pl-today':''}>
           <button class="pl-place" type="button" data-plan="place" aria-label="在${fmt(d.day)}安排时段"></button>
           ${d.blocks.map(b=>slotBlock(s,b,m)).join('')}
         </div>`).join('')}
@@ -661,14 +680,25 @@ function balanceText(c){
   const label=c.balance<0?'超出':c.unknown?'扣除已估任务后剩余':'预计剩余';
   return `${label} <b>${duration(Math.abs(c.balance))}</b>`;
 }
+function loadMeter(c){
+  // Compare the outstanding estimates with the time still bookable. A
+  // shortfall is a fraction of demand, spare time a fraction of capacity.
+  if(!c.minutes)return '';
+  const fit=Math.min(c.free,c.minutes),difference=Math.abs(c.balance);
+  const title='待排 '+duration(c.minutes)+'，可排 '+duration(c.free);
+  return `<span class="pl-load-meter${c.balance<0?' pl-over':''}" aria-hidden="true" title="${title}">
+    <i style="flex-grow:${fit}" ${fit?'':'hidden'}></i><i style="flex-grow:${difference}" ${difference?'':'hidden'}></i>
+  </span>`;
+}
 function gapText(c){
+  if(c.windowEnded)return '工作时段已过，已无可用空档';
   const g=c.gap;
   return g?'最长空档 '+(c.scope==='day'?'':week(g.day)+' ')+windowText(g)+' · '+duration(c.longest):'已无可用空档';
 }
 function splitText(c){
   if(c.fragmented)return '空档分散，无法逐项完整排入，需拆分或改期';
   if(!c.gap)return c.split.length?c.split.length+' 项需改期':'';
-  return c.split.length?c.split.length+' 项超过最长空档，需拆分或改期':'';
+  return c.split.length?c.split.length+' 项超过最长空档':'';
 }
 function planLoad(m){
   const c=m.capacity,{name}=planPeriod(m);
@@ -686,8 +716,9 @@ function periodCapacity(s,v,m,win){
   const occupied=`${period}已排 <b>${duration(busy)}</b>`;
   const main=past?`<span>${day?'此日':'此周'}已结束</span><span>${occupied}</span>`:`
     <span class="pl-cap-free">${when}可排 <b>${duration(c.free)}</b></span>
+    ${loadMeter(c)}
     ${planLoad(m)}
-    ${c.unknown?'<span class="pl-cap-unknown">'+c.unknown+' 项待估</span>':''}
+    ${c.unknown?'<span class="pl-cap-unknown">'+c.unknown+' 项待估，未计入时长</span>':''}
     ${c.minutes?'<span class="pl-cap-balance'+(c.balance<0?' pl-hot':'')+'">'+balanceText(c)+'</span>':''}`;
   const partial=s.plannerCalendar&&(day?[selected]:m.days).some(d=>outsideCalendar(s,d.day));
   const localOnly=['loading','failed'].includes(v.google?.mode);
@@ -766,7 +797,7 @@ function scheduleHeader(s,v,m,mode,tools){
         ${icon('menu',15)}<span>待排 ${n}</span>
         <span class="pl-fold-summary" ${v.planFolded?'':'hidden'}>${m.capacity.period==='past'?'已结束':'可排 '+duration(m.capacity.free)}</span>
       </button>
-      <button type="button" data-plan="dock" data-ap-dock title="${dock}" aria-label="${dock}" aria-pressed="${dockLeft(s,v)}">${icon('layout',16)}</button>
+      <button type="button" data-plan="dock" title="${dock}" aria-label="${dock}" aria-pressed="${dockLeft(s,v)}">${icon('layout',16)}</button>
     </div>`:''}
   </div>`;
 }
@@ -796,8 +827,8 @@ export function planner(s,v,prepared){
         ${conflictPanel(s,v,m)}
         ${content}
       </div>
-      ${tools?`<aside class="pl-inspector ap-side" aria-label="排期与待排任务">
-        <div class="pl-cap-shell ap-cap">${capacity(s,v,m)}</div>
+      ${tools?`<aside class="pl-inspector" aria-label="排期与待排任务">
+        <div class="pl-cap-shell">${capacity(s,v,m)}</div>
         ${drawer(s,v,m)}
         <button type="button" class="pl-drawer-veil" data-plan="close-pool" aria-label="收起任务面板" tabindex="-1" hidden></button>
       </aside>`:''}
@@ -853,9 +884,11 @@ export function calendarSlotPreview(s,candidate,prev=null,
   const unchanged=!!prev&&!moving&&prev.time===candidate.time&&prev.minutes===candidate.minutes;
   const alongside=!prev&&!duplicate&&overlaps.length>0&&!overlaps.some(({slot})=>slot.google||slot.target===item.id)&&
     (anchor?anchor.day===candidate.day&&anchor.time===candidate.time&&overlaps.some(({slot})=>slot.id===anchor.id):parallel===true);
+  // Busy-only reads can use different IDs from the event list. Approval
+  // covers the displayed external intervals, including each affected row.
   const key=JSON.stringify([item.id,candidate.day,scope,movePlan,
     rows.map(({original,next})=>[original?.id,original?.rev,next.time,next.minutes]),
-    overlaps.map(({slot:x,from})=>[from,x.id,x.time,x.minutes,!!x.google])]);
+    overlaps.map(({slot:x,from})=>[from,x.google?null:x.id,x.time,x.minutes,!!x.google])]);
   return {rows,overlaps,movePlan,duplicate,unchanged,parallel:alongside,key,after,capacity};
 }
 
@@ -941,13 +974,14 @@ const calendarNotes={
 
 // Supplemental reads are scoped to this dialog and never request titles.
 // A stale response cannot change a newer date, another preview or the grid.
-function calendarReader(app,s,v,refresh){
+export function calendarReader(app,s,v,refresh){
   let extra;
-  return day=>{
+  function layerFor(day){
     if(!dateOK(day))return {mode:'invalid'};
     if(s.demo||s.example)return {mode:'demo'};
     const current=v.google;
     try{if(localStorage.getItem(calendarSetting(s))==='off')return {mode:'hidden'}}catch{}
+    if(extra?.source===current&&includesDate(extra?.layer,day))return extra.layer;
     if(['off','hidden','failed'].includes(current?.mode)||includesDate(current,day))return current;
     if(!app.api)return {mode:'off'};
     const week=monday(day);
@@ -960,7 +994,24 @@ function calendarReader(app,s,v,refresh){
       });
     }
     return extra.layer;
-  };
+  }
+  function get(day){
+    const layer=layerFor(day);
+    const mode=includesDate(layer,day)?'live':layer?.mode==='live'?'unavailable':layer?.mode||'off';
+    return {mode,google:mode==='live'?layer:null};
+  }
+  async function recheck(day){
+    const source=v.google,prior=extra;
+    const layer=await readCalendar(app,{date:day,gReload:true,gShowTitle:false},s);
+    if(app.v!==v||v.google!==source||extra!==prior)return false;
+    if(!includesDate(layer,day)||!Array.isArray(layer.events))
+      throw Error('Google 日历暂时无法复查，未保存。请稍后重试。');
+    // Reuse this reading in the open form, without replacing the titled
+    // calendar in the background or changing a user's selected date.
+    extra={week:monday(day),source,layer};
+    return true;
+  }
+  return {get,recheck};
 }
 
 // All calendar entry points resolve the current IDs and share this preview.
@@ -1035,16 +1086,30 @@ function editSlot(app,s,v,m,{item=null,prev=null,anchor=null,date=prev?.day||v.d
     </div>`;
   let shown,submitting=false;
   app.editor.show(caption,formHTML,async()=>{
-    commitVersion(app,s);
-    const {candidate,plan,key,mode}=read();
     if(submitting)return false;
-    if(key!==shown||mode==='loading'){
+    commitVersion(app,s);
+    const initial=read(),{candidate,key,mode}=initial,allowed=overlap.checked;
+    const changed=()=>{
       update();
       throw Error('日历忙闲或时段已有变化，请检查最新预览后再确认。');
-    }
-    const actions=commandsForPreview(plan,input('overlap').checked);
+    };
+    if(!key||key!==shown||mode==='loading')changed();
     submitting=true;
-    try{await app.execute(actions,s.version)}
+    try{
+      let plan=initial.plan;
+      if(mode==='live'){
+        status.hidden=false;
+        status.textContent='正在复查 Google 日历忙闲…';
+        q('.pl-clear')?.remove();
+        const checked=await calendar.recheck(candidate.day);
+        if(!activeForm())return false;
+        commitVersion(app,s);
+        const latest=read();
+        if(!checked||key!==shown||key!==latest.key||allowed!==overlap.checked)changed();
+        plan=latest.plan;
+      }
+      await app.execute(commandsForPreview(plan,allowed),s.version);
+    }
     finally{submitting=false}
     if(app.v===v&&v.name==='calendar'&&v.date!==candidate.day){
       v.date=candidate.day;
@@ -1057,8 +1122,9 @@ function editSlot(app,s,v,m,{item=null,prev=null,anchor=null,date=prev?.day||v.d
   const overlap=input('overlap'),submit=q('[type=submit]'),picker=q('[data-plan=gap]');
   const approval=q('.pl-allow');
   q('.modal-foot').prepend(approval);
-  const calendarFor=calendarReader(app,base,v,day=>{
-    if(form.isConnected&&form.closest('dialog')?.open&&dateOK(input('day').value)&&monday(input('day').value)===monday(day))update(automatic);
+  const activeForm=()=>app.v===v&&form.isConnected&&form.closest('dialog')?.open;
+  const calendar=calendarReader(app,base,v,day=>{
+    if(activeForm()&&dateOK(input('day').value)&&monday(input('day').value)===monday(day))update(automatic);
   });
   function read(recommend=false){
     const day=input('day').value,minutes=input('minutes').valueAsNumber;
@@ -1068,9 +1134,8 @@ function editSlot(app,s,v,m,{item=null,prev=null,anchor=null,date=prev?.day||v.d
       scope.closest('label').hidden=!visible;
       if(!visible)scope.value='slot';
     }
-    const google=calendarFor(day);
-    const mode=includesDate(google,day)?'live':google?.mode==='live'?'unavailable':google?.mode||'off';
-    const context=mode==='live'?plannerContext(base,google):base;
+    const {mode,google}=calendar.get(day);
+    const context=plannerContext(base,google);
     const window=windowOf(v,s);
     const range=scheduleRange(window,day,s.today,day===s.today?workspaceMinute(s):0);
     const slots=occupied(context).filter(x=>x.day===day&&x.id!==prev?.id);
@@ -1120,6 +1185,11 @@ function editSlot(app,s,v,m,{item=null,prev=null,anchor=null,date=prev?.day||v.d
     update(name!=='overlap');
   };
   form.onchange=()=>update();
+  form.addEventListener('desk:submit-end',()=>{
+    if(!activeForm())return;
+    update();
+    if(!q('.form-error')?.hidden)q('.pl-clear')?.remove();
+  });
   q('.pl-editor').addEventListener('desk:calendar',()=>update(automatic));
   form.querySelectorAll('[data-plan="length"]').forEach(b=>b.onclick=()=>{
     chosenLength=true;
@@ -1139,14 +1209,9 @@ function editSlot(app,s,v,m,{item=null,prev=null,anchor=null,date=prev?.day||v.d
 }
 
 
-// Only share the readings needed by a presentation layer, never the editor,
-// the workspace or its write methods.
-function capacityReading(c){
-  return c&&{free:c.free,minutes:c.minutes,split:c.split.map(t=>t.id)};
-}
-// The last booking can end while free time is unchanged. Refresh review cards
-// without touching the search, draft hours, active drag or scroll position.
-function refreshReviewCards(root,s,v,m){
+// The last booking or working window can end while free time is unchanged.
+// Keep the search, draft hours, active drag and list position intact.
+function refreshPoolCards(root,s,v,m){
   const results=root.querySelector('.pl-results');
   if(!results||!root.isConnected)return;
   const list=results.querySelector('.pl-cards'),scroll=list.scrollTop,focus=document.activeElement;
@@ -1167,12 +1232,13 @@ function updateCapacity(root,s,m,minute,v){
     button.textContent=c.review.length+' 项需复查';
     find('.pl-scope option[value="review"]').textContent='需复查 · '+c.review.length;
   }
-  if(c.allTasks.some(t=>c.coverage.get(t.id).review!==prior.coverage.get(t.id).review)){
-    const refresh=()=>refreshReviewCards(root,s,v,m);
+  if(c.split.length!==prior.split.length||splitWarning(c)!==splitWarning(prior)||
+     c.allTasks.some(t=>c.coverage.get(t.id).review!==prior.coverage.get(t.id).review)){
+    const refresh=()=>refreshPoolCards(root,s,v,m);
     if(root.classList.contains('pl-dragging'))root.addEventListener('planner:dragend',refresh,{once:true});
     else refresh();
   }
-  if(c.free===prior.free)return;
+  if(c.free===prior.free&&c.windowEnded===prior.windowEnded)return;
   find('.pl-cap-free b').textContent=duration(c.free);
   const folded=find('.pl-fold-summary');
   if(folded)folded.textContent='可排 '+duration(c.free);
@@ -1180,6 +1246,7 @@ function updateCapacity(root,s,m,minute,v){
   find('.pl-cap-split').textContent=splitText(c);
   const balance=find('.pl-cap-balance');
   if(balance){
+    find('.pl-load-meter').outerHTML=loadMeter(c);
     balance.classList.toggle('pl-hot',c.balance<0);
     balance.innerHTML=balanceText(c);
   }
@@ -1189,7 +1256,6 @@ function updateCapacity(root,s,m,minute,v){
     day.title=caption;day.setAttribute('aria-label',caption);
     day.querySelector('small').textContent=text;
   }
-  root.dispatchEvent(new CustomEvent('desk:planner-capacity',{detail:capacityReading(c)}));
 }
 
 // Use the rendered scale for hit areas, never for occupancy or saved times.
@@ -1325,7 +1391,7 @@ export function bindPlanner(app,desk){
   const layout=find('.pl-layout'),toggle=find('[data-plan="drawer"]'),veil=find('.pl-drawer-veil');
   const rerender=()=>app.refresh().catch(err=>app.toast(err.message));
   const redraw=()=>app.render();
-  const list=find('.pl-list'),autoDrawer=v.planFolded===undefined;
+  const list=find('.pl-list');
   let compact=false;
   function drawerOpen(open,restore=false){
     if(!pool)return;
@@ -1462,15 +1528,28 @@ export function bindPlanner(app,desk){
   };
   if(windowForm){
     const draft=()=>Object.fromEntries(new FormData(windowForm));
-    windowForm.oninput=windowForm.onchange=()=>{v.planWindowDraft=draft()};
+    const status=windowForm.querySelector('[role=status]'),hint=status.textContent;
+    function readWindow({from,until,step}){
+      if(!validTime(from)||!validTime(until))return null;
+      const start=mins(from),end=mins(until)||1440;
+      return start<end?{start,end,step:Number(step)}:null;
+    }
+    windowForm.oninput=windowForm.onchange=()=>{
+      v.planWindowDraft=draft();
+      if(status.classList.contains('pl-hot')&&readWindow(v.planWindowDraft)){
+        status.classList.remove('pl-hot');
+        status.textContent=hint;
+      }
+    };
     windowForm.onsubmit=ev=>{
       ev.preventDefault();
-      const data=draft(),start=mins(data.from),end=mins(data.until)||1440;
-      if(!Number.isInteger(start)||start>=end){
-        windowForm.querySelector('[role=status]').textContent='结束时间应晚于开始时间。跨日时请以 00:00 作为当天结束。';
+      const value=readWindow(draft());
+      if(!value){
+        status.classList.add('pl-hot');
+        status.textContent='结束时间应晚于开始时间。跨日时请以 00:00 作为当天结束。';
         return;
       }
-      applyWindow({start,end,step:Number(data.step)});
+      applyWindow(value);
     };
   }
   const point=(event,col,offset=0,last=null,origin=0)=>{
@@ -1659,8 +1738,6 @@ export function bindPlanner(app,desk){
     const date=col.dataset.plCol;
     editSlot(app,latest,v,m,{item:d.item,prev:d.prev,date,at:time(span.start),length:span.end-span.start});
   };
-  root.dispatchEvent(new CustomEvent('desk:planner-mounted',{bubbles:true,
-    detail:{autoDrawer,capacity:capacityReading(m.capacity)}}));
 }
 
 // Keep the line visible on occupied slots without striking through their text.

@@ -124,7 +124,8 @@ main.compact{--row:29px;--event:33px;--scale:13px}
 .project-row{min-height:calc(var(--row) + 1px);grid-template-columns:35% minmax(0,1fr) 19%}
 .p-title{gap:7px;font-size:12.5px}
 .p-title .project-color{width:8px;height:8px;border-radius:3px}
-.p-title b{font-weight:560}
+.p-title b{font-weight:560;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.project-row .next span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .next{font-size:12px;color:#56637d;gap:4px}
 .next svg{color:#8a95a8}
 .p-meter{gap:7px;font-size:11.5px;color:#5a6980;white-space:nowrap;padding-inline:2px}
@@ -185,6 +186,15 @@ main.compact{--row:29px;--event:33px;--scale:13px}
 .statline .bar{min-width:42px}
 .actions{gap:8px;margin:12px 0;flex-wrap:wrap}
 .actions .btn:not(.primary){min-height:30px}
+/* A landscape detail may only have the space below the opening tap.
+   Keep the primary actions in that space without moving the dialog. */
+@media (max-height:480px){
+ #detail:has(.statline .status-select)>header{padding-block:3px}
+ #detail .panel-inner:has(.statline .status-select){padding:5px 12px 10px}
+ #detail .panel-inner:has(.statline .status-select) h3{margin:1px 0;font-size:15px;line-height:1.3}
+ #detail .statline:has(.status-select){gap:4px 8px;margin:3px 0}
+ #detail .panel-inner:has(.statline .status-select) .actions{margin:5px 0}
+}
 .crumbs{color:var(--muted);font-size:12px;gap:3px;flex-wrap:wrap}
 .sublink,.crumbs button{padding:4px 3px;color:var(--blue)}
 .sublink{margin-right:7px}
@@ -196,13 +206,25 @@ main.compact{--row:29px;--event:33px;--scale:13px}
 .panel-inner label{display:block;color:var(--muted);font-size:12px;margin:10px 0 4px;min-width:0}
 .panel-inner input,.panel-inner select:not(.status-select),.panel-inner textarea{width:100%;font-size:13px;min-height:34px;border:1px solid #ced5e1;border-radius:6px;padding:6px 9px;display:block;color:var(--ink);background:white;margin-top:5px}
 .panel-inner textarea{resize:vertical}
-.panel-inner .status-select{background:var(--pale);color:var(--blue-dark);border:0;border-radius:5px;min-height:26px;font-size:12px;padding:2px 4px}
+.panel-inner .status-select{background:var(--pale);color:var(--blue-dark);border:0;border-radius:5px;min-height:26px;font-size:12px;padding:2px 4px;width:76px;justify-content:space-between;white-space:nowrap}
 .panel-inner .status-select[data-value="进行中"],.panel-inner .status-select[data-value="完成"]{background:#e5f6ef;color:#156452}
 .panel-inner .status-select[data-value="等待"]{background:#fff1dc;color:#92510b}
 .state-menu{display:grid;gap:4px;margin:13px 0}
-.state-menu button{justify-content:space-between;min-height:31px}
+.state-menu button{justify-content:space-between;min-height:31px;scroll-margin-block-start:54px}
 .state-menu button[aria-pressed=true]{background:var(--pale);color:var(--blue-dark)}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.panel-inner .daily-booked{grid-template-columns:minmax(0,1.36fr) minmax(0,1fr) minmax(0,1fr)}
+.panel-inner [name=minutes]:disabled{background:var(--faint);color:var(--muted)}
+.panel-inner [data-time-note]:not([hidden]){display:block;color:var(--wb-warm,#94500a);margin-top:5px;font-size:12px}
+.panel-inner :is(input,textarea,select){min-width:0}
+.panel-inner [data-form][inert]{opacity:.75}
+@media(max-width:460px){
+ .panel-inner .daily-booked{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+ .panel-inner .daily-booked label:first-child{grid-column:1/-1}
+}
+@media(max-width:320px){
+ .panel-inner .pair{grid-template-columns:minmax(0,1fr);gap:0}
+}
 #detail footer{justify-content:flex-end;gap:10px;margin-top:15px}
 .panel-inner blockquote{border-left:3px solid var(--blue);background:var(--faint);padding:10px}
 #detail.drawer{position:fixed;inset:0 auto 0 0;margin:0;width:266px;height:100%;max-height:none;border-radius:0}
@@ -379,8 +401,824 @@ main.compact{--row:29px;--event:33px;--scale:13px}
 .event.focusing .event-info{border-color:#218260;color:#0c6650;background:#e4f5ec}
 .daily-watch{white-space:nowrap;font-variant-numeric:tabular-nums}
 .event .daily-watch b{font:inherit}
+.daily-lanes{display:grid;margin-left:auto;flex:none}
+.event.focusing .daily-length{display:none}
+#schedule>.daily-temporary{margin-top:4px}
+#schedule .daily-timing{display:grid;min-width:0;text-align:left}
+#schedule .daily-reference{margin:0;overflow-wrap:anywhere}
+#schedule .daily-reference:empty{display:none}
+.native-daily #app #schedule .event.daily-separate .event-info{
+  border-color:var(--nd-edge);color:var(--nd-text);background:var(--nd-shade)
+}
+.native-daily #app #schedule .event.daily-separate .daily-watch{color:var(--nd-sub)}
 @media(max-width:385px){.task{grid-template-columns:18px minmax(0,1fr) 20% 36px 45px;gap:2px}.task .project-key span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 /* Night: an unfinished track stays darker than its finished part. */
 :root[data-wb-surface=dark] .bar{background:color-mix(in srgb,var(--tone) 16%,var(--wb-stroke))}
 :root[data-wb-surface=dark] .p-title i.project-color{background:var(--t)!important}
 :root[data-wb-surface=dark] .task .check:not(.yes){background:transparent!important;border-color:#8292aa}
+
+/* Shared typography and controls in the three native layout frames. */
+html:is(.native-atlas,.native-digest,.native-daily) {
+ --n-ink:#172034;--n-sub:#536179;--n-muted:#66738a;--n-stroke:#e0e5ed;
+ --n-faint:#f5f7fa;--n-paper:#fff;--n-card:#fff;--n-hover:#f3f6fc;
+ --n-accent:var(--wb-fg,#484ebe);--n-tint:color-mix(in srgb,var(--n-accent) 8%,var(--n-paper));
+ --n-solid:var(--wb-solid,#5054cd);
+ --n-good:#12715e;--n-bad:#b43a38;--n-warn:#95550c;--n-pad:clamp(18px,2.45vw,43px);
+ --ink:var(--n-ink);--sub:var(--n-sub);--muted:var(--n-sub);--line:var(--n-stroke);--fine:#ebeff5;
+ --accent:var(--n-solid);--blue:var(--n-solid);--blue-dark:var(--n-accent);
+ --soft:var(--n-tint);--pale:var(--n-tint);--faint:var(--n-faint);--fog:var(--n-faint);
+ --green:var(--n-good);--red:var(--n-bad);--bad:var(--n-bad);--pad:var(--n-pad);
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+ font-variant-numeric:tabular-nums;color:var(--n-ink);
+}
+html:is(.native-atlas,.native-digest,.native-daily)[data-wb-surface="dark"] {
+ --n-ink:#eef0f6;--n-sub:#bcc5d4;--n-muted:#9faec2;--n-stroke:#354052;
+ --n-faint:#222b38;--n-paper:var(--wb-base,#15191f);--n-card:var(--wb-panel,#20262f);--n-hover:#2a3344;
+ --n-accent:var(--wb-night,#b5bcff);--n-tint:color-mix(in srgb,var(--n-accent) 16%,var(--n-paper));
+ --n-good:#77d5bb;--n-bad:#ffa4a2;--n-warn:#efc17c;--fine:#2b3443;
+}
+@media(max-width:950px){
+ html:is(.native-atlas,.native-digest,.native-daily){--n-pad:clamp(14px,2vw,22px)}
+}
+@media(max-width:560px){
+ html:is(.native-atlas,.native-digest,.native-daily){--n-pad:12px}
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) {
+ border-bottom:1px solid var(--n-stroke);background:var(--n-paper);height:44px;
+ padding-inline:var(--n-pad);color:var(--n-ink);
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs{gap:4px}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs button[data-shortcut]{
+ color:var(--n-sub);gap:7px;border-radius:7px;font-size:13.25px;min-height:31px;
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs button[aria-current]{
+ color:var(--n-accent);background:var(--n-tint);font-weight:600
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) button:is(.template-toggle,.search,.assistant,.soft){border-radius:7px;}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .search{
+ min-height:30px;padding-inline:10px;color:var(--n-muted);font-size:12.5px;
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .search kbd{font-family:inherit;font-size:11px;line-height:1.5;color:var(--n-muted)}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) :is(.assistant,.soft){
+ font-size:12.5px;font-weight:550;gap:6px;min-height:30px;padding-inline:9px;background:var(--n-tint);color:var(--n-accent)
+}
+@media(min-width:950px){
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .search {
+   border:1px solid color-mix(in srgb,var(--n-stroke) 76%,transparent);background:var(--n-faint);
+   min-width:220px;width:clamp(250px,23vw,390px);justify-content:flex-start;gap:8px
+ }
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .search kbd{margin-left:auto;font-family:inherit;font-size:11px}
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line){
+ display:flex;align-items:center;min-height:32px;gap:6px;margin:13px 0 10px;padding:0;
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line)>h1{
+ font-size:24px;letter-spacing:0;font-weight:680;line-height:1.25;margin:0 6px 0 0;color:var(--n-ink)
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title>span,main>.title-line>.current){
+ font-size:13.25px;font-weight:450;color:var(--n-sub);margin-right:4px
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line) :is(.tools,.headline-tools){gap:7px}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line) :is(.bordered,.headline-tools .ic){
+ width:32px;height:32px;border:1px solid var(--n-stroke);border-radius:8px;color:var(--n-sub);
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line) :is(.solid,.primary){
+ min-height:32px;padding-inline:13px;border-radius:8px;gap:6px;font-size:13px;font-weight:600;color:#fff;
+ background:var(--n-solid);box-shadow:0 1px 2px #171f3520;flex-shrink:0
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line) :is(.solid,.primary):hover{
+ filter:brightness(.96)
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week{
+ min-width:0;gap:4px;border:1px solid color-mix(in srgb,var(--n-stroke) 72%,transparent);
+ border-radius:11px;background:var(--n-faint);padding:4px;margin-inline:0;
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week button{
+ min-height:40px;padding:4px 3px;gap:6px;border-radius:8px;font-size:12.5px;color:var(--n-sub);
+ font-weight:450;transition:background-color 120ms,color 120ms
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week button:not([aria-pressed=true]):hover{
+ background:var(--n-paper);color:var(--n-ink)
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week button b{
+ font-size:17px;line-height:1.12;color:var(--n-ink);font-weight:600
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week button[aria-pressed=true]{
+ color:white;background:var(--n-solid);box-shadow:0 1px 3px #19265a26,0 1px 0 #ffffff14 inset;
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week button[aria-pressed=true] :is(b,span,small){color:#fff}
+html.native-digest #surface>.week button{padding-bottom:10px;gap:7px}
+html.native-digest #surface>.week button>.marks{bottom:6px;gap:3px}
+html.native-digest #surface>.week button>.marks i{width:4px;height:4px}
+html.native-daily #app main>.week button{gap:2px;min-height:44px}
+html.native-daily #app main>.week button div{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px}
+html.native-daily #app main>.week button small{font-size:11.5px;line-height:1.25;color:var(--n-sub)}
+html.native-daily #app main>.week button[aria-pressed=true] small{color:#fff}
+@media(min-width:720px){
+ html.native-daily #app main>.week button small{display:inline}
+ html.native-daily #app main>.week button>.density{display:none}
+}
+@media(max-width:900px){
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs{gap:1px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs button[data-shortcut]{font-size:13px;gap:5px;padding-inline:7px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .search{padding-inline:5px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line){margin:13px 0 10px}
+}
+@media(max-width:719px){
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week{gap:2px;padding:3px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week button{flex-direction:column;gap:2px;min-height:51px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,main)>.week button b{font-size:15px}
+ html.native-daily #app main>.week button{min-height:53px;padding:3px 0 10px}
+ html.native-daily #app main>.week button div{flex-direction:column;gap:2px}
+ html.native-daily #app main>.week button small{display:none}
+ html.native-digest #surface>.week button{padding:2px 0 11px;min-height:53px;gap:2px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell){height:43px;padding-inline:10px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line)>h1{font-size:22px;margin-right:3px}
+}
+@media(max-width:560px){
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell){gap:3px;padding-inline:7px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs button[data-shortcut]{padding-inline:6px;gap:3px;font-size:12.5px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) button:is(.search,.assistant,.soft){min-width:26px;padding-inline:5px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line){margin:9px 0 8px;min-height:31px;gap:2px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title>span,main>.title-line>.current){font-size:12px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line) :is(.solid,.primary){padding-inline:8px;min-width:31px;min-height:31px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line) :is(.tools,.headline-tools){gap:4px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line) :is(.bordered,.headline-tools .ic){width:29px;height:29px}
+}
+@media(max-width:380px){
+ html:is(.native-atlas,.native-digest,.native-daily){--n-pad:10px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs button[data-shortcut]{padding-inline:4px;font-size:12px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line)>h1{font-size:19px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title>span,main>.title-line>.current){font-size:11px;margin-right:1px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) button:is(.template-toggle,.search,.assistant,.soft){padding-inline:2px;min-width:22px;width:24px}
+}
+@media(prefers-reduced-motion:reduce){:is(.native-atlas,.native-digest,.native-daily) *{transition:none!important;animation-duration:1ms!important}}
+/* Narrow panes use the native glyph variants. Reserve the full hit area. */
+@media(max-width:660px){
+ html.native-daily #app>.shell .head-tools .soft,
+ html.native-daily #app>.shell .head-tools .search{
+  font-size:0;line-height:0;gap:0;width:30px;height:32px;min-width:30px;padding:0;overflow:hidden;flex:none
+ }
+ html.native-daily #app>.shell .head-tools{gap:4px;min-width:0}
+ html.native-daily #app>.shell .head-tools :is(.search span,kbd){display:none}
+ html.native-daily #app>.shell .head-tools .search{justify-content:center}
+ html:is(.native-atlas,.native-digest) #top :is(.assistant,.search){min-width:29px;min-height:31px;padding:0;justify-content:center}
+ html:is(.native-atlas,.native-digest) #top :is(.assistant,.search) :is(span,kbd){display:none}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface .day-title,main>.title-line)>:is(h1,span,.current){white-space:nowrap;max-width:none}
+}
+@media(max-width:440px){
+ html.native-daily #app main>.title-line .headline-tools .primary{
+   padding:0;gap:0;font-size:0;line-height:0;justify-content:center;width:31px;overflow:hidden
+ }
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs button[data-shortcut]{min-height:30px;min-width:0;flex:0 0 auto}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) :is(.mobile-top,.head-tools,.template-tabs){gap:1px}
+ html:is(.native-atlas,.native-digest) #top .search {width:29px;flex:none}
+}
+@media(max-width:360px){
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs button[data-shortcut]{font-size:12px;padding-inline:4px;white-space:nowrap}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell){gap:1px;padding-inline:5px}
+ html.native-daily #app>.shell .head-tools :is(.search,.soft),
+ html:is(.native-atlas,.native-digest) #top :is(.assistant,.search){min-width:24px;width:24px;min-height:28px}
+ html:is(.native-atlas,.native-digest) #surface>.day-title :is([data-key=prev],[data-key=next]){width:22px}
+ html:is(.native-atlas,.native-digest) #surface>.day-title span{max-width:none;white-space:nowrap}
+}
+@media(max-width:320px){
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-tabs button[data-shortcut]{font-size:11.5px;padding-inline:3px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#top,.shell) .template-toggle{min-width:24px;width:24px;margin-left:0}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line){display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;row-gap:0}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title,main> .title-line)>h1{grid-area:1/1;line-height:1.2}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface> .day-title>span,main>.title-line>.current){grid-area:2/1;margin:0;font-size:11px;line-height:1.45}
+ html:is(.native-atlas,.native-digest) #surface>.day-title{grid-template-columns:minmax(0,1fr) auto auto auto auto}
+ html:is(.native-atlas,.native-digest) #surface>.day-title>button{grid-row:1/3;padding-inline:2px}
+ html:is(.native-atlas,.native-digest) #surface>.day-title>.tools{grid-area:1/5/3/6}
+ html.native-daily #app main>.title-line>.step{grid-area:1/2/3/3}
+ html.native-daily #app main>.title-line>.headline-tools{grid-area:1/3/3/4}
+ html.native-daily #app main>.title-line>.step button{padding:2px}
+}
+/* Date deliberately has much less weight than the day's work. */
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,#app main)>.week[role] button[aria-pressed=true],
+html.native-daily #app main>.week button[aria-pressed=true]{
+ background:var(--n-paper)!important;
+ box-shadow:0 1px 4px rgb(17 37 76 / .09),inset 0 0 0 1px color-mix(in srgb,var(--n-accent) 24%,var(--n-stroke));color:var(--n-accent)!important;
+}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,#app main)>.week button[aria-pressed=true] :is(b,span,small){color:var(--n-accent)!important}
+html.native-digest #surface .week button[aria-pressed=true] .marks .dot,html.native-daily #app main .week button[aria-pressed=true] .density i{background:var(--n-accent)}
+html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,#app main)>.week button[aria-pressed=true]::before{
+ position:absolute;content:"";background:var(--n-accent);height:3px;left:calc(50% - 14px);width:28px;
+ bottom:-1px;border-radius:3px 3px 1px 1px;pointer-events:none
+}
+html.native-atlas #surface .week button .na-daily-none{display:none}
+html.native-atlas #surface .week button .marks:has(.na-daily-none){margin:0}
+html.native-digest #surface .week[role] button{min-height:41px}
+@media(max-width:719px){
+ html.native-digest #surface .week[role] button{min-height:54px}
+ html:is(.native-atlas,.native-digest,.native-daily) :is(#surface,#app main)>.week button[aria-pressed=true]::before{height:2px;left:25%;width:50%}
+}
+
+/* The original daily layout keeps its date, two columns, drag targets and
+   per-user section order. A single selection runs from the queue to the agenda. */
+.native-daily #app main{
+  --nd-text:var(--n-ink,var(--ink));--nd-sub:var(--n-sub,var(--muted));--nd-soft:var(--n-muted,var(--muted));
+  --nd-line:var(--n-stroke,var(--line));--nd-fine:var(--n-faint,var(--fine));
+  --nd-accent:var(--n-accent,var(--blue));--nd-tint:var(--n-tint,var(--pale));--nd-paper:var(--n-paper,#fff);
+  --nd-hover:var(--n-hover,var(--pale));--nd-ok:var(--n-good,#08765a);--nd-warn:var(--n-warn,#995408);
+  --nd-shade:color-mix(in srgb,var(--nd-accent) 6%,var(--nd-paper));
+  --nd-edge:color-mix(in srgb,var(--nd-accent) 18%,var(--nd-line));
+  --row:44px;--scale:14px;--event:47px;
+  color:var(--nd-text);line-break:strict;
+}
+.native-daily #app main.compact{--row:33px;--scale:13.5px;--event:38px}
+.native-daily #app main .split{
+  grid-template-columns:minmax(0,1.58fr) minmax(0,1fr);
+  --gutter:clamp(16px,2.2vw,36px);gap:var(--gutter);margin-top:17px
+}
+.native-daily #app .split .left,.native-daily #app .split .right{gap:20px}
+.native-daily #app .split .right{padding-left:var(--gutter);border-color:var(--nd-line)}
+.native-daily #app .split .sec,.native-daily #app .split .filter{min-height:36px;border-color:var(--nd-line)}
+.native-daily #app .split .sec h2{font-size:15.5px;font-weight:630;color:var(--nd-text)}
+.native-daily #app .split .sec .text,.native-daily #app .split .google,.native-daily #app .split .arrange select{
+  font-size:12.5px;color:var(--nd-sub)
+}
+.native-daily #app .split .arrange{gap:6px;color:var(--nd-sub)}
+.native-daily #app .split .arrange select{cursor:pointer;background:transparent;padding-block:5px}
+.native-daily #app .split .filter{gap:16px}
+.native-daily #app .split .filter>button{font-size:14px;gap:6px;color:var(--nd-sub);font-weight:560;min-height:36px}
+.native-daily #app .split .filter>button[aria-pressed=true]{color:var(--nd-accent);border-color:var(--nd-accent);font-weight:650}
+.native-daily #app .split .sec>small,.native-daily #app .split .filter>button small{
+  background:transparent!important;color:var(--nd-soft);font-weight:480;font-size:12.5px;min-width:0;padding:0
+}
+.native-daily #app .split .filter>button[aria-pressed=true] small{color:inherit}
+.native-daily #app .split button:not(:disabled):hover{cursor:pointer}
+.native-daily #app #work{container-type:inline-size;min-width:0}
+.native-daily #app .nd-execution{margin:10px 0 5px;min-width:0}
+.native-daily #app .nd-execution *{min-width:0}
+.native-daily #app .nd-execution [hidden]{display:none!important}
+.native-daily #app .nd-execution button{font-size:13px;border-radius:6px;gap:5px;line-height:1.38;min-height:28px;padding:3px 6px}
+.native-daily #app .nd-execution button:not(:disabled):hover{background:var(--nd-hover);color:var(--nd-accent)}
+.native-daily #app .nd-execution button:disabled{opacity:.42;cursor:default}
+.native-daily #app .nd-execution .nd-sub,.native-daily #app .nd-execution .nd-main,.native-daily #app .nd-execution .nd-start{
+  font-weight:570;min-height:31px;padding:5px 10px;white-space:nowrap
+}
+.native-daily #app .nd-execution .nd-sub{border:1px solid var(--nd-line);background:var(--nd-paper);color:var(--nd-text)}
+.native-daily #app .nd-execution .nd-start,.native-daily #app .nd-execution .nd-main{
+  background:var(--n-solid,var(--blue));color:#fff!important;border:1px solid transparent
+}
+.native-daily #app .nd-execution :is(.nd-main,.nd-start):not(:disabled):hover{
+  color:#fff;background:var(--n-solid,var(--blue));filter:brightness(1.09)
+}
+.native-daily #app .nd-execution :is(.nd-main,.nd-start):focus-visible{outline-color:var(--n-on-accent,#fff)}
+.native-daily #app .nd-execution .nd-link{color:var(--nd-accent)}
+.native-daily #app .nd-execution .nd-i{width:26px;height:27px;padding:0;color:var(--nd-sub);min-height:0}
+.native-daily #app .nd-back svg{transform:rotate(180deg)}
+.native-daily #app .nd-cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;min-width:0}
+.native-daily #app :is(.nd-step,.nd-controls,.nd-now,.nd-tools,.nd-fact,.nd-bar,.nd-meta,.nd-clock,.nd-buttons,.nd-pages,.nd-subtitle,.nd-fallback,.nd-sources){
+  display:flex;align-items:center
+}
+.native-daily #app .nd-current{
+  display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;
+  padding:10px 12px 9px 0;gap:3px 15px;
+  background:var(--nd-shade);border:1px solid var(--nd-edge);border-radius:10px;
+  font-variant-numeric:tabular-nums
+}
+.native-daily #app .nd-index{
+  display:grid;grid-row:1/3;gap:2px;justify-items:center;color:var(--nd-accent);
+  border-right:1px solid var(--nd-edge);min-height:49px;align-content:center
+}
+.native-daily #app .nd-index>div{line-height:1.1;white-space:nowrap}
+.native-daily #app .nd-index strong{font-size:22px;font-weight:650;letter-spacing:-.015em}
+.native-daily #app .nd-index>div span{font-size:11.5px;color:var(--nd-sub)}
+.native-daily #app .nd-current-label{font-weight:570;letter-spacing:0;font-size:12px;white-space:nowrap}
+.native-daily #app .nd-now,.native-daily #app .nd-meta{grid-column:2;gap:12px;justify-content:space-between}
+.native-daily #app .nd-execution .nd-task{
+  display:block;text-align:left;font-size:17px;font-weight:650;line-height:1.45;
+  color:var(--nd-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:100%;padding:2px 0;justify-content:flex-start
+}
+.native-daily #app .nd-execution .nd-task:hover{color:var(--nd-accent);background:none}
+.native-daily #app .nd-controls{gap:10px;flex:none}
+.native-daily #app .nd-controls .nd-step{gap:1px}
+.native-daily #app .nd-end{
+  font-size:12.5px;color:var(--nd-accent);font-weight:580;white-space:nowrap;flex:none
+}
+.native-daily #app .nd-execution .nd-start{min-width:95px;padding-inline:11px;gap:6px}
+.native-daily #app .nd-fact,.native-daily #app .nd-execution .nd-stop-line{
+  font-size:12.5px;color:var(--nd-sub);justify-content:flex-start;gap:6px;flex:1;line-height:1.5;
+  text-align:left;overflow:hidden;padding:0
+}
+.native-daily #app .nd-execution .nd-stop-line{
+  grid-column:2;width:100%;min-height:23px;color:var(--nd-text);gap:6px
+}
+.native-daily #app .nd-stop-line b{flex:none;font-weight:540;color:var(--nd-accent)}
+.native-daily #app .nd-fact{gap:2px 12px;flex-wrap:wrap}
+.native-daily #app .nd-fact>.nd-cut{max-width:45%}
+.native-daily #app .nd-fact>span:not(.nd-cut){white-space:nowrap;flex:none}
+.native-daily #app .nd-execution .nd-stop-line svg{color:var(--nd-accent);flex:none}
+.native-daily #app .nd-tools{gap:5px;flex:none}
+.native-daily #app .nd-execution .nd-mode{color:var(--nd-sub);font-size:12.5px;white-space:nowrap;padding-inline:5px}
+.native-daily #app .nd-mode:last-child{padding-right:1px}
+.native-daily #app .nd-execution .nd-mode[aria-expanded=true]{background:var(--nd-paper);color:var(--nd-accent);font-weight:600}
+.native-daily #app .nd-clock .timebar,.native-daily #app .nd-other-clock .timebar{margin:0;padding:0;background:none;flex-wrap:nowrap;gap:5px}
+.native-daily #app .nd-clock .timebar>:is(svg,[data-act=task]){display:none}
+.native-daily #app .nd-clock .timebar b{font:600 15px/1.25 Consolas,monospace;color:var(--nd-accent);margin-right:2px}
+.native-daily #app .nd-end:not([hidden])+.nd-clock{
+  border-left:1px solid var(--nd-edge);padding-left:8px;flex:none
+}
+.native-daily #app .nd-execution .nd-clock .timebar button{background:var(--nd-paper);font-size:12.5px;color:var(--nd-accent);white-space:nowrap}
+.native-daily #app .nd-other-clock .timebar{margin-top:5px;background:var(--nd-tint);padding:4px 7px;flex-wrap:wrap}
+.native-daily #app .nd-other-clock .timebar [data-act=task]{flex:1;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.native-daily #app .nd-fallback{gap:10px;flex-wrap:wrap;padding:5px 0;justify-content:center}
+.native-daily #app #work .nd-execution:empty{margin:0}
+.native-daily #app #work .nd-execution:has(.nd-fallback){margin-block:0}
+.native-daily #app #work:has(.nd-fallback) .taskrows:has(>.quiet){display:none}
+.native-daily #app .nd-fallback>span{font-size:12.5px;color:var(--nd-sub)}
+.native-daily #app .nd-fallback .nd-link{max-width:100%}
+
+/* Inline notes and progress are closed until requested. */
+.native-daily #app .nd-bar{grid-column:2;gap:12px;flex-wrap:wrap;margin-top:3px;padding-top:6px;border-top:1px solid var(--nd-edge)}
+.native-daily #app .nd-bar button{font-size:12.5px;white-space:nowrap;min-height:25px;padding:0}
+.native-daily #app .nd-bar .nd-progress-now{color:var(--nd-accent);font-weight:620;max-width:44%;text-align:left}
+.native-daily #app .nd-progress{flex:1 1 125px;gap:8px;justify-content:flex-start;color:var(--nd-sub)}
+.native-daily #app .nd-progress span:last-child{flex:none}
+.native-daily #app .nd-bars{height:6px;display:flex;gap:2px;max-width:204px;min-width:40px;flex:1}
+.native-daily #app .nd-bars i{background:color-mix(in srgb,var(--nd-sub) 20%,transparent);flex:1 1 0;border-radius:1px}
+.native-daily #app .nd-bars i.is-done{background:var(--nd-ok)}
+.native-daily #app .nd-bars i.is-review{background:var(--nd-warn)}
+.native-daily #app .nd-bars i.is-cursor{background:var(--nd-accent);height:10px;align-self:center}
+.native-daily #app .nd-execution .nd-exception{color:var(--nd-warn);max-width:36%;margin-left:auto}
+/* Mark the currently viewed piece without moving a button under the pointer. */
+.native-daily #app .nd-bar :is(.nd-progress-now,.nd-exception){
+  padding-inline:6px;--nd-selection:var(--nd-accent)
+}
+.native-daily #app .nd-bar .nd-exception{--nd-selection:var(--nd-warn)}
+.native-daily #app .nd-execution .nd-bar button:is(.nd-progress-now[data-nd=show-cursor],.nd-exception)[aria-expanded=true]{
+  color:var(--nd-selection);background:color-mix(in srgb,var(--nd-selection) 13%,var(--nd-paper));
+  box-shadow:inset 3px 0 var(--nd-selection),inset 0 0 0 1px color-mix(in srgb,var(--nd-selection) 38%,transparent)
+}
+.native-daily #app .nd-short-review{display:none}
+.native-daily #app :is(.nd-resume,.nd-batch,.nd-setup,.nd-sources){
+  margin:3px 0 8px;padding:10px 12px;border-bottom:1px solid var(--nd-line);
+  border-top:0;background:var(--nd-paper)
+}
+.native-daily #app .nd-form label{display:grid;gap:6px;color:var(--nd-sub);font-size:13px}
+.native-daily #app .nd-form :is(textarea,input){
+  font:inherit;font-size:14px;line-height:1.55;color:var(--nd-text);
+  background:var(--nd-paper);border:1px solid var(--nd-line);border-radius:7px;padding:7px 10px
+}
+.native-daily #app .nd-form textarea{display:block;width:100%;resize:vertical;min-height:58px}
+.native-daily #app .nd-form :is(textarea,input):focus{border-color:var(--nd-accent)}
+.native-daily #app .nd-buttons{gap:7px;flex-wrap:wrap;justify-content:flex-end;margin-top:9px}
+.native-daily #app .nd-buttons small{margin-right:auto;font-size:12px;white-space:normal}
+.native-daily #app .nd-buttons [data-nd-save-note]{margin-left:auto}
+.native-daily #app .nd-setup{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px 12px}
+.native-daily #app .nd-format{display:flex;grid-column:1/-1;align-items:center;gap:3px;background:var(--nd-fine);padding:3px;width:max-content;max-width:100%;border-radius:8px}
+.native-daily #app .nd-format button{font-size:13px;padding:4px 12px;color:var(--nd-sub);white-space:nowrap}
+.native-daily #app .nd-format button[aria-pressed=true]{font-weight:600;color:var(--nd-accent);background:var(--nd-paper);box-shadow:inset 0 0 0 1px var(--nd-line)}
+.native-daily #app .nd-lines{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-column:1/-1;align-items:center;gap:6px 10px}
+.native-daily #app .nd-lines>label:first-child{grid-column:1/-1}
+.native-daily #app .nd-lines .nd-clean{display:flex;align-items:center;gap:6px;line-height:1.5;cursor:pointer}
+.native-daily #app .nd-clean input[type=checkbox]{width:15px;height:15px;padding:0;margin:0;accent-color:var(--nd-accent);cursor:pointer}
+.native-daily #app .nd-preview{grid-column:1/-1;font-size:12px;color:var(--nd-sub)}
+.native-daily #app .nd-preview span{display:block}
+.native-daily #app .nd-preview:not(:has(ol)){grid-column:2;grid-row:2;text-align:right}
+.native-daily #app .nd-preview ol{margin:5px 0 0;padding:7px 10px;color:var(--nd-text);line-height:1.7;font-size:13px;max-height:110px;overflow:auto;background:var(--nd-fine);border-radius:6px}
+.native-daily #app .nd-preview li{overflow-wrap:anywhere;white-space:pre-wrap;list-style:none}
+.native-daily #app .nd-quantity,.native-daily #app .nd-rename{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.native-daily #app .nd-quantity label{flex:1 1 80px}
+.native-daily #app .nd-quantity span{font-size:13px;min-height:32px;display:flex;align-items:center;overflow-wrap:anywhere;color:var(--nd-sub)}
+.native-daily #app :is(.nd-quantity,.nd-rename) input{width:100%;height:34px}
+.native-daily #app .nd-setup .nd-buttons{margin:0 0 1px auto;grid-column:2}
+.native-daily #app .nd-setup[data-format=named] .nd-buttons{grid-column:1/-1}
+.native-daily #app .nd-batch .nd-setup{padding:10px 0 13px;margin:0 0 8px;border-top:1px solid var(--nd-fine)}
+.native-daily #app .nd-rename{margin:0 0 10px;padding:6px 0}
+.native-daily #app .nd-rename label{flex:1 1 160px}
+.native-daily #app .nd-rename .nd-buttons{margin:0 0 1px auto}
+.native-daily #app .nd-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.native-daily #app .nd-list-head b{display:flex;flex:1;align-items:baseline;gap:8px;font-size:14px;font-weight:600;color:var(--nd-text)}
+.native-daily #app .nd-list-head b span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.native-daily #app .nd-view-label,.native-daily #app .nd-view-total{font-size:12.5px;font-weight:430;color:var(--nd-sub)}
+.native-daily #app .nd-view-position{flex:none;max-width:100%}
+.native-daily #app .nd-view-label+.nd-view-total{flex:none;max-width:32%}
+.native-daily #app .nd-list-head button{white-space:nowrap;flex:none}
+.native-daily #app .nd-name-list{display:grid;grid-template-columns:minmax(0,1fr);max-height:228px;overflow:auto;overflow-anchor:none;scrollbar-gutter:stable;border-block:1px solid var(--nd-fine)}
+.native-daily #app .nd-name-list .nd-unit{display:grid;grid-template-columns:30px minmax(0,1fr) 94px;align-items:center;column-gap:8px;min-height:38px;line-height:1.5;text-align:left;padding:6px 8px;color:var(--nd-text);font-size:13.5px;border-radius:4px}
+.native-daily #app .nd-name-list .nd-unit+.nd-unit{border-top:1px solid var(--nd-fine)}
+.native-daily #app .nd-name-list .nd-ordinal{font-size:12px;color:var(--nd-soft);text-align:center;font-variant-numeric:tabular-nums}
+.native-daily #app .nd-name-list .nd-item-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;white-space:pre-wrap}
+.native-daily #app .nd-name-list .nd-unit-state{justify-self:end;display:inline-flex;gap:5px;align-items:center;font-size:12.5px;white-space:nowrap;color:var(--nd-sub)}
+.native-daily #app .nd-name-list .nd-done .nd-unit-state{color:var(--nd-ok)}
+.native-daily #app .nd-name-list .nd-hold .nd-unit-state{color:var(--nd-warn)}
+.native-daily #app .nd-name-list .nd-unit[aria-current]{box-shadow:inset 3px 0 var(--nd-accent)}
+.native-daily #app .nd-name-list .nd-unit[aria-current] .nd-ordinal{color:var(--nd-accent);font-weight:650}
+.native-daily #app .nd-name-list .nd-unit[aria-pressed=true]{background:var(--nd-tint);color:var(--nd-accent)}
+.native-daily #app .nd-name-list .nd-unit[aria-pressed=true] .nd-item-name{font-weight:600}
+.native-daily #app .nd-subtitle .nd-relabel{flex:none;font-size:12.5px;margin-right:auto}
+.native-daily #app .nd-subtitle .nd-return{max-width:39%;white-space:nowrap}
+.native-daily #app .nd-subtitle small{flex:none}
+.native-daily #app .nd-finished{font-size:12.5px;color:var(--nd-sub);margin-top:9px}
+.native-daily #app .nd-sources{flex-wrap:wrap;gap:5px}
+.native-daily #app .nd-execution button.nd-source{max-width:100%;text-align:left;color:var(--nd-accent);overflow-wrap:anywhere}
+.native-daily #app .nd-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px}
+.native-daily #app .nd-grid .nd-unit{font-size:13px;gap:3px;border:1px solid var(--nd-line);color:var(--nd-sub);min-height:33px}
+.native-daily #app .nd-grid .nd-done{color:var(--nd-ok);background:color-mix(in srgb,var(--nd-ok) 8%,var(--nd-paper));border-color:transparent}
+.native-daily #app .nd-grid .nd-hold{color:var(--nd-warn);background:color-mix(in srgb,var(--nd-warn) 8%,var(--nd-paper));border-color:color-mix(in srgb,var(--nd-warn) 22%,var(--nd-line))}
+.native-daily #app .nd-grid .nd-unit[aria-current]{box-shadow:inset 0 -3px var(--nd-accent)}
+.native-daily #app .nd-grid .nd-unit[aria-pressed=true]{font-weight:630;color:var(--nd-accent);border-color:var(--nd-accent);background:var(--nd-tint)}
+.native-daily #app .nd-grid .nd-unit:focus-visible{outline-offset:1px}
+.native-daily #app .nd-pages,.native-daily #app .nd-subtitle{justify-content:space-between;gap:8px;font-size:13px;min-height:30px;margin:3px 0}
+.native-daily #app .nd-subtitle{margin:8px 0 5px}
+.native-daily #app .nd-subtitle strong{overflow-wrap:anywhere;font-size:14px}
+.native-daily #app .nd-piece .nd-buttons{justify-content:flex-start}
+.native-daily #app .nd-execution[aria-busy=true] .nd-form [type=submit]{opacity:.65;pointer-events:none}
+
+/* Keep the original buttons, grips, sort and project filter in real columns. */
+.native-daily #app #work :is(.nd-headings,.task){
+  display:grid;align-items:center;gap:7px;padding-left:var(--daily-grip-space,16px);
+  grid-template-columns:27px 17px minmax(0,1fr) minmax(90px,21%) 61px 55px 48px
+}
+.native-daily #app #work .nd-headings{height:27px;font-size:12px;color:var(--nd-soft);border-bottom:1px solid var(--nd-line)}
+.native-daily #app #work .nd-headings span:nth-child(1){text-align:center;white-space:nowrap}
+.native-daily #app #work .nd-headings span:nth-child(3){padding-left:3px}
+.native-daily #app #work .nd-headings span:nth-child(5){text-align:center}
+.native-daily #app #work .nd-headings span:nth-child(6){text-align:right}
+.native-daily #app #work :is(.nd-headings,.taskrows){overflow:auto;scrollbar-gutter:stable}
+.native-daily #app #work .nd-headings{overflow:hidden}
+.native-daily #app #work .taskrows{max-height:calc(16 * var(--row));overflow-anchor:none}
+.native-daily #app #work .task{min-height:var(--row);border-color:var(--nd-fine);font-size:var(--scale)}
+.native-daily #app #work .task.current-row:not(.nd-marked){background:transparent}
+.native-daily #app #work .task.nd-marked{background:var(--nd-shade);box-shadow:inset 3px 0 var(--nd-accent)}
+.native-daily #app #work .nd-marked .task-name{color:var(--nd-text);font-weight:480}
+.native-daily #app #work .task .nd-number{
+  font:500 12px/1.3 Consolas,monospace;align-self:stretch;min-height:27px;
+  color:var(--nd-soft);padding:0;border-radius:5px;font-variant-numeric:tabular-nums
+}
+.native-daily #app #work .nd-number:hover{background:var(--nd-hover);color:var(--nd-accent)}
+.native-daily #app #work .task.nd-marked .nd-number{font-weight:700;color:var(--nd-accent)}
+.native-daily[data-wb-surface=dark] #app #work .task .check:not(.yes){border-color:var(--n-muted)!important}
+.native-daily #app #work .task.nd-marked .nd-number{background:var(--nd-tint);align-self:center;min-height:23px}
+.native-daily #app #work .task-name{color:var(--nd-text);font-size:var(--scale);font-weight:480;gap:4px;padding-inline:2px}
+.native-daily #app #work .task .daily-title{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.35;text-wrap:pretty}
+.native-daily #app #work .task .running{display:none}
+.native-daily #app #work .task .nd-slot-count{
+  white-space:nowrap;flex:none;color:var(--nd-sub);font-size:11px;font-weight:500;
+  border:1px solid var(--nd-edge);line-height:1.35;border-radius:4px;padding-inline:3px
+}
+.native-daily #app #work .task-name:hover{color:var(--nd-accent)}
+.native-daily #app #work .finished .task-name{color:var(--nd-soft)}
+.native-daily #app #work .task :is(.state-indicator,.project-key,.due){font-size:12.5px;color:var(--nd-sub)}
+.native-daily #app #work .task .state-indicator{display:inline-flex;justify-content:center;text-align:center}
+.native-daily #app #work .task .state-indicator[data-state="进行中"]{color:var(--nd-ok)}
+.native-daily #app #work .task .state-indicator:is([data-state="待澄清"],[data-state="等待"]){color:var(--nd-warn)}
+.native-daily #app #work .task .due.red{color:var(--n-bad,var(--red))}
+.native-daily #app #work .task .project-key{gap:6px}
+.native-daily #app #work .task-ops button.ic{color:var(--nd-sub)}
+.native-daily #app #work .task-ops .active{color:var(--nd-ok)}
+.native-daily #app #work #quick{min-height:40px}
+.native-daily #app #work #quick :is(input,select){font-size:13px}
+.native-daily #app .split .project-row{min-height:calc(var(--row) + 2px);border-color:var(--nd-fine)}
+.native-daily #app .split .p-title b,.native-daily #app .split .receipt-title{font-size:13.5px;color:var(--nd-text);font-weight:540}
+.native-daily #app .split :is(.next,.p-meter,.receipt small){font-size:12.5px;color:var(--nd-sub)}
+.native-daily #app .split .receipt{border-color:var(--nd-fine)}
+.native-daily #app .split .event{min-height:var(--event)}
+.native-daily #app .split .event time{font-size:12.5px;color:var(--nd-sub)}
+.native-daily #app .split .event-info{border-left-width:3px;gap:8px;min-height:calc(var(--event) - 6px)}
+.native-daily #app .split .event-info b{font-size:13.5px;font-weight:450}
+.native-daily #app .split .event-info small{font-size:12px}
+.native-daily #app #schedule .event:not(.focusing,.past) .event-info{
+  color:var(--nd-text)!important;background:color-mix(in srgb,var(--c) 6%,var(--nd-paper))!important;
+  border-left-color:color-mix(in srgb,var(--c) 78%,var(--nd-paper))!important
+}
+.native-daily #app #schedule .event:not(.focusing,.past) .event-info small{color:var(--nd-sub)!important}
+.native-daily #app #schedule .event:not(.focusing,.past).nd-match .event-info{
+  background:color-mix(in srgb,var(--c) 10%,var(--nd-paper))!important;border-left-color:var(--c)!important
+}
+.native-daily #app #schedule .event.past .event-info{background:var(--nd-fine)!important;color:var(--nd-soft)!important}
+.native-daily #app .split .event.nd-match time{color:var(--nd-accent);font-weight:650}
+.native-daily #app .split .event.nd-match .event-info{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 40%,transparent)}
+.native-daily #app .split .event.nd-match .event-info b{font-weight:450}
+
+@container (max-width:665px){
+  .native-daily #app .nd-fact{gap:2px 9px}
+  .native-daily #app #work :is(.nd-headings,.task){grid-template-columns:25px 17px minmax(0,1fr) 17% 51px 48px 46px;gap:4px}
+  .native-daily #app .nd-current{grid-template-columns:55px minmax(0,1fr);column-gap:11px;padding-right:10px}
+  .native-daily #app .nd-execution .nd-task{font-size:16px}
+  .native-daily #app .nd-index strong{font-size:19px}
+  .native-daily #app .nd-execution .nd-mode{padding-inline:4px;font-size:12px}
+  .native-daily #app .nd-meta,.native-daily #app .nd-now,.native-daily #app .nd-bar{gap:7px}
+  .native-daily #app .nd-tools,.native-daily #app .nd-controls{gap:4px}
+  .native-daily #app .nd-clock .timebar{flex:none}
+}
+@container (max-width:535px){
+  .native-daily #app .nd-view-label+.nd-view-total{display:none}
+  .native-daily #app .nd-short-review{display:inline}
+  .native-daily #app .nd-short-review+.nd-cut{display:none}
+  .native-daily #app .nd-current .nd-bar .nd-bars{display:none}
+  .native-daily #app .nd-current .nd-bar .nd-progress{flex:none}
+  .native-daily #app .nd-current .nd-bar .nd-progress-now{flex:1;max-width:none;justify-content:flex-start}
+  .native-daily #app .nd-setup{grid-template-columns:minmax(0,1fr);row-gap:8px}
+  .native-daily #app .nd-setup .nd-buttons{grid-column:1}
+  .native-daily #app .nd-format{width:100%}
+  .native-daily #app .nd-format button{flex:1;padding-inline:6px}
+  .native-daily #app .nd-name-list .nd-unit{grid-template-columns:26px minmax(0,1fr) 65px;column-gap:5px;padding-inline:5px;min-height:40px}
+  .native-daily #app .nd-name-list .nd-unit-state{font-size:12px}
+  .native-daily #app .nd-name-list{max-height:200px}
+  .native-daily #app .nd-subtitle{flex-wrap:wrap}
+  .native-daily #app .nd-subtitle strong{max-width:calc(100% - 95px)}
+  .native-daily #app .nd-subtitle .nd-return{max-width:100%;margin-left:auto}
+  .native-daily #app .nd-bar .nd-progress-now{max-width:42%}
+  .native-daily #app .nd-execution .nd-bar .nd-progress{flex-basis:100px}
+  .native-daily #app .nd-bar .nd-bars{min-width:28px}
+  .native-daily #app #work .task :is(.project-key,.state-indicator,.due){font-size:12px}
+  .native-daily #app #work .task .task-name{gap:2px;font-size:13px}
+  .native-daily #app #work .task .task-name :is(.daily-important,.daily-urgent) svg{width:11px;height:11px}
+  .native-daily #app #work .task .state-indicator{padding-inline:0}
+  .native-daily #app #work .task .project-key{gap:4px}
+  .native-daily #app .nd-index{grid-row:1/3;min-height:51px}
+  .native-daily #app .nd-now{display:contents}
+  .native-daily #app .nd-index strong{font-size:22px}
+  .native-daily #app .nd-current{padding:10px 11px 7px;column-gap:10px}
+  .native-daily #app .nd-execution .nd-task{grid-row:1;grid-column:2;font-size:16px}
+  .native-daily #app .nd-controls{grid-row:2;grid-column:2;gap:8px;justify-content:space-between}
+  .native-daily #app .nd-step{margin-left:-5px}
+  .native-daily #app .nd-meta,.native-daily #app .nd-bar,.native-daily #app .nd-execution .nd-stop-line{grid-column:1/-1}
+  .native-daily #app .nd-meta{gap:2px;flex-wrap:nowrap;margin-top:3px}
+  .native-daily #app .nd-bar{gap:9px}
+  .native-daily #app .nd-bar .nd-bars{max-width:145px}
+  .native-daily #app .nd-controls .nd-step button{height:29px;width:29px}
+  .native-daily #app .nd-execution .nd-mode{line-height:1.45}
+  .native-daily #app .nd-execution .nd-progress{gap:4px}
+  .native-daily #app .nd-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+  .native-daily #app .nd-grid .nd-unit{min-height:32px}
+  .native-daily #app .nd-execution .nd-batch,.native-daily #app .nd-form.nd-setup,.native-daily #app .nd-resume{padding-inline:4px}
+  .native-daily #app #work .filter{gap:9px}
+  .native-daily #app #work .filter>button{font-size:13px;gap:4px}
+  .native-daily #app #work .arrange svg{display:none}
+}
+@container (max-width:535px){
+  .native-daily #app #work :is(.nd-headings,.task){grid-template-columns:24px 17px minmax(0,1fr) 53px 46px 45px;gap:0 4px}
+  .native-daily #app #work .taskrows{--nd-task-row:max(46px,var(--row) + 8px);max-height:calc(12 * var(--nd-task-row))}
+  .native-daily #app #work .taskrows:not(:has(>.task:nth-child(13))){max-height:none}
+  .native-daily #app #work .task{grid-template-rows:minmax(22px,auto) minmax(19px,auto);min-height:var(--nd-task-row);padding-block:2px}
+  .native-daily #app #work .task :is(.nd-number,.check,.task-ops){grid-row:1/3}
+  .native-daily #app #work .task .task-name{grid-row:1;grid-column:3/6;min-height:22px;padding-block:0;gap:3px;font-size:13.5px}
+  .native-daily #app #work .task .project-key{grid-row:2;grid-column:3;display:flex;font-size:11.5px;line-height:1.3;min-height:16px;padding:0 1px 1px 2px;gap:4px}
+  .native-daily #app #work .task .project-key i{width:5px;height:5px}
+  .native-daily #app #work .task .state-indicator{grid-row:2;grid-column:4}
+  .native-daily #app #work .task .due{grid-row:2;grid-column:5;display:flex}
+  .native-daily #app #work .task :is(.state-indicator,.due){min-height:19px;line-height:1.4;font-size:11.5px;padding-block:0}
+  .native-daily #app #work .task .task-ops{grid-column:6}
+  .native-daily #app #work .nd-headings span:nth-child(4){display:none}
+  .native-daily #app #work .filter{gap:7px}
+  .native-daily #app #work .arrange select{font-size:12px}
+  .native-daily #app #work #quick :is(input,select){font-size:12px}
+  .native-daily #app .nd-meta{align-items:center;gap:2px 7px;flex-wrap:wrap}
+  .native-daily #app .nd-current .nd-meta .nd-fact{flex:1 1 auto;flex-wrap:wrap;gap:2px 10px;overflow:visible;font-size:12px}
+  .native-daily #app .nd-current .nd-meta .nd-fact .nd-cut{max-width:100%;flex:1 1 68px}
+  .native-daily #app .nd-current .nd-meta .nd-tools{flex-direction:row;flex-wrap:wrap}
+  .native-daily #app .nd-tools{justify-content:space-between;flex:1 0 auto}
+  .native-daily #app .nd-mode.nd-follow span{display:inline}
+  .native-daily #app .nd-mode.nd-follow{width:auto}
+  .native-daily #app .nd-execution .nd-stop-line{min-height:22px;align-items:flex-start;line-height:1.5}
+  .native-daily #app .nd-execution .nd-stop-line svg{margin-top:2px}
+  .native-daily #app .nd-stop-line .nd-cut{
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;text-wrap:pretty
+  }
+  .native-daily #app .nd-current .nd-controls{gap:5px}
+  .native-daily #app .nd-end{font-size:12px}
+  .native-daily #app .nd-timed .nd-controls{flex-wrap:wrap;justify-content:flex-start}
+  .native-daily #app .nd-timed .nd-step{margin-right:auto}
+  .native-daily #app .nd-timed .nd-index>div span{display:none}
+  .native-daily #app .nd-end:not([hidden])+.nd-clock{padding-left:5px}
+  .native-daily #app .nd-index strong{font-size:20px}
+  .native-daily #app .nd-caption{font-size:12px}
+  .native-daily #app .nd-execution .nd-mode{font-size:12px;padding:3px;gap:4px}
+}
+@container (max-width:366px){
+  .native-daily #app .nd-name-list .nd-unit{grid-template-columns:22px minmax(0,1fr) 57px;font-size:13px;gap:4px;padding-inline:4px}
+  .native-daily #app .nd-name-list .nd-unit-state{gap:3px}
+  .native-daily #app .nd-format button{font-size:12.5px}
+  .native-daily #app #work .filter>button small{display:none}
+  .native-daily #app #work .filter>button{font-size:12.5px}
+  .native-daily #app .nd-current{grid-template-columns:46px minmax(0,1fr);padding-inline:8px;column-gap:8px}
+  .native-daily #app .nd-execution .nd-task{font-size:15px}
+  .native-daily #app .nd-clock .timebar{gap:3px}
+  .native-daily #app .nd-timed .nd-index{grid-row:1;min-height:32px}
+  .native-daily #app .nd-timed .nd-controls{grid-column:1/-1}
+  .native-daily #app .nd-execution .nd-clock .timebar button{font-size:12px;padding-inline:3px}
+  .native-daily #app .nd-controls .nd-step button{width:24px}
+  .native-daily #app .nd-bar,.native-daily #app .nd-execution .nd-progress{gap:6px}
+  .native-daily #app .nd-meta .nd-tools{gap:0}
+  .native-daily #app .nd-bar .nd-progress{flex-basis:85px}
+  .native-daily #app .nd-bar .nd-progress-now,.native-daily #app .nd-bar .nd-exception,.native-daily #app .nd-bar .nd-progress{font-size:12px}
+  .native-daily #app .nd-execution .nd-sub,.native-daily #app .nd-execution .nd-main{padding-inline:8px}
+}
+@container (max-width:319px){
+  .native-daily #app #work :is(.nd-headings,.task){grid-template-columns:22px 16px minmax(0,1fr) 46px 43px 45px;gap:0 3px}
+  .native-daily #app #work .task-name .daily-important,.native-daily #app #work .task-name .daily-urgent{display:none}
+  .native-daily #app .nd-execution .nd-bar .nd-bars{display:none}
+  .native-daily #app .nd-index{grid-row:1;border:none;display:flex;gap:3px;align-items:center;min-height:26px}
+  .native-daily #app .nd-index strong{font-size:16px}
+  .native-daily #app .nd-index>div span{display:none}
+  .native-daily #app .nd-current{grid-template-columns:60px minmax(0,1fr)}
+  .native-daily #app .nd-controls{grid-column:1/-1}
+}
+@media (max-width:1000px){
+  .native-daily #app main .split{--gutter:14px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+  .native-daily #app .split .sec h2{font-size:14.5px}
+  .native-daily #app .split .sec>small{font-size:12px}
+  .native-daily #app .split .event-info{gap:4px;padding-inline:7px}
+  .native-daily #app .split .event-info b,.native-daily #app .split .receipt-title,.native-daily #app .split .p-title b{font-size:12.5px}
+  .native-daily #app .split .event-info small,.native-daily #app .split .event time,.native-daily #app .split .receipt small,.native-daily #app .split :is(.next,.p-meter){font-size:12px}
+  .native-daily #app .split .sec{gap:5px}
+  .native-daily #app .split .google{font-size:11.5px}
+}
+@container (min-width:398px) and (max-width:535px){
+  .native-daily #app .nd-current .nd-bar{flex-wrap:nowrap}
+  .native-daily #app .nd-current .nd-bar .nd-progress{flex:1 1 auto}
+  .native-daily #app .nd-current .nd-bar .nd-progress-now{flex:0 1 auto;max-width:42%}
+  .native-daily #app .nd-current .nd-bar .nd-exception{flex:0 0 auto;max-width:28%}
+  .native-daily #app .nd-current .nd-bar .nd-bars{display:flex;gap:1px;min-width:24px}
+  .native-daily #app .nd-current:not(.nd-timed){grid-template-columns:53px minmax(0,1fr);column-gap:11px;padding:8px 9px 7px 0}
+  .native-daily #app .nd-current:not(.nd-timed)>.nd-now{display:flex;gap:6px;grid-row:1;grid-column:2;justify-content:space-between}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-task{font-size:15px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-controls{gap:5px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-step button{width:23px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-start{font-size:12px;min-width:82px;padding-inline:8px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-meta{margin:0 0 0 10px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-stop-line{padding-left:10px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-bar{margin-left:10px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-tools{gap:1px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-index{min-height:44px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-index strong{font-size:18px}
+}
+@container (max-width:397px){
+  .native-daily #app .nd-current-label .nd-full{display:none}
+  .native-daily #app .nd-current:not(.nd-timed){padding:9px 8px 7px;column-gap:8px;grid-template-columns:43px minmax(0,1fr)}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-index{grid-column:1;grid-row:1;display:grid;min-height:35px;border-right:1px solid var(--nd-edge);padding-right:5px;gap:1px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-index strong{font-size:17px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-index>div span{display:none}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-current-label{font-size:11px}
+  .native-daily #app .nd-current:not(.nd-timed)>.nd-now{display:flex;grid-column:2;grid-row:1;gap:4px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-task{font-size:14.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;text-wrap:balance;overflow-wrap:anywhere;line-height:1.35}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-start{min-width:31px;padding:4px;gap:0}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-start span{display:none}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-step{margin-left:0}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-step button{width:23px}
+  .native-daily #app .nd-current .nd-meta .nd-fact .nd-cut{display:none}
+  .native-daily #app .nd-current .nd-meta .nd-fact{justify-content:space-between}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-meta .nd-tools{gap:1px}
+  .native-daily #app .nd-current:not(.nd-timed) .nd-mode{gap:3px}
+}
+@container (max-width:319px){
+  .native-daily #app .nd-execution .nd-bar:has(.nd-exception){display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .native-daily #app .nd-execution .nd-bar:has(.nd-exception) .nd-progress-now{max-width:100%;justify-content:flex-start}
+  .native-daily #app .nd-execution .nd-bar .nd-exception{grid-column:1/-1;margin-left:0;max-width:100%;justify-content:flex-start}
+  .native-daily #app .nd-execution .nd-bar :is(.nd-exception,.nd-progress-now){justify-self:start}
+  .native-daily #app .nd-list-head b{font-size:13px;gap:6px}
+  .native-daily #app .nd-current:not(.nd-timed):has(.nd-end:not([hidden]))>.nd-now{display:contents}
+  .native-daily #app .nd-current .nd-controls{justify-content:flex-start}
+  .native-daily #app .nd-current .nd-step{margin-right:auto}
+  .native-daily #app .nd-current.nd-timed{grid-template-columns:50px minmax(0,1fr) 50px}
+  .native-daily #app .nd-timed .nd-index{display:grid;grid-column:1;grid-row:1}
+  .native-daily #app .nd-timed .nd-task{
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;font-size:14px
+  }
+  .native-daily #app .nd-current.nd-timed .nd-controls{display:contents}
+  .native-daily #app .nd-timed .nd-step{grid-column:3;grid-row:1}
+  .native-daily #app .nd-timed .nd-end{grid-column:1;grid-row:2}
+  .native-daily #app .nd-timed .nd-clock{grid-column:2/-1;grid-row:2;justify-content:flex-end}
+  .native-daily #app .nd-timed .nd-end[hidden]+.nd-clock{grid-column:1/-1}
+  .native-daily #app .nd-timed .nd-clock .timebar{gap:2px}
+  .native-daily #app .nd-timed .nd-clock .timebar b{font-size:13px}
+  .native-daily #app .nd-timed .nd-clock .timebar [data-act=end]{font-size:12px}
+  .native-daily #app .nd-current .nd-meta .nd-fact{gap:2px 6px}
+  .native-daily #app .nd-meta .nd-mode.nd-follow svg{display:none}
+  .native-daily #app .nd-meta .nd-mode[data-nd=batch] svg{display:none}
+  .native-daily #app #work .nd-headings span:nth-child(1){font-size:11px}
+}
+/* Short phones can show a two-line checkpoint and the viewed item without
+   scrolling the buttons away from the opening touch. */
+@media (max-height:520px){
+ @container (max-width:319px){
+  .native-daily #app #work .nd-current{padding-block:6px 5px;row-gap:1px}
+  .native-daily #app .nd-current .nd-bar{padding-top:4px;margin-top:1px;row-gap:4px}
+  .native-daily #app .nd-execution .nd-batch{margin-top:1px;padding-top:4px}
+ }
+}
+@media (max-width:720px){
+  .native-daily #app main .split{--gutter:10px}
+  .native-daily #app .split .event-info b,.native-daily #app .split .receipt-title{font-size:12px}
+  .native-daily #app .split .event{gap:5px}
+}
+@media (max-width:599px){
+  .native-daily #app main.compact{--row:37px;--event:40px}
+  .native-daily #app main .split{margin-top:10px;gap:15px}
+  .native-daily #app .split .event-info b,.native-daily #app .split .receipt-title,.native-daily #app .split .p-title b{font-size:13.5px}
+  .native-daily #app .split .sec h2{font-size:15.5px}
+  .native-daily #app .split .sec{gap:7px}
+  .native-daily #app .split .event{gap:8px;grid-template-columns:42px minmax(0,1fr)}
+  .native-daily #app .nd-form :is(input,textarea){font-size:16px}
+}
+/* On a short landscape screen leave room for the list below the current
+   task. The date, task and operation targets all remain in the first view. */
+@media (min-width:600px) and (max-height:480px){
+  .native-daily #app main .split{margin-top:8px}
+  .native-daily #app #work .nd-execution{margin:5px 0 2px}
+  .native-daily #app #work .nd-current{padding:4px 7px;row-gap:1px}
+  .native-daily #app #work .nd-current:not(.nd-timed) .nd-index{min-height:26px}
+  .native-daily #app #work .nd-current:not(.nd-timed) .nd-task{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0;font-size:14px;min-height:23px}
+  .native-daily #app #work .nd-controls button{min-height:24px;height:25px;padding-block:1px}
+  .native-daily #app #work .nd-meta{margin-top:0}
+  .native-daily #app #work .nd-meta button{min-height:23px;padding-block:1px}
+  .native-daily #app #work .nd-headings{height:23px}
+}
+
+/* Queue actions stay alongside the sorter. The same current-task DOM is
+   used when the surrounding lists are put away. */
+.native-daily #app .nd-queue-tools{
+  display:flex;align-items:center;gap:4px;margin-left:auto;min-width:0
+}
+.native-daily #app .nd-queue-tools button{
+  color:var(--nd-sub);font-size:12.5px;min-height:28px;white-space:nowrap;gap:5px;padding:3px 5px
+}
+.native-daily #app .nd-queue-tools button:is(:hover,:focus-visible){color:var(--nd-accent);background:var(--nd-hover)}
+.native-daily #app .nd-queue-tools button[hidden],.native-daily #app .nd-work-day{display:none}
+.native-daily #app .nd-queue-tools+.arrange{margin-left:0}
+.native-daily #app .nd-index .nd-outside{color:var(--nd-sub);font-size:11px;white-space:nowrap}
+.native-daily #app .nd-total{font-variant-numeric:tabular-nums;color:var(--nd-accent)}
+.native-daily #app .nd-retry{
+  display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;
+  color:var(--nd-warn);font-size:13px;padding:4px 0 8px
+}
+.native-daily #detail .nd-choose-hint{font-size:12px;color:var(--muted);margin-block:6px}
+.native-daily #detail .nd-choices{max-height:min(54dvh,460px);overflow:auto;overscroll-behavior:contain}
+.native-daily #detail .nd-choices .record{min-height:48px;padding:6px;line-height:1.45}
+.native-daily #detail .nd-choices .record>span{flex:1}
+.native-daily #detail .nd-choices .record>span small{display:block;font-weight:400;color:var(--muted)}
+.native-daily #detail .nd-choices .record[aria-pressed=true]{background:var(--n-tint);color:var(--n-accent)}
+.native-daily #detail .nd-note-parent{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.native-daily #app :is(.nd-context,.nd-resources,.nd-times){
+  min-width:0;padding:12px;border-bottom:1px solid var(--nd-line);font-size:13px;color:var(--nd-text)
+}
+.native-daily #app .nd-section-head,.native-daily #app .nd-intervals{
+  display:flex;gap:6px;align-items:center;flex-wrap:wrap
+}
+.native-daily #app .nd-section-head{justify-content:space-between;min-height:28px;margin-bottom:5px}
+.native-daily #app .nd-section-head b{font-size:14px;font-weight:600}
+.native-daily #app .nd-gap,.native-daily #app .nd-time-budget{display:block;color:var(--nd-sub);font-variant-numeric:tabular-nums;line-height:1.6}
+.native-daily #app .nd-intervals:not(:empty){margin-block:7px}
+.native-daily #app .nd-interval{font-variant-numeric:tabular-nums;color:var(--nd-accent);background:var(--nd-tint)}
+.native-daily #app .nd-resources>.nd-sources{padding:5px 0 0;margin:0;border:0}
+.native-daily #app .nd-reading p,.native-daily #app .nd-context p{
+  font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;max-height:11em;
+  overflow:auto;overscroll-behavior:contain;margin:4px 0 0
+}
+.native-daily #app .nd-reading{border-left:2px solid var(--nd-edge);padding-left:10px}
+.native-daily #app .nd-reading button{padding-left:0}
+/* The toolbar stays in its original column. Only the work surface spans
+   both columns, so the return button stays under the user's finger. */
+.native-daily #app{min-height:calc(100dvh + var(--nd-scroll-room,0px))}
+.native-daily #app.nd-only main .split :is(.left,.right){display:contents}
+.native-daily #app.nd-only main :is(.review,section[id]:not(#work)),
+.native-daily #app.nd-only #work>:is(.taskrows,.nd-headings,.selection,#quick){display:none}
+.native-daily #app.nd-only #work{display:grid;grid-column:1/-1;grid-template-columns:subgrid;container-type:normal;row-gap:0}
+.native-daily #app.nd-only #work .nd-filter-box{container-type:inline-size;grid-column:1;margin-top:var(--nd-before-tools,0px)}
+@media(min-width:600px){
+  .native-daily #app.nd-only .right #work .nd-filter-box{grid-column:2;padding-left:calc(var(--gutter) + 1px)}
+}
+.native-daily #app.nd-only #work .filter>:not(.nd-queue-tools){visibility:hidden}
+.native-daily #app.nd-only #work .nd-execution{grid-column:1/-1;container-type:inline-size;width:100%;max-width:930px;justify-self:center}
+.native-daily #app.nd-only .nd-work-day{display:block;position:absolute;left:0;font-weight:550;line-height:1.45;font-size:13px;color:var(--nd-sub)}
+.native-daily #app.nd-only .nd-only-toggle{color:var(--nd-accent)}
+.native-daily #app.nd-only .nd-workpad{display:grid;grid-template-columns:minmax(0,1fr) minmax(226px,34%);column-gap:16px}
+.native-daily #app.nd-only .nd-workpad .nd-resources{grid-column:1/-1}
+.native-daily #app.nd-only .nd-reading p{max-height:min(42dvh,28em)}
+@container(max-width:630px){
+  .native-daily #app #work .filter{gap:7px}
+  .native-daily #app #work .nd-queue-tools button{min-width:26px;padding-inline:4px}
+  .native-daily #app .nd-queue-tools{gap:1px}
+  .native-daily #app.nd-only .nd-workpad{grid-template-columns:minmax(0,1fr)}
+  .native-daily #app :is(.nd-context,.nd-resources,.nd-times){padding-inline:4px}
+}
+@container(min-width:294px) and (max-width:405px){
+  .native-daily #app .nd-queue-tools button svg{display:none}
+  .native-daily #app #work .nd-queue-tools button{font-size:12px}
+}
+@container(max-width:485px){
+  .native-daily #app #work .filter>button small{display:none}
+  .native-daily #app #work .filter{gap:6px}
+  .native-daily #app .nd-tools .nd-mode{padding-inline:3px}
+}
+@container(max-width:356px){
+  .native-daily #app #work .filter{gap:5px}
+  .native-daily #app #work .arrange{display:inline-grid;place-content:center;position:relative;width:25px;min-height:32px}
+  .native-daily #app #work .arrange svg{display:block}
+  .native-daily #app #work .arrange select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+  .native-daily #app #work .arrange:focus-within{outline:2px solid var(--nd-accent);outline-offset:-2px}
+  .native-daily #app .nd-tools .nd-mode svg{display:none}
+}
+@container(max-width:293px){
+  .native-daily #app .nd-queue-tools button span{display:none}
+  .native-daily #app #work .filter{gap:3px}
+  .native-daily #app #work .filter>button{font-size:12px}
+  .native-daily #app.nd-only .nd-work-day{font-size:12px}
+}

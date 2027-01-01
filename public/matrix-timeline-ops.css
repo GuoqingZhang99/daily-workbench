@@ -6,6 +6,23 @@
 #main .mt-stage:is([data-stage="等待"],[data-stage="待澄清"]){color:var(--wb-warm,#93570f)}
 #main .mt-stage[data-stage="已取消"]{color:var(--wb-urgent,#b9432d)}
 #main .mt-stage svg{pointer-events:none}
+.mt-choice-overlay[popover]{
+ position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+ margin:0;border:0;padding:0;background:transparent!important;overflow:hidden
+}
+.mt-choice-list{
+ position:fixed;inset:auto;margin:0;padding:4px;box-sizing:border-box;border:1px solid var(--wb-stroke,#dfe4ee);border-radius:9px;
+ color:var(--wb-ink,#22304a);background:var(--wb-panel,#fff);box-shadow:0 6px 18px #1b254029;
+ overflow:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+.mt-choice-list [role=option]{
+ display:block;margin:0;width:100%;min-height:34px;padding:6px 10px;border:0;border-radius:5px;
+ font:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere;color:inherit;background:none
+}
+.mt-choice-list [role=option][aria-selected=true]{font-weight:650;color:var(--wb-fg,#4549bb)}
+.mt-choice-list [role=option]:disabled{opacity:.5;cursor:default}
+.mt-choice-list [role=option]:enabled:is(:hover,:focus){background:var(--wb-chosen,#ecedff);color:var(--wb-fg,#4549bb)}
+@media(pointer:coarse){.mt-choice-list [role=option]{min-height:42px}}
 #main :is(.bar,.s-task .tabs):has(.mt-sort){flex-wrap:wrap;height:auto;min-height:34px;row-gap:3px}
 #main [data-mt-kind][draggable=true]{cursor:grab}
 #main .mt-grip{display:none}

@@ -1,11 +1,14 @@
+import {taskBlockers as nativeTaskBlockers} from './task-dependency-order.js';
 import {deskModel} from './desk-model.js';
 import {buildDeskCommands} from './desk-commands.js';
+import {checkCalendarSlots} from './desk-slot-commands.js';
+import {stageOf} from './task-state.js';
 import {bindCalendarSession,calendarTitles,readCalendar} from './google-calendar.js';
 import {calendarAutoSync,sendWithRestoreCheck} from './calendar-sync.js';
 import {apiRoot,isExample,sessionRejected,singleSession} from './desk-endpoint.js';
 import {observeDesk} from './desk-events.js';
 import {installAgendaNow} from './agenda-now.js';
-import {justCompleted} from './project-progress.js';
+import {justCompleted,progressByProject as previewProgress} from './project-progress.js';
 
 const lists=['goals','plans','projects','tasks','slots','notes','feedback','books'];
 const take=data=>JSON.parse(JSON.stringify(Object.fromEntries(lists.map(key=>[key,data[key]]))));
@@ -14,6 +17,32 @@ const currentTimer=s=>s.activities.find(x=>x.kind==='timer'&&!x.end_at);
 const validDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value);
 const endStage=t=>t.done||['已取消','已作废','已完成','完成'].includes(t.state);
 const queuedId=(value,results)=>/^\$\d+$/.test(value)?results[Number(value.slice(1))]?.id:value;
+const visibleFeedback=row=>row.kind==='feedback'&&!row.archived&&!row.details.private&&!row.details.trashedAt;
+
+// A visibility change takes effect even when a normal repaint would have
+// to wait for a draft. Remove only the linked history from this projection.
+function forgetFeedbackHistory(data,ids){
+  const hidden=new Set(data.matters.filter(m=>m.kind==='feedback'&&ids.has(m.refId)).map(m=>m.id));
+  if(!hidden.size)return;
+  data.matters=data.matters.filter(m=>!hidden.has(m.id));
+  data.entries=data.entries.filter(e=>!hidden.has(e.matterId));
+}
+function forgetFeedback(model,ids){
+  for(let i=model.feedback.length-1;i>=0;i--){
+    const row=model.feedback[i];if(!ids.has(row.id))continue;
+    // Older dialog renderers may still hold a reference to this exact row.
+    Object.assign(row,{private:true,title:'',body:'',from:'',decision:''});
+    model.feedback.splice(i,1);
+  }
+  for(const task of model.tasks){
+    if(task.feedbackIds?.some(id=>ids.has(id)))task.feedbackIds=task.feedbackIds.filter(id=>!ids.has(id));
+    if(ids.has(task.feedbackId))task.feedbackId=task.feedbackIds?.[0]||'';
+  }
+  for(let i=model.slots.length-1;i>=0;i--){
+    const slot=model.slots[i];
+    if(ids.has(slot.target)||!slot.taskId&&ids.has(slot.sourceId))model.slots.splice(i,1);
+  }
+}
 
 // Moving a previously shared block out of a busy period must be reversible.
 // Retain just that one position for the next edit. New simultaneous bookings
@@ -63,13 +92,18 @@ function clearCalendarLabels(f){
   }
   if(!labels.size)return;
   const buttons='[data-key^="s:google:"],[data-cmd^="google:"],[data-action^="google:"],'+
+    '[data-action^="near-time:s:google:"],[data-na-slot^="google:"],[data-ruler-slot^="google:"],'+
     '[data-id^="google:"],[data-v^="slot:google:"]';
   for(const el of f.doc.querySelectorAll(buttons)){
     const text=f.doc.createTreeWalker(el,4); // SHOW_TEXT
     for(let node=text.nextNode();node;node=text.nextNode()){
       if(labels.has(node.data.trim()))node.data=fallback;
     }
-    for(const name of ['title','aria-label'])if(el.hasAttribute(name))el.setAttribute(name,fallback);
+    for(const name of ['title','aria-label'])if(el.hasAttribute(name)){
+      let value=el.getAttribute(name);
+      for(const title of labels)if(title&&title!==fallback)value=value.replaceAll(title,fallback);
+      el.setAttribute(name,value);
+    }
   }
   for(const panel of f.doc.querySelectorAll('dialog,aside#detail')){
     if(!panel.textContent.includes(fallback))continue;
@@ -106,7 +140,7 @@ function reconcile(data,next){
       const item=byId.get(row.id)||{};
       // One-shot schedule permissions and hints never carry over to a new edit.
       for(const k of ['planFrom','planDate','allowOverlap','priorPriority','sourceId','sourceKind',
-        'trashedAt','trash','pinnedAt','feedbackId','slotId','taskId','ref','link','undoFollowupId']){
+        'trashedAt','trash','pinnedAt','feedbackId','slotId','taskId','ref','link','undoFollowupId','undoConversionId']){
         if(!Object.hasOwn(row,k))delete item[k];
       }
       return Object.assign(item,row);
@@ -169,6 +203,7 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
   let release,releaseReady=false,reconnecting=false;
   let calendar=[],calendarDate='',calendarVersion=0,google;
   const frames=new Map();
+  const writeNotices=new WeakMap();
   const allowed=frame=>frame.localName==='iframe'&&frame.parentNode===document.body&&
     frame.id!=='workspace-pane'&&frame.contentWindow?.location.origin===location.origin;
   const session=singleSession(async()=>{
@@ -179,18 +214,19 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
     workspace=x.workspace;csrf=x.csrf;
   });
   async function api(path,method='GET',data,retry=true){
+    const lost=()=>{throw Object.assign(Error('连接中断，改动尚未确认。'),{connectionLost:true})};
     const res=await fetch(endpoint+path,{method,headers:{'Content-Type':'application/json','x-desk-token':csrf},
-      signal:path.startsWith('/state?')?AbortSignal.timeout(10000):undefined,
-      body:data?JSON.stringify(data):undefined}).catch(()=>{throw Error('连接中断，改动尚未确认。')});
-    const result=await res.json();
+      signal:path.startsWith('/state?')||path==='/home-details'?AbortSignal.timeout(10000):undefined,
+      body:data?JSON.stringify(data):undefined}).catch(lost);
+    const result=await res.json().catch(lost);
     if(!res.ok&&retry&&sessionRejected(res.status,result)){await session();return api(path,method,data,false)}
     if(!res.ok)throw Object.assign(Error(result.error||'未能保存，请重试。'),{code:res.status,data:result});
     const version=res.headers?.get('X-Workbench-Version');
     if(version&&(path==='/events?once=1'||result.workspace===workspace&&!!result.example===example))checkRelease(version);
     return result;
   }
-  const minuteInZone=()=>{
-    const now=new Intl.DateTimeFormat('en-GB',{hourCycle:'h23',timeZone:state.zone,hour:'2-digit',minute:'2-digit'}).format(new Date());
+  const minuteInZone=(instant=new Date())=>{
+    const now=new Intl.DateTimeFormat('en-GB',{hourCycle:'h23',timeZone:state.zone,hour:'2-digit',minute:'2-digit'}).format(instant);
     return Number(now.slice(0,2))*60+Number(now.slice(3,5));
   };
   function selected(f){
@@ -212,15 +248,15 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
   // Clock ticks can move the marker during a drag. Replacing the list would
   // release the browser's pointer capture and discard the pending drop.
   const dragging=f=>f.nativeDrag||f.doc.documentElement?.classList.contains('desk-pointer-drag');
+  const pendingDraft=doc=>doc?.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-drafts',{cancelable:true}));
   function hasDraft(doc){
-    return !doc||doc.readyState!=='complete'||
-      (doc.defaultView&&!doc.defaultView.dispatchEvent(new Event('desk:check-drafts',{cancelable:true})))||
+    return !doc||doc.readyState!=='complete'||pendingDraft(doc)||
       !!doc.querySelector('dialog[open],.inline-form,[contenteditable=true],input:focus,textarea:focus,select:focus,.completion-offer')||
       [...doc.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],input[type=password]')]
         .some(el=>el.value!=='');
   }
   function reloadSafe(){
-    return !writing&&!currentTimer(state)&&!state.pending?.length&&!hasDraft(document)&&
+    return !writing&&!extensionPending&&!currentTimer(state)&&!state.pending?.length&&!hasDraft(document)&&
       ![...frames.values()].some(f=>f.openingProject||f.pendingTimer||f.scheduled||dragging(f))&&
       [...document.querySelectorAll('iframe')].every(frame=>!hasDraft(frame.contentDocument));
   }
@@ -243,7 +279,7 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
   }
   function paint(f,{external=false,force=false}={}){
     if(!f.hooks||!allowed(f.frame)||f.frame.contentDocument!==f.doc)return;
-    if(f.waiting||f.scheduled||f.painting){f.stale=true;return}
+    if(f.waiting||f.scheduled||f.painting||f.awaitingRead){f.stale=true;return}
     const d=f.data,day=selected(f),clockDay=state.today;
     if(!force&&(dragging(f)||releaseReady&&hasDraft(f.doc)||f.doc.querySelector('dialog[open]:not([data-progress-readonly]),.inline-form,[contenteditable=true]:focus')||
        f.doc.querySelector('input:focus,textarea:focus')?.value&&f.doc.hasFocus())){
@@ -256,7 +292,7 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
       const draft=inlineDraft(f.doc),next=projection(f);
       const timer=currentTimer(state);
       const active=timer&&next.tasks.find(t=>(f.alias.get(t.id)||t.id)===timer.target);
-      const changed=force||!equal(nextWithoutClock(next),f.before)||f.day!==day||f.timer!==timer?.id||d.today!==clockDay;
+      const changed=force||f.feedbackChanged||f.calendar!==calendarVersion||d.live?.previewFive&&f.version!==state.version||!equal(nextWithoutClock(next),f.before)||f.day!==day||f.timer!==timer?.id||d.today!==clockDay;
       if(changed){
         reconcile(d,next);
         if(f.timer!==timer?.id||force){
@@ -266,8 +302,8 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
         putDraft(f.doc,draft);
       }
       f.before=take(d);f.version=state.version;f.calendar=calendarVersion;
-      f.accepted.clear();f.acceptedDays.clear();
-      f.day=selected(f);f.timer=timer?.id;f.stale=false;
+      f.accepted.clear();f.acceptedDays.clear();f.savedSlots.clear();
+      f.day=selected(f);f.timer=timer?.id;f.stale=false;f.feedbackChanged=false;
     }finally{f.painting=false}
   }
   function nextWithoutClock(model){return Object.fromEntries(lists.map(k=>[k,model[k]]))}
@@ -276,13 +312,34 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
       try{paint(f,{external:source!==f})}catch(err){f.stale=true;notify('页面更新失败，请刷新。');console.error(err)}
     }
   }
+  function hideUnavailableFeedback(previous){
+    if(!previous||previous.version===state.version)return;
+    const removed=new Set(previous.items.filter(visibleFeedback).map(row=>row.id));
+    for(const row of state.items)if(visibleFeedback(row))removed.delete(row.id);
+    if(!removed.size)return;
+    forgetFeedbackHistory(extensionPack.data,removed);
+    for(const f of frames.values()){
+      const ids=new Set(f.data.feedback.map(row=>row.id).filter(id=>removed.has(f.alias.get(id)||id)));
+      if(!ids.size)continue;
+      forgetFeedback(f.data,ids);
+      if(f.before)forgetFeedback(f.before,ids);
+      homeViews.get(f)?.forgetFeedback(ids);
+      f.feedbackChanged=true;
+      f.hooks?.feedbackHidden?.(ids);
+    }
+  }
   async function read(source){
+    const waiting=[...frames.values()].filter(f=>f.awaitingRead);
     const fresh=await api('/state?desk=1');
     if(fresh.workspace!==workspace||!!fresh.example!==example)throw Error('工作区已变化，请刷新。');
     if(state&&fresh.version<state.version)return;
+    for(const f of waiting)if(fresh.version>=f.awaitingRead)f.awaitingRead=0;
     const dayChanged=state?.today!==fresh.today;
-    state=fresh;redraw(source);
+    const previous=state;state=fresh;
+    hideUnavailableFeedback(previous);
+    redraw(source);
     if(dayChanged)announceDay([...frames.values()].find(f=>f.hooks&&f.frame.classList.contains('show')));
+    if(!extensionPending&&extensionPack.workspaceVersion!==state.version)await loadExtras();
   }
   async function update(){
     if(busyRead||writing)return busyRead;
@@ -307,7 +364,7 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
   }
   const app={api};
   const shown=()=>[...frames.values()].find(f=>visible(f)&&f.hooks);
-  let calendarRequest=0;
+  let calendarRequest=0,calendarStatus='';
   const calendarSync=calendarAutoSync({
     active:()=>!example&&!!shown()&&!['hidden','off','demo'].includes(google?.mode),
     load:()=>refreshCalendar(shown()?.hooks?.day?.()||state.today,true,true)
@@ -315,7 +372,24 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
   function updateCalendar(next,clearLabels=false){
     // Polling can discover a lost grant before another tab announces it.
     if(clearLabels)for(const frame of frames.values())clearCalendarLabels(frame);
-    if(!equal(next,calendar)){calendar=next;++calendarVersion;redraw()}
+    const status=[google?.mode,google?.start,google?.end,google?.titlesUnavailable].join('/');
+    const changed=!equal(next,calendar);
+    if(!changed&&status===calendarStatus)return;
+    calendarStatus=status;
+    if(changed){calendar=next;++calendarVersion;redraw()}
+    for(const f of frames.values()){
+      if(!f.hooks?.calendarChanged)continue;
+      // The editor owns the fields. Refresh only the read-only intervals its
+      // gap calculation uses while the ordinary repaint is deferred.
+      if(changed&&f.stale){
+        const rows=projection(f).slots.filter(slot=>slot.google);
+        for(const model of [f.before,f.data]){
+          const kept=model.slots.filter(slot=>!slot.google);
+          model.slots.splice(0,model.slots.length,...kept,...structuredClone(rows));
+        }
+      }
+      f.hooks.calendarChanged();
+    }
   }
   async function refreshCalendar(day,force=false,automatic=false){
     if(example||!day||!force&&calendarDate===day)return;
@@ -330,7 +404,97 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
     updateCalendar(current.enabled?calendarSlices(current.events||[]):[],!current.enabled||lostTitles);
     return current;
   }
+  async function verifyCalendar(actions){
+    const slots=actions.filter(a=>a.op==='slot'&&!a.remove);
+    if(!slots.length||example||['off','hidden','demo'].includes(google?.mode))return;
+    // Only check the weeks being written. A different week needs busy times
+    // only and must not replace the events shown on the selected day.
+    const days=[...new Set(slots.map(s=>s.day))].sort();
+    const previouslyChecked=days.filter(day=>google?.enabled&&google.start<=day&&day<google.end);
+    let checked;
+    for(const day of days){
+      if(checked?.enabled&&checked.start<=day&&day<checked.end)continue;
+      if(day===calendarDate||google?.start<=day&&day<google?.end){
+        checked=await refreshCalendar(calendarDate||day,true);
+      }else{
+        const ticket=calendarRequest;
+        checked=await readCalendar(app,{date:day,gReload:true,gShowTitle:false},state);
+        if(ticket!==calendarRequest)checked=null;
+      }
+      if(!checked)throw Error('日历正在更新，输入已保留。请查看最新时段后重试。');
+      if(previouslyChecked.includes(day)&&(!checked.enabled||!(checked.start<=day&&day<checked.end))){
+        throw Error('Google 日历暂时无法复查，本次未保存。输入已保留，请检查日程后重新确认。');
+      }
+      if(checked.enabled)checkCalendarSlots(slots,calendarSlices(checked.events));
+    }
+  }
+  function rememberFollowups(receipts,actions,results,original,current){
+    for(const [key,value] of receipts){
+      const target=current.items.find(x=>x.id===key),feedback=current.items.find(x=>x.id===value.id);
+      if(!target||target.rev!==value.taskRev||feedback?.rev!==value.feedbackRev)receipts.delete(key);
+    }
+    for(const a of actions){
+      if(a.op!=='decide'||!a.target||!/^\$\d+$/.test(a.target))continue;
+      const create=actions[Number(a.target.slice(1))];
+      if(create?.op!=='create'||create.kind!=='task')continue;
+      const old=original.get(a.id),newId=queuedId(a.target,results);
+      const target=current.items.find(i=>i.id===newId),card=current.items.find(i=>i.id===a.id);
+      if(!old||!target||!card||card.state!=='following')continue;
+      receipts.set(newId,{id:a.id,state:old.state,taskRev:target.rev,feedbackRev:card.rev,
+        slots:current.slots.filter(s=>s.target===newId).map(s=>[s.id,s.rev]),
+        commitments:current.commitments.filter(c=>c.active&&c.target===newId).map(c=>c.unit+':'+c.first).sort()
+      });
+    }
+  }
+  function rememberConversions(f,before,after,bindings,results,prior){
+    const receipts=f.conversions;
+    const items=new Map(state.items.map(x=>[x.id,x]));
+    for(const [id,r] of receipts)if(items.get(id)?.rev!==r.taskRev)receipts.delete(id);
+    for(const row of after.slots){
+      if(!row.taskId||!bindings[row.taskId]||!bindings[row.id])continue;
+      const old=before.slots.find(s=>s.id===row.id&&!s.taskId&&!s.google&&s.target);
+      if(!old)continue;
+      const task=items.get(queuedId(bindings[row.taskId],results));
+      const slot=state.slots.find(s=>s.id===queuedId(bindings[row.id],results));
+      const source=items.get(old.target);
+      if(!task||!source||slot?.target!==task.id||prior.get(source.id)!==source.rev)continue;
+      receipts.set(task.id,{source:source.id,sourceRev:source.rev,taskRev:task.rev,
+        slot:slot.id,slotRev:slot.rev,day:old.date,time:old.start,minutes:old.minutes,
+        plans:state.commitments.filter(c=>c.active&&c.target===task.id).map(c=>c.unit+':'+c.first).sort()});
+    }
+  }
+  async function submitBatch(f,base,actions){
+    // A response can be lost after SQLite committed. Retain the exact same
+    // request ID and base for an unchanged retry. The store returns its
+    // saved receipt before checking the (now older) base.
+    const prior=f.interrupted;
+    const request=prior&&equal(prior.actions,actions)?prior:
+      {base,actions:structuredClone(actions),requestId:crypto.randomUUID()};
+    const send=()=>api('/command','POST',request);
+    try{
+      let reply;
+      try{reply=await send()}
+      catch(err){
+        if(!err.connectionLost)throw err;
+        // With an advanced base this can only replay or reject, never create
+        // another record. Do not silently retry a failed, uncommitted write.
+        try{await read()}catch{throw err}
+        if(state.version<=request.base)throw err;
+        reply=await send();
+      }
+      f.interrupted=null;
+      return reply;
+    }catch(err){
+      if(err.connectionLost)f.interrupted=request;
+      else if(request===prior)f.interrupted=null;
+      throw err;
+    }
+  }
   async function commit(f,prev,next,timer){
+    if(f.awaitingRead){
+      await read();
+      if(f.awaitingRead)throw Error('上次修改已保存，仍在等待刷新。请稍后再保存本次修改。');
+    }
     const before=translate(structuredClone(prev),f.alias),after=translate(structuredClone(next),f.alias);
     // A dialog can stay open for consecutive edits. Use only this client's
     // acknowledged revisions, never borrow a revision from a concurrent tab.
@@ -344,20 +508,66 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
     const finished=target?endStage(target)||target.trashedAt:before.tasks.some(t=>t.id===running);
     const start=timer?.kind==='start'&&running!==id?id:null;
     const stop=running&&(start||finished||timer?.kind==='stop'&&id===running)?running:null;
-    const batch=buildDeskCommands(before,after,state,{start,stop});
+    // A reversible conversion carries the original feedback state. Deleting
+    // an ordinary task must never trigger this path.
+    const followups=f.followupReceipts;
+    const originalFeedback=new Map(state.items.filter(i=>i.kind==='feedback').map(i=>[i.id,i]));
+    const batch=buildDeskCommands(before,after,state,{start,stop,followups,conversions:f.conversions,calendar});
     const {actions,bindings,bodies,notices}=batch;
     if(!actions.length&&!bodies.length){for(const label of notices)notify(label);return}
     const version=state.version;
+    if(f.data.live?.flush){
+      checkPredecessorsForEdit(actions);
+      checkProjectEffects(actions,before);
+      checkDeskSchedule(actions,before,f.savedSlots);
+    }
+    await checkPartCompletion(f,actions,after);
     const undo=prepareSlotUndo(f,actions,after,state);
     const priorRows=new Map([...state.items,...state.slots].map(x=>[x.id,x.rev]));
     const known=new Map(lists.flatMap(key=>before[key].map(x=>[x.id,x.rev])));
-    const send=batch=>api('/command','POST',{base:version,actions:batch,requestId:crypto.randomUUID()});
-    const response=actions.length?await sendWithRestoreCheck(state,google,actions,send):null;
+    const send=batch=>submitBatch(f,version,batch);
+    const submit=async()=>{
+      await verifyCalendar(actions);
+      return sendWithRestoreCheck(state,google,actions,send);
+    };
+    const reverse=actions.filter(a=>a.op==='link'&&a.role==='responds'&&a.remove&&followups.get(a.target)?.id===a.id);
+    for(const s of after.slots)if(s.undoConversionId)reverse.push({target:s.undoConversionId});
+    let response=null;
+    if(reverse.length){
+      response=await serialHomeChange(async()=>{
+        // The extra task logs have an independent revision. No native
+        // task field changes when someone records a reply or an execution
+        // checkpoint, so a task revision alone cannot authorize its undo.
+        const latest=await readDetails();
+        publishExtras(latest);
+        const {execution,matters}=latest.data;
+        for(const {target:id} of reverse){
+          if(Object.hasOwn(execution.byTask,id)||execution.currentId===id||
+             Object.values(execution.orderByDay).some(list=>list.includes(id))||
+             matters.some(m=>m.kind==='task'&&m.refId===id)){
+            throw Error('这项任务已有办理记录、分项或执行安排，已保留任务和原关联。');
+          }
+        }
+        return submit();
+      });
+    }else if(actions.length)response=await submit();
+    if(response)f.writtenVersion=response.version;
     f.undoSlot=undo&&response?{...undo,version:response.version}:null;
     const results=response?.result||[];
     for(const result of results)if(result?.id&&Number.isInteger(result.rev))f.accepted.set(result.id,result.rev);
     for(const [i,action] of actions.entries()){
-      if(action.op==='slot'&&!action.remove&&results[i]?.id)f.accepted.set(results[i].id,(action.rev??0)+1);
+      if(action.op==='slot'&&results[i]?.id){
+        const key=results[i].id;
+        if(action.remove){f.savedSlots.delete(key);f.accepted.delete(key)}
+        else{
+          const rev=(action.rev??0)+1;
+          f.accepted.set(key,rev);
+          // The start, end and cached minutes in a still-open editor do not
+          // necessarily change in lockstep. Compare the next edit to the
+          // interval acknowledged in THIS frame, never a concurrent read.
+          f.savedSlots.set(key,{day:action.day,time:action.time,minutes:action.minutes,rev});
+        }
+      }
       if(!(action.op==='commit'&&action.unit==='day'||action.op==='defer'))continue;
       const target=queuedId(action.id,results);
       // The acknowledged membership is what this transaction requested.
@@ -370,27 +580,79 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
     }
     for(const [key,ref] of Object.entries(bindings)){
       const real=queuedId(ref,results);
-      if(real)f.alias.set(key,real);
+      // A converted slot is inserted twice (to task, then back to event).
+      // Keep the original view ID, without accumulating alias-to-alias links.
+      if(real)f.alias.set([...f.alias].find(([,id])=>id===key)?.[0]??key,real);
     }
+    if(Object.keys(bindings).length)homeViews.get(f)?.rekeyDrafts();
     for(const request of bodies){
       const id=queuedId(request.id,results);
       const previous=state.bodies.find(b=>b.target===id);
       if(!id||previous&&!Object.hasOwn(state.noteBodies||{},id))throw Error('正文尚未载入，请在阅读与笔记里检查原文。');
-      await api('/bodies/'+encodeURIComponent(id),'PUT',{text:request.text,hash:previous?.hash||null});
+      try{
+        const url='/bodies/'+encodeURIComponent(id);
+        try{await api(url,'PUT',{text:request.text,hash:previous?.hash||null})}
+        catch(err){
+          if(!err.connectionLost)throw err;
+          const saved=await api(url).catch(()=>null);
+          if(!saved||saved.target!==id||saved.text!==request.text||!saved.hash)throw err;
+        }
+        f.partialNotes.delete(id);
+      }catch(err){
+        const savedRev=f.accepted.get(id)??priorRows.get(id);
+        if(savedRev!=null)f.partialNotes.set(id,{rev:savedRev,hash:previous?.hash??null});
+        throw err;
+      }
     }
     for(const label of notices)notify(label);
-    await read(f);
+    // The write itself was acknowledged. A failed refresh must not offer
+    // to create the same task again, or paint the pre-save snapshot.
+    try{await read(f)}
+    catch(err){
+      if(!err.connectionLost&&!(err.code>=500))throw err;
+      f.awaitingRead=response?.version||state.version||1;
+      f.stale=true;
+      notify('已保存。暂时无法读取最新内容，连接恢复后请刷新。');
+      return true;
+    }
+    // A successful drop and its undo can both finish while the editor is
+    // holding the view open. Keep only this frame's acknowledged revisions
+    // on those rows, so a newly opened editor does not inherit a stale rev.
+    if(f.savedSlots.size){
+      const current=new Map(state.slots.map(s=>[s.id,s.rev]));
+      for(const model of [f.data,f.before])for(const row of model.slots){
+        const key=f.alias.get(row.id)||row.id,receipt=f.savedSlots.get(key);
+        if(receipt&&current.get(key)===receipt.rev&&row.date===receipt.day&&row.start===receipt.time)
+          row.rev=receipt.rev;
+      }
+    }
     if(response?.version===state.version){
+      rememberFollowups(followups,actions,results,originalFeedback,state);
+      rememberConversions(f,before,after,bindings,results,priorRows);
       if(onCompleted&&visible(f)){
         const task=justCompleted(state,actions);
         if(task)onCompleted(task);
       }
+      const own=new Map();
       for(const {id,rev} of [...state.items,...state.slots]){
-        if(known.get(id)===priorRows.get(id)&&priorRows.get(id)!==rev)f.accepted.set(id,rev);
+        if(known.get(id)===priorRows.get(id)&&priorRows.get(id)!==rev){
+          f.accepted.set(id,rev);
+          own.set(id,rev);
+        }
+      }
+      // The drawer may stay open after creating a follow-up. Its source and
+      // the newly bound task must carry their own receipt into the next edit.
+      if(own.size)for(const model of [f.data,f.before])for(const key of lists){
+        if(key==='slots')continue;
+        for(const row of model[key]){
+          const id=f.alias.get(row.id)||row.id;
+          if(own.has(id))row.rev=own.get(id);
+        }
       }
     }
+    return true;
   }
-  function capture(f){
+  function capture(f,owner){
     if(!f.hooks||f.painting||f.invalid)return;
     const next=take(f.data),before=f.before,timer=f.pendingTimer;
     f.pendingTimer=null;
@@ -400,7 +662,10 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
       if(date!==f.day)refreshCalendar(date).catch(e=>notify(e.message));
     }
     if(!timer&&equal(next,before)){
-      if(f.stale||f.day!==date)paint(f,{external:f.stale});
+      // A dialog can postpone painting until after its own write succeeds.
+      // Only a newer outside change should dismiss that write's undo action.
+      if(f.stale||f.day!==date)paint(f,{external:f.stale&&
+        (state.version!==f.writtenVersion||f.calendar!==calendarVersion)});
       return;
     }
     f.before=next;
@@ -408,12 +673,23 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
     const sequence=f.sequence;
     queue=queue.then(async()=>{
       try{
-        if(f.sequence===sequence)await commit(f,before,next,timer);
+        if(f.sequence===sequence){
+          const written=await commit(f,before,next,timer);
+          if(written&&owner){
+            writeNotices.get(owner)?.();
+            writeNotices.delete(owner);
+          }
+        }
       }catch(e){
         ++f.sequence;
         f.invalid=true;
         const message=e.message||'保存失败，请检查输入。';
-        notify(message);
+        // Retrying this form can dismiss just its own error, never a newer notice.
+        const dismiss=notify(message);
+        if(typeof dismiss==='function'){
+          if(owner)writeNotices.set(owner,dismiss);
+          f.hooks?.onWriteFailure?.(dismiss,{before,next});
+        }
         // A layout may have displayed optimistic “已撤销”. Replace it
         // whenever another edit prevents the rollback from being committed.
         f.hooks?.notify?.(message);
@@ -446,11 +722,610 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
        [...pane.querySelectorAll('textarea,input[name=title],input[name=quick],input[name=t]')]
          .some(el=>el.value.trim()&&el.value!==el.defaultValue)))return '其他页面还有未提交的输入，请先完成编辑。';
   }
+// The execution log and follow-ups belong to the same work area as the
+// ordinary records. The three editors share one version, across all layouts.
+const homeKinds=new Set(['atlas','digest','daily']);
+const homeViews = new Map();
+// Lock just the commit, not the preceding flush. Both tabs can finish
+// pending task saves before waiting for the extension's own write window.
+function serialHomeChange(work){
+ const locks=window.navigator?.locks;
+ return locks?.request?locks.request('desk:home-write:'+workspace,work):work();
+}
+const blankExtension=()=>({execution:{currentId:'',byTask:{},orderByDay:{}},entries:[],matters:[]});
+let extensionPack={version:'',workspaceVersion:-1,data:blankExtension()}, extensionLoading, extensionPending=0, extensionQueue=Promise.resolve(), handoff;
+let extensionError='',dismissExtensionError;
+// Counts respect the ordinary task page's visibility rules. A hidden
+// prerequisite may still block progress, but its title is not exposed here.
+const prerequisites=new WeakMap();
+function nativeBlockerCount(id,completed,reopened){
+ let index=prerequisites.get(state);
+ if(!index){
+   const map=new Map(state.items.map(i=>[i.id,i]));
+   index={map,counts:nativeTaskBlockers({map,edges:state.edges},state.items)};
+   prerequisites.set(state,index);
+ }
+ if(!completed&&!reopened)return index.counts.get(id)?.count||0;
+ // Evaluate the prospective batch with the same visibility and dependency
+ // rules. A hidden task cannot be treated as a completion in this table.
+ const {visible}=fiveData(),task=visible.get(id);
+ if(task?.kind!=='task')return 0;
+ const map=new Map(index.map);
+ for(const [ids,stage] of [[completed,'done'],[reopened,'open']])for(const key of ids||[]){
+   const row=visible.get(key);
+   if(row?.kind==='task')map.set(key,{...row,state:stage});
+ }
+ return nativeTaskBlockers({map,edges:state.edges},[{...task,state:'open'}]).get(id)?.count||0;
+}
+// Both homes use the same line parser. Keep original punctuation, numbering
+// and spacing unless the author explicitly asks to remove list markers.
+function splitNativeNames(text,clean=false){
+ return String(text??'').split(/\r\n|[\r\n\u2028\u2029]/).map(raw=>{
+   if(!clean)return raw;
+   return raw.replace(/^\s*(?:[-+*•]\s+|\d+[.)]\s+)(?:\[[ xX]\]\s+)?/u,'')
+     .replace(/^\s*\[[ xX]\]\s+/u,'');
+ }).filter(name=>name.trim());
+}
+function extendNativeBatch(log,prior,{mode,unit,names,amount}){
+ const batch=log.batch,named=mode==='named';
+ if(!named&&mode!=='numbered')throw Error('请选择分项的创建方式。');
+ if(!!batch!==!!prior||batch&&(batch.items.length!==prior.items.length||
+    batch.items.some((r,i)=>r.id!==prior.items[i].id||r.state!==prior.items[i].state)||
+    batch.unit!==prior.unit||batch.mode!==prior.mode)){
+   throw Error('分项已有更新，输入已保留，请查看后再添加。');
+ }
+ if(batch&&named!==(batch.mode==='named'))throw Error('请按此任务已有的分项格式追加。');
+ const start=batch?.items.length||0,measure=batch?.unit||(named?'项':String(unit||'').trim());
+ const length=named?names?.length:amount;
+ if(!measure||measure.length>8)throw Error('请填写计数单位，最多 8 个字。');
+ if(named&&(!Array.isArray(names)||!length||names.some(n=>typeof n!=='string'||!n.trim())))
+   throw Error('请至少写一个分项名称。');
+ if(!Number.isInteger(length)||length<1||!named&&length>2000)throw Error('每次可生成 1 到 2000 项。');
+ const added=Array.from({length},(_,i)=>({
+   id:crypto.randomUUID(),label:named?names[i]:'第 '+(start+i+1)+' '+measure,state:'pending',note:''
+ }));
+ if(!batch){log.batch={mode,unit:measure,cursor:1,items:added};return}
+ // Preserve existing notes, item IDs, the old mode (including absent mode),
+ // and the continuation point. When only review items remain, keep them
+ // flagged independently while resuming at the first newly actionable item.
+ if(!batch.items.some(item=>item.state==='pending'))batch.cursor=start+1;
+ log.batch.items=batch.items.concat(added);
+}
+// The queue position belongs to the day. This cursor belongs to one task.
+// Older numbered runs have no mode field, and are never rewritten on read.
+function nativePartsSnapshot(batch){
+ const items=batch?.items;
+ if(!Array.isArray(items)||!items.length)return null;
+ const named=batch.mode==='named',unit=batch.unit||(named?'项':'份'),total=items.length;
+ const cursor=Math.min(total,Math.max(1,Number(batch.cursor)||1));
+ const label=i=>String(items[i]?.label||'').trim()||'第 '+(i+1)+' '+unit;
+ const reviewIds=[],reviewLabels=[];
+ let done=0,firstPending=-1;
+ for(const [i,piece] of items.entries()){
+   if(piece.state==='done')done++;
+   else if(piece.state==='review'){reviewLabels.push(label(i));reviewIds.push(piece.id)}
+   else if(firstPending===-1)firstPending=i;
+ }
+ const review=reviewIds.length,complete=done===total;
+ const next=items[cursor-1]?.state==='pending'?cursor-1:firstPending;
+ const reviewLabel=reviewLabels.slice(0,2).join('、')+(review>2?' 等':'');
+ const summary=(named?'已完成 ':'已处理 ')+done+'/'+total+' '+unit+(review?' · '+review+' '+unit+'待复核':'');
+ return {mode:named?'named':'numbered',named,unit,total,cursor,done,review,complete,summary,
+    pending:total-done-review,reviewIds,reviewLabels,reviewLabel,
+    currentId:items[cursor-1].id,currentLabel:label(cursor-1),
+    nextId:next<0?'':items[next].id,nextLabel:next<0?'':label(next)};
+}
+function translateExtras(source,map){
+  if(!map.size)return structuredClone(source);
+  const key=k=>map.get(k)??k;
+  const data=structuredClone(source);
+  const log=data.execution;
+  log.currentId=key(log.currentId);
+  log.byTask=Object.fromEntries(Object.entries(log.byTask).map(([id,info])=>[key(id),info]));
+  for(const [day,ids] of Object.entries(log.orderByDay))log.orderByDay[day]=ids.map(key);
+  for(const m of data.matters){
+    if(m.kind!=='matter'&&m.refId)m.refId=key(m.refId);
+    if(m.projectId)m.projectId=key(m.projectId);
+  }
+  return data;
+}
+function checkedDetails(pack){
+ const data=pack?.data,log=data?.execution;
+ const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
+ if(pack?.workspace!==workspace||pack.example!==example||!Number.isSafeInteger(pack.workspaceVersion)||
+    typeof pack.version!=='string'||!pack.version||typeof log?.currentId!=='string'||
+    !record(log.byTask)||!record(log.orderByDay)||
+    !Array.isArray(data.matters)||!Array.isArray(data.entries)){
+   throw Error('跟进和分项数据与当前工作区不匹配，请刷新。');
+ }
+ return pack;
+}
+async function readDetails(){
+ return checkedDetails(await api('/home-details'));
+}
+function publishExtras(pack,origin){
+ if(pack.workspaceVersion<extensionPack.workspaceVersion)return;
+ const changed=pack.version!==extensionPack.version||!!extensionError;
+ extensionPack=pack;extensionError='';
+ if(typeof dismissExtensionError==='function')dismissExtensionError();
+ dismissExtensionError=undefined;
+ if(changed)for(const [f,local] of homeViews)local.receive(f===origin);
+}
+async function loadExtras(){
+ if(extensionLoading)return extensionLoading;
+ extensionLoading=(async()=>{
+   try{
+     let pack=await readDetails();
+     // A delayed read must not put a hidden task or an old checklist back
+     // after this tab has already learned about a newer workspace version.
+     if(pack.workspaceVersion<state.version)pack=await readDetails();
+     if(pack.workspaceVersion<state.version)return false;
+     publishExtras(pack);
+     return true;
+   }catch{
+     if(!extensionError){
+       extensionError='未能读取办理记录和分项。请刷新后重试。';
+       dismissExtensionError=notify(extensionError);
+       for(const local of homeViews.values())local.receive(false);
+     }
+     return false;
+   }finally{extensionLoading=null}
+ })();
+ return extensionLoading;
+}
+async function saveDetails(request){
+ const send=async()=>checkedDetails(await api('/home-details','PUT',request));
+ try{return await send()}
+ catch(error){
+   if(!error.connectionLost)throw error;
+   // Only replay after the version has advanced. The exact request ID and
+   // base will then recover the receipt or reject, never repeat an edit.
+   const latest=await readDetails();
+   if(latest.workspaceVersion<=request.base)throw error;
+   return send();
+ }
+}
+function enterNative(f){
+ const local=homeViews.get(f);
+ if(!local||!visible(f)||!f.hooks)return;
+ local.sync();
+ if(!handoff||handoff.target!==local.kind||!local.attached)return;
+ const next=handoff;handoff=null;
+ if(f.doc.querySelector('dialog[open]')){notify('请先处理已打开的窗口。');return}
+ if(next.day&&selected(f)!==next.day){
+    f.painting=true;
+    try{f.hooks.setDay(next.day);f.hooks.render({external:false});announceDay(f)}
+    finally{f.painting=false}
+ }
+ local.focus(next.id,next.options);
+}
+function homeExtension(f,win){
+ const kind=win.location.pathname.split('/').pop().replace(/\.html$/,'');
+ if(!homeKinds.has(kind))return null;
+ let ui=null,dirty=false,rev='',data=blankExtension();
+ const reverse=()=>new Map([...f.alias].map(([alias,real])=>[real,alias]));
+ const ns='home-v2:'+workspace+':'+kind+':';
+ const draftCache=new Map(),draftKeys=new Set();
+ // References in draft keys must survive the one-time conversion of a
+ // newly created row's frame ID to the permanent workspace ID. Only the
+ // reference component is translated; piece IDs and typed content are not.
+ function storedKey(key){
+   const parts=key.split(':');
+   const at=['execution','names'].includes(parts[0])?1:
+     parts[0]==='business'&&['task','piece','feedback','selected-piece'].includes(parts[1])?2:0;
+   if(at&&f.alias.has(parts[at]))parts[at]=f.alias.get(parts[at]);
+   return ns+parts.join(':')
+ }
+ function rekeyDrafts(){
+   for(const k of draftKeys){
+     const from=ns+k,to=storedKey(k);
+     if(from===to)continue;
+     if(draftCache.has(from)){draftCache.set(to,draftCache.get(from));draftCache.delete(from)}
+     try{
+       const value=sessionStorage.getItem(from);
+       if(value!=null){
+         if(sessionStorage.getItem(to)===null)sessionStorage.setItem(to,value);
+         sessionStorage.removeItem(from);
+       }
+       draftKeys.delete(k)
+     }catch{}
+   }
+ }
+ const message=text=>f.hooks?.notify?f.hooks.notify(text):notify(text);
+ function adopt(){
+   data=translateExtras(extensionPack.data,reverse());rev=extensionPack.version;dirty=false;
+ }
+ // Keep the revision paired with the values displayed in each frame. While
+ // someone is typing, an incoming refresh must not silently advance the
+ // revision attached to their existing editor.
+ const local={kind,rekeyDrafts,get attached(){return !!ui},
+   forgetFeedback(ids){forgetFeedbackHistory(data,ids)},
+   receive(own){
+     if(own||!ui){adopt();return}
+     dirty=true;
+     if(visible(f)&&f.hooks)this.sync();
+   },
+   sync(force=false){
+     if(!dirty||!ui)return;
+     if(!force&&(dragging(f)||f.doc.querySelector('dialog[open],input:focus,textarea:focus,select:focus,[contenteditable=true]:focus')))return;
+     adopt();ui.sync?.()
+   },
+   focus(id,options){ui?.focus?.(reverse().get(id)??id,options)}
+ };
+ homeViews.set(f,local);adopt();
+ win.addEventListener('pagehide',()=>homeViews.delete(f),{once:true});
+ win.addEventListener('focus',()=>{if(visible(f))local.sync()});
+ function requireDetails(){
+   if(rev&&!extensionError)return true;
+   message(extensionError||'正在读取办理记录和分项，请稍后重试。');
+   void loadExtras();
+   return false;
+ }
+ function save(update){
+   if(!requireDetails())return Promise.resolve(false);
+   const sequence=f.sequence;
+   ++extensionPending;
+   const work=async()=>{
+     try{
+       await flush();
+       if(f.invalid||sequence!==f.sequence||f.frame.contentDocument!==f.doc)throw Error('请先完成原任务的保存。');
+       if(rev!==extensionPack.version){
+         local.sync();
+         throw Error('另一页面已更新。已保留本次输入，请查看最新内容后再保存。');
+       }
+       const next=structuredClone(data);
+       if(update(next)===false)return false;
+       const request={version:rev,data:translateExtras(next,f.alias),base:state.version,requestId:crypto.randomUUID()};
+       const allowed=new Set(state.items.filter(visibleFeedback).map(row=>row.id));
+       if(request.data.matters.some(m=>m.kind==='feedback'&&!allowed.has(m.refId)))
+         throw Error('该反馈已不可用，未保存本次操作。');
+       const pack=await serialHomeChange(()=>saveDetails(request));
+       publishExtras(pack,f);
+       try{await read(f)}catch{message('已保存。暂时无法读取最新内容，连接恢复后请刷新。')}
+       return true
+     }catch(error){
+       if(error.code===409){
+          try{await read()}catch{message('暂时无法读取最新记录，输入已保留。')}
+          await loadExtras();
+          local.sync();
+       }
+       message(error.message||'本次内容没有保存。');return false
+     }finally{
+       --extensionPending;
+       if(!extensionPending&&extensionPack.workspaceVersion<state.version)void loadExtras();
+     }
+   };
+   const result=extensionQueue.then(work,work);extensionQueue=result;return result;
+ }
+ return {
+   get ready(){return !!rev&&!extensionError},get data(){return data},
+   get error(){return extensionError},retry:loadExtras,
+   uid:()=>crypto.randomUUID(),
+   now(){
+     const instant=new Date(),m=minuteInZone(instant);
+     return workspaceDay(instant)+'T'+
+      String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+   },
+   draft(key,value){
+      const path=storedKey(key);
+      if(arguments.length>1){
+        if(value==null)draftKeys.delete(key);else if(path===ns+key)draftKeys.add(key);
+      }
+      try{
+       if(arguments.length===1)return draftCache.has(path)?draftCache.get(path):JSON.parse(sessionStorage.getItem(path)||'null');
+       if(value==null)sessionStorage.removeItem(path);else sessionStorage.setItem(path,JSON.stringify(value));
+       draftCache.delete(path);
+      }catch{if(arguments.length===1)return draftCache.get(path)??null;draftCache.set(path,value)}
+   },
+   blockerCount(id){return nativeBlockerCount(f.alias.get(id)||id)},
+   batch(id){return nativePartsSnapshot(data.execution.byTask[id]?.batch)},
+   confirmFinish(t){
+     if(!t||t.done)return true;
+     if(!requireDetails())return false;
+     if(dirty){local.sync();message('分项已有更新，请查看后再确认完成。');return false}
+     const info=nativePartsSnapshot(data.execution.byTask[t.id]?.batch);
+     if(!info||info.complete)return true;
+     const pending=info.pending?info.pending+' '+info.unit+'未处理':'';
+     const held=info.review?info.review+' '+info.unit+'待复核':'';
+     const yes=win.confirm('还有 '+[pending,held].filter(Boolean).join('，')+'。仍要完成整个「'+t.title+'」吗？分项记录会保留。');
+     if(yes)f.partApprovals.set(f.alias.get(t.id)||t.id,rev);
+     return yes;
+   },
+   splitNames:splitNativeNames,extendBatch:extendNativeBatch,
+   addNames(id,text){
+     const prior=data.execution.byTask[id]?.batch,names=splitNativeNames(text);
+     return save(next=>{
+       const t=f.data.tasks.find(item=>item.id===id);
+       if(!t||t.done||t.trashedAt||t.stage==='cancelled')throw Error('这项任务当前不能添加分项。');
+       const log=next.execution.byTask[id]??={};
+       extendNativeBatch(log,prior,{mode:'named',names});
+     });
+   },
+   save,attach(view){ui=view;dirty=false;requestAnimationFrame(()=>enterNative(f))},
+   async jump(target,id,day,options={}){
+     if(!homeKinds.has(target)||!requireDetails())return;
+     const sequence=f.sequence;
+     await flush();await extensionQueue;
+     if(!visible(f)||f.invalid||f.sequence!==sequence)return;
+     // A piece ID is never a task alias. Looking at an exception must not
+     // implicitly move the work cursor or mark any item complete.
+     handoff={target,id:f.alias.get(id)||id,day,options:{
+       openParts:options?.openParts===true,
+       format:options?.format==='numbered'?'numbered':'',
+       pieceId:typeof options?.pieceId==='string'?options.pieceId:''
+     }};
+     if(kind===target){enterNative(f);return}
+     location.hash=target;
+   }
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)update()});
+
+// All eight layouts share acknowledgements. Five use the compact toolbar.
+const fiveKinds=new Set(['tree','ledger','week','matrix','timeline']);
+const fiveIndex=new WeakMap();
+function fiveData(){
+  if(fiveIndex.has(state))return fiveIndex.get(state);
+  const visible=new Map(state.items.filter(it=>!it.archived&&!it.details.private&&
+    !it.details.trashedAt&&['goal','plan','project','task'].includes(it.kind)).map(x=>[x.id,x]));
+  const links=[],bySource=new Map(),blocked=new Map();
+  for(const {role,src,dst} of state.edges||[]){
+    if(role!=='supports')continue;
+    const item=visible.get(src),target=visible.get(dst);
+    if(!item||!target||item.state==='cancelled'||target.state==='cancelled'||item.parent===dst||
+      item.kind==='goal'||target.kind!=='goal'&&!(target.kind==='plan'&&item.kind!=='plan'))continue;
+    links.push({src,dst});
+    if(!bySource.has(src))bySource.set(src,new Set());
+    bySource.get(src).add(dst);
+  }
+  for(const item of visible.values()){
+    if(item.kind!=='task'||!item.parent||!nativeBlockerCount(item.id))continue;
+    blocked.set(item.parent,(blocked.get(item.parent)||0)+1);
+  }
+  const versions=new Map(state.items.filter(i=>!i.archived&&!i.details.private&&!i.details.trashedAt).map(i=>[i.id,i.rev]));
+  for(const slot of state.slots)if(versions.has(slot.target))versions.set(slot.id,slot.rev);
+  const data={visible,links,bySource,blocked,versions};
+  fiveIndex.set(state,data);
+  return data;
+}
+function fiveBridge(f,win){
+  const kind=win.location.pathname.split('/').pop().replace(/\.html$/,'');
+  const primary=homeKinds.has(kind);
+  if(!primary&&!fiveKinds.has(kind))return {};
+  if(!primary)win.document.documentElement.dataset.previewFive=kind;
+  const real=ref=>f.alias.get(ref)??ref;
+  const local=()=>{
+    const back=new Map([...f.alias].map(([view,id])=>[id,view]));
+    return id=>back.get(id)??id;
+  };
+  return {
+    previewFive:!primary,
+    blockerCount(ref,completedIds,reopenedIds){
+      const ids=set=>set?new Set([...set].map(real)):null;
+      return nativeBlockerCount(real(ref),ids(completedIds),ids(reopenedIds));
+    },
+    currentTimerId(){
+      const id=currentTimer(state)?.target;
+      return fiveData().visible.get(id)?.kind==='task'?local()(id):'';
+    },
+    originalDayIds(day){
+      const baseline=state.baselines.find(row=>row.unit==='day'&&row.first===day);
+      return baseline?baseline.targets.map(t=>t.id).filter(id=>fiveData().visible.get(id)?.kind==='task').map(local()):null;
+    },
+    recordedSeconds(ref){
+      const id=real(ref);
+      if(fiveData().visible.get(id)?.kind!=='task')return 0;
+      let ms=0;
+      for(const a of state.activities)if(a.target===id&&a.kind==='timer'&&a.end_at&&!a.private){
+        const elapsed=Date.parse(a.end_at)-Date.parse(a.start_at);
+        if(elapsed>0)ms+=elapsed;
+      }
+      return Math.floor(ms/1000);
+    },
+    currentRevision(ref){return fiveData().versions.get(real(ref))??null},
+    // Compare only the visible path used by a project picker. Editing an
+    // ancestor's description does not change the user's choice.
+    currentProjectPath(ref){
+      const {visible}=fiveData(),key=local(),path=[];
+      let item=visible.get(real(ref));
+      for(const expected of ['project','plan','goal']){
+        if(item?.kind!==expected)break;
+        const parent=visible.get(item.parent);
+        path.push({id:key(item.id),title:item.title,missingParent:!!item.parent&&!parent});
+        item=parent;
+      }
+      return path;
+    },
+    persistedId(ref){
+      const id=real(ref);
+      return fiveData().versions.has(id)?id:'';
+    },
+    // Creating metadata and saving a Markdown body use two existing
+    // endpoints. Bind retries to this exact form, never to a title match.
+    stageNewNote(form,values){
+      const pending=f.noteForms.get(form);
+      const id=pending&&f.alias.get(pending);
+      if(id){
+        const receipt=f.partialNotes.get(id);
+        const existing=f.data.notes.find(n=>n.id===pending);
+        const hash=state.bodies.find(b=>b.target===id)?.hash??null;
+        const current=fiveData().versions.get(id);
+        if(!receipt||!existing||receipt.rev!==current||receipt.hash!==hash){
+          throw Error('笔记已在其他地方更改，保留了输入。请打开已建的笔记查看最新内容。');
+        }
+        return Object.assign(existing,values,{id:pending});
+      }
+      if(pending&&f.data.notes.some(n=>n.id===pending))throw Error('这份笔记正在保存，请稍后查看。');
+      if(!values?.id||(!String(values.title||'').trim()&&!String(values.body||'').trim())){
+        throw Error('请先填写笔记标题或正文。');
+      }
+      f.noteForms.set(form,values.id);
+      f.data.notes.unshift(values);
+      return values;
+    },
+    missingParent(ref){
+      const {visible}=fiveData(),item=visible.get(real(ref));
+      return Boolean(item?.parent&&!visible.has(item.parent));
+    },
+    supportLinks(){
+      const key=local();
+      return fiveData().links.map(({src,dst})=>({src:key(src),dst:key(dst)}));
+    },
+    deliveryInfo(ref){
+      const data=fiveData(),id=real(ref),p=data.visible.get(id);
+      if(p?.kind!=='project')return null;
+      data.byProject??=previewProgress(state);
+      const info=data.byProject.get(id);
+      if(!info)return null;
+      const key=local(),get=x=>data.visible.get(x);
+      const ids=list=>list.filter(t=>get(t.id)).map(t=>key(t.id));
+      const plan=get(p.parent),primary=plan?.kind==='plan'?plan.parent:null;
+      const goals=new Map();
+      for(const src of [p,plan]){
+        if(!src||src.state==='cancelled')continue;
+        for(const dest of data.bySource.get(src.id)||[]){
+          const target=get(dest),goal=target?.kind==='plan'?get(target.parent):target;
+          if(goal?.kind!=='goal'||goal.id===primary||goal.state==='cancelled')continue;
+          goals.set(goal.id,{id:key(goal.id),title:goal.title});
+        }
+      }
+      const blocked=data.blocked.get(id)||0;
+      const ready=info.ready.filter(t=>!nativeBlockerCount(t.id));
+      const status=ready.length===info.ready.length?info.status:
+        ready.length?ready.length+' 项可推进':blocked+' 项等待前置';
+      return {
+        status,blocked,pendingIds:ids(info.pending),readyIds:ids(ready),pendingCount:info.pending.length,
+        milestones:(p.details.milestones||[]).map(m=>({title:m.title,date:m.due||'',completed:!!m.completed})),
+        supportGoals:[...goals.values()]
+      };
+    },
+    // Repaint after the user has left a rejected dialog. Keep any draft
+    // owned by the underlying table, and never redraw in the middle of a drag.
+    refreshProjection(){
+      if(!f.hooks||f.invalid||f.painting||f.waiting||f.awaitingRead||f.scheduled||
+          dragging(f)||f.doc.querySelector('dialog[open]')||!equal(take(f.data),f.before))return false;
+      paint(f,{force:true,external:true});
+      return true;
+    },
+    // Repainting clears f.invalid. The sequence retains the failed result.
+    async flush(owner){
+      if(f.invalid||f.painting||!f.hooks)return false;
+      const seq=f.sequence;
+      capture(f,owner&&typeof owner==='object'?owner:undefined);
+      await queue;
+      return f.sequence===seq&&!f.invalid&&f.frame.contentDocument===f.doc;
+    }
+  };
+}
+// Moving or closing a task can also clear a project's designated next
+// action. That choice belongs to the project and has its own revision.
+function checkProjectEffects(actions,before){
+  const touched=actions.filter(a=>a.op==='update'&&(Object.hasOwn(a,'parent')||a.archived)||
+    a.op==='task-trash'||a.op==='task-stage'&&['done','cancelled'].includes(a.stage));
+  if(!touched.length)return;
+  const tasks=new Map(before.tasks.map(t=>[t.id,t]));
+  const projects=new Map(before.projects.map(p=>[p.id,p]));
+  const snapshot=fiveData().visible;
+  for(const action of touched){
+    const task=tasks.get(action.id);
+    if(!task)continue;
+    const moving=Object.hasOwn(action,'parent')&&action.parent!==task.projectId;
+    for(const id of new Set([task.projectId,action.parent])){
+      const saved=projects.get(id),current=snapshot.get(id);
+      if(!saved||saved.rev==null||saved.rev===current?.rev)continue;
+      if(moving||saved.nextId===task.id||current?.details.nextId===task.id)
+        throw Error('项目或下一步已有变化。请重新查看项目归属和下一步后再保存。');
+    }
+  }
+}
+// Match the server's dependency rule before sending a change, including
+// explicit completions of prerequisites earlier in this very batch.
+function checkPredecessorsForEdit(actions){
+  if(!actions.some(a=>a.op==='activity'&&a.type==='start'||a.op==='task-stage'&&['doing','done'].includes(a.stage)))return;
+  const records=new Map(state.items.map(i=>[i.id,i]));
+  for(const a of actions){
+    const next=a.op==='task-stage'?a.stage:a.op==='state'?a.state:null;
+    if(a.op==='activity'&&a.type==='start'||['doing','done'].includes(next)){
+      const waiting=state.edges.filter(edge=>edge.src===a.id&&edge.role==='depends').map(edge=>records.get(edge.dst))
+        .filter(t=>t&&!t.details?.trashedAt&&!['done','cancelled'].includes(t.state));
+      if(waiting.length){
+        const label=waiting.find(t=>!t.archived&&!t.details?.private);
+        throw Error(label?'请先完成前置任务「'+label.title+'」':'还有 '+waiting.length+' 项未完成的前置任务，请先处理。');
+      }
+    }
+    if(a.op==='task-trash')records.delete(a.id);
+    else if(next&&records.has(a.id))records.set(a.id,{...records.get(a.id),state:next});
+  }
+}
+// A dialog freezes its own display, but the owner may already have read
+// another window's newer state. Inserting a slot normally validates the slot
+// only. A preview also depends on its task's estimate and existing coverage.
+function checkDeskSchedule(actions,before,acknowledged){
+  const relevant=actions.filter(a=>['slot','commit','defer'].includes(a.op));
+  if(!relevant.length)return;
+  const allBySlot=new Map(state.slots.map(s=>[s.id,s.target]));
+  const targets=new Set(relevant.map(a=>a.op==='slot'?a.target||allBySlot.get(a.id):a.id));
+  const known=new Map([...before.projects,...before.tasks].filter(t=>targets.has(t.id)).map(t=>[t.id,t]));
+  if(!known.size)return;
+  const current=fiveData().visible;
+  const oldRows=new Map(),liveRows=new Map();
+  for(const b of before.slots){
+    const target=b.taskId||b.target||b.sourceId;
+    if(!b.google&&known.has(target)){
+      const receipt=acknowledged.get(b.id);
+      oldRows.set(b.id,{target,day:b.date,time:b.start,minutes:b.minutes,rev:b.rev,...receipt});
+    }
+  }
+  for(const b of state.slots)if(known.has(b.target))liveRows.set(b.id,b);
+  for(const [id,t] of known){
+    const owner=current.get(id);
+    if(t.rev==null||t.rev===owner?.rev)continue;
+    // Moving a named interval uses its own revision. A concurrent title or
+    // note edit cannot grant us the newer task revision, nor move the slot.
+    if(owner?.kind==='task'&&t.stage===stageOf(owner)&&t.estimate===(owner.details.estimate||0)&&
+       t.due===(owner.due||'')&&t.projectId===(owner.parent||'')&&
+       relevant.every(a=>a.op==='slot'&&a.id&&!a.remove))continue;
+    throw Error('关联任务或项目已有变化，本次未保存。请确认最新记录后再安排。');
+  }
+  const changed=oldRows.size!==liveRows.size||Array.from(oldRows).some(([id,old])=>{
+    const fresh=liveRows.get(id);
+    return !fresh||old.target!==fresh.target||old.time!==fresh.time||old.day!==fresh.day||
+      old.minutes!==fresh.minutes||old.rev!=null&&fresh.rev!==old.rev;
+  });
+  if(changed)throw Error('已有时段发生变化，本次未保存。请查看最新安排后重试。');
+}
+async function checkPartCompletion(f,actions,after){
+  const completed=actions.filter(a=>a.op==='task-stage'&&a.stage==='done'||a.op==='state'&&a.state==='done');
+  const approvals=f.partApprovals;f.partApprovals=new Map();
+  if(!completed.length)return;
+  // A second window can create or edit a checklist after this frame opened.
+  // No record is written until the native completion has been confirmed.
+  if(extensionPending)throw Error('分项还在保存，请稍后再完成任务。');
+  const fresh=await readDetails();
+  publishExtras(fresh);
+  const alerts=[];
+  for(const a of completed){
+    if(approvals.get(a.id)===fresh.version)continue;
+    const t=after.tasks.find(x=>x.id===a.id);
+    const parts=t&&nativePartsSnapshot(fresh.data.execution.byTask[a.id]?.batch);
+    if(!parts||parts.complete)continue;
+    const left=[parts.pending?parts.pending+' '+parts.unit+'未处理':'',
+      parts.review?parts.review+' '+parts.unit+'待复核':''].filter(Boolean).join('，');
+    alerts.push('「'+t.title+'」还有 '+left);
+  }
+  if(!alerts.length)return;
+  const question=alerts.slice(0,4).join('\n')+
+    (alerts.length>4?'\n另有 '+(alerts.length-4)+' 项任务也有未完分项。':'')+
+    '\n仍要完成'+(alerts.length===1?'这项任务':'所选任务')+'吗？分项记录会保留。';
+  if(!visible(f)||!f.frame.contentWindow.confirm(question))throw Error('已取消本次操作，任务和分项保持不变。');
+}
+
   function mount(win){
     const frame=win.frameElement;
     if(!frame||!allowed(frame)||frame.contentWindow!==win||
         !win.location.pathname.endsWith('.html')||win.location.search!=='?desk=1')throw Error('无效的工作台窗口。');
     const f={frame,doc:win.document,alias:new Map(),accepted:new Map(),acceptedDays:new Map(),
+      savedSlots:new Map(),followupReceipts:new Map(),conversions:new Map(),noteForms:new WeakMap(),partialNotes:new Map(),partApprovals:new Map(),
       sequence:0,waiting:0,day:state.today,version:state.version,calendar:calendarVersion};
     const d=f.data=projection(f);
     const id=ref=>f.alias.get(ref)||ref;
@@ -505,9 +1380,14 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
       }finally{original.disabled=false;f.openingProject=false}
     }
     const live={
+      nativeEdition:homeExtension(f,win),
+      ...fiveBridge(f,win),
       workspace,
       calendarChecked:day=>Boolean(google?.enabled&&google.mode==='live'&&day>=google.start&&day<google.end),
       now:minuteInZone,
+      // A modal can keep its old data projection across midnight. Read the
+      // workspace clock without refreshing the editor or changing its date.
+      currentDay:()=>localDate.format(new Date()),
       changed:()=>schedule(f),
       timer(kind,taskId){
         if(!['start','stop'].includes(kind))return;
@@ -542,21 +1422,26 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
           }
           void openProject(button);
         },true);
-        installAgendaNow(win,{data:d,day:()=>selected(f),now:minuteInZone,example});
+        installAgendaNow(win,{data:d,day:()=>f.hooks?.agendaDay?.()||selected(f),now:minuteInZone,example});
         const active=currentTimer(state);
         if(active&&d.tasks.some(t=>t.id===active.target)){
           f.painting=true;f.timer=active.id;
           try{hooks.focus?.({id:active.target,startedAt:Date.parse(active.start_at)});hooks.render({external:true})}
           finally{f.painting=false;f.before=take(d)}
         }
-        f.doc.addEventListener('dragstart',e=>{
-          f.nativeDrag=true;
-          queueMicrotask(()=>{if(e.defaultPrevented)f.nativeDrag=false});
-        },true);
         const releaseDrag=()=>{
-          f.nativeDrag=false;
+          f.nativeDrag=null;
           if(f.stale)win.setTimeout(()=>schedule(f),0);
         };
+        f.doc.addEventListener('dragstart',event=>{
+          // A pointer drag may cancel the browser drag in a later listener.
+          // Native dispatch can run a microtask before that listener, and a
+          // cancelled dragstart never receives dragend.
+          f.nativeDrag=event;
+          win.setTimeout(()=>{
+            if(f.nativeDrag===event&&event.defaultPrevented)releaseDrag();
+          },0);
+        },true);
         f.doc.addEventListener('dragend',releaseDrag,true);
         f.doc.addEventListener('drop',releaseDrag,true);
         win.addEventListener('blur',releaseDrag);
@@ -576,6 +1461,7 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
     return d;
   }
   function foreground(){
+    for(const f of homeViews.keys())if(visible(f))enterNative(f);
     for(const f of frames.values())if(visible(f)&&f.hooks){
       announceDay(f);
       schedule(f);
@@ -589,10 +1475,23 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
   async function reload(){
     if(releaseReady)return document.getElementById('desk-update')?.click();
     await flush();
+    await extensionQueue;
     await read();
     if(releaseReady)return;
     const f=[...frames.values()].find(visible);
-    if(f){paint(f,{force:true});await refreshCalendar(selected(f),true)}
+    if(f){
+      homeViews.get(f)?.sync();
+      const pending=pendingDraft(f.doc);
+      // Reading the latest server state is safe while editing; replacing the
+      // active form with that snapshot would both lose input and rebase it.
+      const editor=f.doc.querySelector('dialog[open] form:not([data-progress-readonly]),.inline-form,[contenteditable=true]:focus');
+      if(pending||editor){
+        f.stale=true;
+        f.hooks?.draftRefresh?.(projection(f));
+        notify('已读取最新数据。未提交的输入已保留。');
+      }else paint(f,{force:true});
+      await refreshCalendar(selected(f),true);
+    }
   }
   await session();await read();watch();
   window.addEventListener('desk:show-home',()=>{
@@ -607,9 +1506,20 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
     updateCalendar([],true);foreground();
   });
   window.addEventListener('beforeunload',event=>{
-    if(writing){event.preventDefault();event.returnValue=''}
+    if(!writing&&!extensionPending&&![...frames.values()].some(f=>pendingDraft(f.doc)))return;
+    // The secondary workspace pane still owns its editor's native prompt.
+    if(pendingDraft(document.getElementById('workspace-pane')?.contentDocument))return;
+    event.preventDefault();event.returnValue='';
   });
   const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:state.zone,year:'numeric',month:'2-digit',day:'2-digit'});
+  // A sample's date may be unrelated to the browser clock. Measure calendar
+  // days from one fixed pair, never from a snapshot that has already advanced.
+  const firstClockDay=localDate.format(new Date());
+  const dateOffset=Date.parse(state.today)-Date.parse(firstClockDay);
+  function workspaceDay(instant){
+    const day=localDate.format(instant);
+    return day===firstClockDay?state.today:new Date(Date.parse(day)+dateOffset).toISOString().slice(0,10);
+  }
   setInterval(async()=>{
     if(document.hidden)return;
     if(!example&&localDate.format(new Date())!==state.today)await update();
@@ -622,5 +1532,5 @@ export async function openWorkbench({notify,openPage,onCompleted,initialDay,open
     }
     foreground();
   },60000);
-  return {mount,reload,foreground,flush};
+  return {mount,reload,foreground,flush,ownsFrame:win=>frames.get(win.frameElement)?.doc===win.document};
 }

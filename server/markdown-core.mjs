@@ -19,8 +19,10 @@ function confined(root,path){
   return !!rel&&!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);
 }
 
+export const managedViewPort=43381;
+
 // Follow the actual listener. Only refresh an unmodified bundled view.
-export function ensureManagedView(dir,port=43130,mayReplace){
+export function ensureManagedView(dir,port=managedViewPort,mayReplace){
   check(Number.isInteger(port)&&port>=1&&port<=65535,'工作台端口无效');
   const view=new URL('../integrations/obsidian/Managed%20notes.base',import.meta.url);
   const dest=join(dir,'Managed notes.base');
@@ -28,7 +30,7 @@ export function ensureManagedView(dir,port=43130,mayReplace){
   const prior=lstatSync(dest,{throwIfNoEntry:false});
   if(prior&&(!prior.isFile()||prior.nlink!==1))return;
   const template=readFileSync(view,'utf8');
-  const forPort=n=>Buffer.from(template.replaceAll('127.0.0.1:43130','127.0.0.1:'+n));
+  const forPort=n=>Buffer.from(template.replaceAll('127.0.0.1:'+managedViewPort+'/','127.0.0.1:'+n+'/'));
   const expected=forPort(port);
   if(!prior){writeFileSync(dest,expected,{flag:'wx'});return}
   if(prior.size>Buffer.byteLength(template))return;
@@ -36,7 +38,7 @@ export function ensureManagedView(dir,port=43130,mayReplace){
   if(old.equals(expected))return;
   const previous=Number(old.toString('utf8').match(/127\.0\.0\.1:(\d{1,5})\//)?.[1]);
   if(!previous||previous>65535||!old.equals(forPort(previous)))return;
-  if(mayReplace&&!mayReplace(previous,forPort))return;
+  if(mayReplace&&!mayReplace(previous,forPort,port))return;
   const fd=openSync(dest,constants.O_RDWR|(constants.O_NOFOLLOW||0));
   try{
     const opened=fstatSync(fd);
@@ -55,7 +57,7 @@ export function ensureManagedView(dir,port=43130,mayReplace){
 }
 
 export class BodyFiles {
-  constructor(store,dir,port=43130,mayReplace){
+  constructor(store,dir,port=managedViewPort,mayReplace){
     this.s=store;this.root=dir;
     this.history=join(store.root,'body-versions');
     this.staging=join(store.root,'pending-body');

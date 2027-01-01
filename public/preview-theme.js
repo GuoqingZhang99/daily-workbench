@@ -34,7 +34,8 @@ function globalChanged({palette,mode}){
 export function bindPreviewTheme(){
   const button=document.querySelector('#review-theme[data-wb-theme]');
   if(!button)return false;
-  controller=mountTheme({button,preview:true,views,onApply:globalChanged});
+  const surface=document.getElementById('review-surface');
+  controller=mountTheme({button,surface,preview:true,views,onApply:globalChanged});
   button.hidden=false;
   return true;
 }

@@ -5,6 +5,7 @@ import {readFileSync,lstatSync} from 'node:fs';
 import {check,Problem,hash,str,uid,listOf} from './domain.mjs';
 import {restrictedState} from './read.mjs';
 import {deskState} from './desk-state.mjs';
+import {homeStore,readHomeDetails} from './home-details.mjs';
 import {makePacket,previewPacket} from './transfer.mjs';
 import {changes} from './changes.mjs';
 import {inspectWork, trial} from './insight.mjs';
@@ -18,10 +19,10 @@ const send=(res,status,out)=>{
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});
   res.end(JSON.stringify(out))
 };
-async function body(req) {
+async function body(req,limit=maxPayload) {
   check(/^application\/json\b/i.test(req.headers['content-type']||''),'请求应为 JSON',415);
   const parts=[];let n=0;
-  for await (const part of req){n+=part.length;check(n<=maxPayload,'请求内容过长',413);parts.push(part)}
+  for await (const part of req){n+=part.length;check(n<=limit,'请求内容过长',413);parts.push(part)}
   let obj;
   try{obj=JSON.parse(Buffer.concat(parts).toString())}catch{throw new Problem('请求格式无效')}
   check(obj&&typeof obj==='object'&&!Array.isArray(obj),'请输入对象');return obj;
@@ -37,7 +38,7 @@ function validateBridge(s,input){
   }
 }
 
-export const dailyPort=43130;
+export const dailyPort=43381;
 
 function renderAsset(req,res,url,{daily,standaloneFile,allowPane,exampleAvailable}){
   const path=url.pathname;
@@ -75,6 +76,7 @@ const exampleReads=new Set(['/api/session','/api/state','/api/changes','/api/ins
 const exampleWrites=new Set(['/api/command','/api/preview','/api/confirm','/api/cancel',
   '/api/folio/preview','/api/folio/confirm','/api/folio/cancel']);
 function allowExample(path,verb){
+  if(path==='/api/home-details')return verb==='GET'||verb==='PUT';
   if(path==='/api/bodies/search')return verb==='POST';
   if(/^\/api\/bodies\/[a-f0-9-]{36}$/.test(path))return verb==='GET'||verb==='PUT';
   return verb==='GET'&&exampleReads.has(path)||verb==='POST'&&exampleWrites.has(path);
@@ -119,11 +121,21 @@ function workspace({store:s,daily,release,example=false,folio,folioPrefix=folio?
         const id=secret();sess={csrf:secret(),until:Date.now()+86400000};sessions.set(id,sess);
         res.setHeader('Set-Cookie',key+id+'; HttpOnly; SameSite=Strict; Path='+(example?'/example/api/':'/')+'; Max-Age=86400')
       }
-      return send(res,200,expose({csrf:sess.csrf,demo:s.demo,workspace:s.workspace,...(daily?{daily:true}:{})}));
+      return send(res,200,expose({csrf:sess.csrf,demo:s.demo,workspace:s.workspace,...(daily?{daily:true}:{}),
+        ...(daily&&!example&&!s.demo&&!s.showcase?{workbench:'daily-workbench'}:{})}));
     }
     check(device||sess,'请刷新工作台或重新连接设备',401);
     if(!device&&verb!=='GET')check(req.headers['x-desk-token']===sess.csrf,'会话已变化，请刷新',403);
     if(example)check(allowExample(path,verb),'此功能只在个人库中提供',403);
+    if(path==='/api/home-details'){
+      check(daily&&!device&&!s.demo&&!s.showcase,'仅限本机工作台',403);
+      check(req.headers['x-desk-token']===sess.csrf,'请刷新后读取个人工作台',403);
+      check(verb==='GET'||verb==='PUT','请求方法无效',405);
+      // This request contains all visible checklists and follow-up history.
+      // Keep the ordinary command limit for every other route.
+      const input=verb==='PUT'?await body(req,16*1024*1024):undefined;
+      return send(res,200,{...homeStore(s,verb,input),example});
+    }
     const data=verb==='GET'?{}:await body(req);
     if(device)check(s.get('SELECT 1 FROM device WHERE id=?',device.id),'设备已撤销',401);
     if(verb==='GET'&&path==='/api/state'){
@@ -232,16 +244,18 @@ function workspace({store:s,daily,release,example=false,folio,folioPrefix=folio?
     }
     if(path==='/api/revoke'&&verb==='POST'){s.run('DELETE FROM device WHERE id=?',str(data.id,90,true));return send(res,200,{ok:true})}
     if(path==='/api/export'&&verb==='GET'){
-      const items=s.state();delete items.pending;delete items.history;
-      // Explicit owner export is an archive; unlike previews it must be lossless.
-      items.progress=s.all('SELECT * FROM progress ORDER BY confirmed DESC,rowid DESC');
-      items.taskResults=s.all('SELECT * FROM task_result ORDER BY seq');
-      items.reviews=s.all('SELECT * FROM review ORDER BY confirmed DESC,rowid DESC').map(row=>({...row,snapshot:JSON.parse(row.snapshot)}));
-      const out={format:'desk-data-v1',created:s.now(),...items,
-        extension:folio?.exportData?.()??{version:3,folio:s.all('SELECT * FROM folio'),links:s.all('SELECT * FROM folio_link'),settings:s.all('SELECT * FROM folio_settings'),runs:s.all('SELECT * FROM folio_runs'),
-          ...(includeFolioLog?{log:s.all('SELECT * FROM folio_log ORDER BY seq')}:{})},
-        journal:s.all('SELECT * FROM journal ORDER BY seq'),
-        texts:items.bodies.map(b=>b.status==='ok'?s.bodies.read(b.target):{target:b.target,status:b.status})};
+      // Export hidden history and the items it references at one database revision.
+      const out=s.snapshot(()=>{
+        const items=s.state();delete items.pending;delete items.history;
+        items.progress=s.all('SELECT * FROM progress ORDER BY confirmed DESC,rowid DESC');
+        items.taskResults=s.all('SELECT * FROM task_result ORDER BY seq');
+        items.reviews=s.all('SELECT * FROM review ORDER BY confirmed DESC,rowid DESC').map(row=>({...row,snapshot:JSON.parse(row.snapshot)}));
+        return {format:'desk-data-v1',created:s.now(),...items,homeDetails:readHomeDetails(s.db),
+          extension:folio?.exportData?.()??{version:3,folio:s.all('SELECT * FROM folio'),links:s.all('SELECT * FROM folio_link'),settings:s.all('SELECT * FROM folio_settings'),runs:s.all('SELECT * FROM folio_runs'),
+            ...(includeFolioLog?{log:s.all('SELECT * FROM folio_log ORDER BY seq')}:{})},
+          journal:s.all('SELECT * FROM journal ORDER BY seq'),
+          texts:items.bodies.map(b=>b.status==='ok'?s.bodies.read(b.target):{target:b.target,status:b.status})};
+      });
       res.setHeader('Content-Disposition','attachment; filename="desk-'+s.today()+'.json"');return send(res,200,out)
     }
     if(path==='/api/backup'&&verb==='POST'){
@@ -293,6 +307,7 @@ export function createDeskHttp({port=dailyPort,host='127.0.0.1',daily=true,examp
   check(Number.isSafeInteger(port)&&port>=0&&port<=65535,'端口无效');
   const primary=open();
   const {store,folio}=primary;
+  check(!exampleStore||exampleStore.workspace!==store.workspace,'示例库须使用独立工作区',409);
   const personal=workspace({...primary,daily,release});
   const example=exampleStore&&workspace({store:exampleStore,folio:exampleStore.extension,daily,example:true,release});
   const view={daily,standaloneFile,allowPane:!store.demo,exampleAvailable:!!example};
@@ -310,8 +325,6 @@ export function createDeskHttp({port=dailyPort,host='127.0.0.1',daily=true,examp
       const u=new URL(req.url,'http://'+local),path=u.pathname;
       check(u.host===local,'无效来源',403);
       check(req.url.split('?')[0]===path,'找不到页面',404);
-      if(daily&&primary.viewReady&&verb==='GET'&&path==='/'&&u.search==='?view-check=1')
-        return send(res,200,{ready:await primary.viewReady()});
       // Bookmarks from the two-workspace release still open the same page.
       // Never redirect an API or a write from a retired workspace.
       if(release&&!example&&(path==='/'||path==='/latest.html')&&['GET','HEAD'].includes(verb)&&

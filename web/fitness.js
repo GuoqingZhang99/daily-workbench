@@ -294,7 +294,7 @@ export function editTraining(app,item,{complete=false,plan=false}={}){
     <div class="fit-pair">${workKinds.map(kind=>linkField(s,linked,kind,item?'':v.fitFilter)).join('')}</div>
     ${area('备注','summary',item?.details.summary,2,'maxlength="8000" placeholder="选填"')}
   </div>`;
-  app.editor.show(heading(initial),html,async(values,form)=>{
+  app.editor.showRecord('训练',heading(initial),html,async(values,form)=>{
     const planned=asPlan(values.on);
     if(!planned&&values.on>s.today)throw Error('实际训练日期不能晚于今天。');
     const selected=[values.project,values.goal,...form.getAll('keep')];

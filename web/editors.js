@@ -5,8 +5,7 @@ import {goalChild,goalModel} from './goal-model.js';
 import {goalChoiceLabel,supportTargets} from './goal-actions.js';
 import {nextPicker} from './project-next.js';
 import {feedbackProgress} from './feedback-model.js';
-import {calendarSetting,readCalendar} from './google-calendar.js';
-import {estimate,plannerContext,inspectSlot,slotCommand,openCalendarSlot} from './planner.js';
+import {calendarReader,estimate,plannerContext,inspectSlot,slotCommand,openCalendarSlot} from './planner.js';
 import {I,h,btn,iconBtn,mono,labels,kinds,names,priorities,active,shift,monday,fmt,week,stamp,pill,status,ref,empty,panel,meter,ratio,titleOf,membership,projectInfo,option,stateChoices,relationTitles,editorFieldChanged} from './ui.js';
 export const field=(label,name,value='',type='text',props='')=>`<label class="field"><span>${label}</span><input type="${type}" name="${name}" value="${h(value)}" ${props}></label>`;
 export const area=(label,name,value='',size=3,req='')=>`<label class="field"><span>${label}</span><textarea name="${name}" rows="${size}" ${req}>${h(value)}</textarea></label>`;
@@ -50,7 +49,7 @@ function scheduleForm(app,show,slot,id,date){
   const choices=[['','请选择任务或活动'],...eligible.map(t=>[t.id,t.title])];
   const target=slot?.target||id;
   const length=slot?.minutes||estimate(s.map.get(target))||30;
-  let shown,extra;
+  let shown,submitting=false;
   show(slot?'调整时段':'安排时间',
     (slot?mono(titleOf(s,target)):select('安排对象','target',choices,target,'required'))+
     field('日期','day',slot?.day||date,'date','required')+
@@ -60,22 +59,42 @@ function scheduleForm(app,show,slot,id,date){
     '<label class="checklabel pl-allow" hidden><input type="checkbox" name="overlap"><span></span></label>'+
     brief('时段不改变任务期限。')+
     (slot?btn('unslot','移除此时段','','text danger',slot.id,'data-slot-rev="'+slot.rev+'"'):''),
-    async o=>{
-      if(app.s.workspace!==s.workspace||app.s.version!==base)throw Error('工作区已更新，请重新打开时段再确认。');
-      const plan=candidate(),google=calendarFor(plan.day);
-      const next=schedulePreview(s,google,plan,slot);
-      if(next.key!==shown||google?.mode==='loading'){
+    async()=>{
+      if(submitting)return false;
+      const checkVersion=()=>{
+        if(app.s.workspace!==s.workspace||app.s.version!==base)throw Error('工作区已更新，请重新打开时段再确认。');
+      };
+      const changed=()=>{
         draw();
         throw Error('时段或日历已有变化，请查看最新安排再确认。');
+      };
+      checkVersion();
+      let next=read();
+      const {plan,key,mode}=next,allowed=consent.checked;
+      if(key!==shown||mode==='loading')changed();
+      submitting=true;
+      try{
+        if(mode==='live'){
+          preview.insertAdjacentHTML('beforeend',brief('正在复查 Google 日历忙闲…'));
+          const checked=await calendar.recheck(plan.day);
+          if(!activeForm())return false;
+          checkVersion();
+          next=read();
+          if(!checked||key!==shown||key!==next.key||allowed!==consent.checked)changed();
+        }
+        if(next.duplicate)throw Error('同一事项在该时间已有安排，请选择其他事项或时间。');
+        if((next.external.length||next.same)&&!allowed)throw Error('请确认重叠安排或调整时间。');
+        const command=slotCommand(next.context,plan,slot,next.parallel||allowed);
+        await app.execute([command],base);
+      }finally{
+        submitting=false;
       }
-      if(next.duplicate)throw Error('同一事项在该时间已有安排，请选择其他事项或时间。');
-      if((next.external.length||next.same)&&!o.overlap)throw Error('请确认重叠安排或调整时间。');
-      const command=slotCommand(next.context,plan,slot,next.parallel||!!o.overlap);
-      await app.execute([command],base);
     },'保存',false,s.map.get(target)?.kind==='project'||s.map.get(v.id)?.kind==='project'?'schedule':'');
   const form=document.querySelector('#modal #editor'),fields=form.elements;
   const preview=form.querySelector('[data-schedule-preview]'),submit=form.querySelector('[type=submit]');
   const consent=fields.overlap,approval=consent.closest('label');
+  const activeForm=()=>app.v===v&&form.isConnected&&form.closest('dialog')?.open;
+  const calendar=calendarReader(app,s,v,()=>{if(activeForm())draw()});
   if(!slot){
     // A deliberate duration change belongs to this booking, even after
     // choosing a different target. Otherwise follow the selected task.
@@ -90,32 +109,16 @@ function scheduleForm(app,show,slot,id,date){
     return {target:slot?.target||fields.namedItem('target').value,
       day:fields.day.value,time:fields.time.value,minutes:fields.minutes.valueAsNumber};
   }
-  function calendarFor(day){
-    if(!/^(19|20|21)\d\d-\d\d-\d\d$/.test(day))return;
-    try{if(localStorage.getItem(calendarSetting(s))==='off')return}catch{}
-    const g=v.google;
-    if(g?.mode==='off'||g?.mode==='hidden'||g?.mode==='failed')return g;
-    if(g?.enabled&&(!g.start||day>=g.start)&&(!g.end||day<g.end))return g;
-    if(s.demo)return;
-    // The task and project pages have no calendar view. Fetch only busy
-    // intervals for this week, without navigating or requesting event titles.
-    const weekStart=monday(day);
-    if(extra?.weekStart!==weekStart){
-      const request=extra={weekStart,google:{mode:'loading'}};
-      readCalendar(app,{date:day,google:g,gShowTitle:false},s).then(result=>{
-        if(extra!==request||!form.isConnected)return;
-        request.google=result;
-        draw();
-      });
-    }
-    return extra.google;
+  function read(){
+    const plan=candidate(),{mode,google}=calendar.get(plan.day);
+    const next=schedulePreview(s,google,plan,slot);
+    return {...next,plan,mode,key:mode+':'+next.key};
   }
   function draw(){
-    const plan=candidate(),google=calendarFor(plan.day);
-    const {result,local,external,same,duplicate,parallel,key}=schedulePreview(s,google,plan,slot);
+    const {plan,mode,result,local,external,same,duplicate,parallel,key}=read();
     if(key!==shown)consent.checked=false;
     shown=key;
-    const loading=google?.mode==='loading';
+    const loading=mode==='loading';
     const needsApproval=!!plan.target&&!duplicate&&(!!external.length||same);
     approval.hidden=!needsApproval;
     consent.disabled=!needsApproval;
@@ -124,29 +127,30 @@ function scheduleForm(app,show,slot,id,date){
       ?'允许与 Google 日历重叠'+(same?'，并为同一对象重复排期':'')+'，只保存本机时段'
       :'仍要给同一对象安排重叠时段';
     submit.textContent=parallel?'确认并排':'保存';
-    submit.disabled=!!(loading||!plan.target||result.error||result.unchanged||duplicate||needsApproval&&!consent.checked);
+    submit.disabled=!!(submitting||loading||!plan.target||result.error||result.unchanged||duplicate||needsApproval&&!consent.checked);
     const lines=local.map(({slot:x,minutes})=>'<p>'+slotRange(x)+' · '+h(titleOf(s,x.target))+' · 重叠 '+minutes+' 分钟</p>').join('');
     const googleLines=external.map(({slot:x,minutes})=>'<p>'+slotRange(x)+' · 重叠 '+minutes+' 分钟</p>').join('');
     preview.innerHTML=result.error?brief(result.error):
       (duplicate?'<p class="pl-hot">同一事项在该时间已有安排，请选择其他事项或时间。</p>':'')+
       (lines?'<div class="pl-diff" data-local-overlap><strong>同一时间已有 '+local.length+' 个安排</strong>'+lines+'</div>':'')+
       (googleLines?'<div class="pl-conflicts" data-google-overlap><strong>Google 日历 · 只读</strong>'+googleLines+'</div>':'')+
-      (loading?brief('正在检查日历忙闲…'):google?.mode==='failed'?brief('Google 日历暂不可用，已检查本机安排。'):'');
+      (loading?brief('正在检查日历忙闲…'):mode==='failed'||mode==='unavailable'?brief('Google 日历暂不可用，已检查本机安排。'):'');
   }
   form.oninput=draw;
   form.onchange=draw;
+  form.addEventListener('desk:submit-end',()=>{if(activeForm())draw()});
   draw();
 }
 
-// Nested task details can replace the editor on Back as well as close it.
-// Intercept user exits before those callbacks, never a save or an already
-// confirmed workspace navigation.
-function guardTaskEditor(dialog){
+// Only record editors own a draft. Previews, filters and confirmation
+// dialogs retain their own exit behavior. The shell already confirms its
+// own navigation, so leave programmatic closes and successful saves alone.
+function guardRecordEditor(dialog){
   let source;
-  const current=()=>dialog.open&&dialog.querySelector('form[data-task-editor]');
+  const current=()=>dialog.open?dialog.querySelector('form[data-record-editor]'):null;
   const saving=form=>form.querySelector('[type=submit]:disabled');
   const dirty=form=>[...form.elements].some(editorFieldChanged);
-  const mayLeave=form=>!saving(form)&&(!dirty(form)||window.confirm('任务有未保存的修改。要放弃这些修改吗？'));
+  const mayLeave=form=>!saving(form)&&(!dirty(form)||window.confirm(form.dataset.recordEditor+'有未保存的修改。要放弃这些修改吗？'));
   function cancel(event){
     const form=current();
     if(!form||mayLeave(form))return;
@@ -159,7 +163,13 @@ function guardTaskEditor(dialog){
     if(!current()?.querySelector('[data-ta=back]'))cancel(event);
   },true);
   dialog.addEventListener('click',event=>{
-    if(event.target.closest('[data-do=dismiss],[data-ta=back]'))cancel(event);
+    const exit=event.target.closest('[data-do=dismiss],[data-ta=back]');
+    if(!exit)return;
+    const form=current();
+    // A deliberate Cancel keeps its existing action. Task details have
+    // always confirmed this button as well as the nested Back action.
+    if(form&&!form.hasAttribute('data-task-editor')&&exit.closest('.modal-foot')&&!saving(form))return;
+    cancel(event);
   },true);
   function leaving(event){
     const form=current();
@@ -182,8 +192,9 @@ function guardTaskEditor(dialog){
       window.navigation.traverseTo(key).finished.catch(restore);
     }else restore();
   },true);
-  return form=>{
-    form.dataset.taskEditor='';
+  return (form,kind)=>{
+    form.dataset.recordEditor=labels[kind]||kind;
+    if(kind==='task')form.dataset.taskEditor='';
     form.dataset.draftGuard='';
     source={key:window.navigation?.currentEntry?.key,url:location.href,state:history.state};
   };
@@ -191,7 +202,7 @@ function guardTaskEditor(dialog){
 
 export function editors(app){
  const dlg=document.querySelector('#modal');
- const protectTask=guardTaskEditor(dlg);
+ const protectRecord=guardRecordEditor(dlg);
  const {toast,api,execute,navigate}=app;
  const show=(title,content,onSubmit=null,submit='保存',wide=false,variant='')=>{
    dlg.className=wide?'wide':'';
@@ -221,6 +232,12 @@ export function editors(app){
      }
    };
    dlg.querySelector('input:not([type=checkbox],[type=hidden]):enabled,textarea:enabled,select:enabled')?.focus();
+ };
+ const showRecord=(kind,...args)=>{
+   show(...args);
+   const form=dlg.querySelector('form');
+   protectRecord(form,kind);
+   return form;
  };
  const confirm=(title,body,fn,ok='确认',variant='')=>show(title,body,fn,ok,false,variant);
  const choices=(items,first='不关联')=>[...(first!==false?[['',first]]:[]),...items.map(i=>[i.id,i.title])];
@@ -261,7 +278,7 @@ export function editors(app){
        (task&&!editing?'<div class="row wrap gap">'+box('加入指定日计划','day',v.name==='home')+box('加入该周计划','week')+box('作为项目下一步','next')+'</div>'+
          field(projectPage?'计划日期':'计划日期 · 单独勾选日计划或周计划才会加入','plannedDay',date,'date','required')+'<div id="suggestion"></div>':'')+
        (doc&&!editing?area('Markdown 正文','body','',5)+brief('先保存记录，再单独保存正文。'):'');
-     show(editing?'编辑'+labels[kind]:'新建'+labels[kind],html,async o=>{
+     const form=showRecord(kind,editing?'编辑'+labels[kind]:'新建'+labels[kind],html,async o=>{
        const details={};
        for(const key of ['criterion','summary','estimate','owner','quadrant','from','received','checkOn','phase','pages','unit','author','on','source','category','shareable'])if(key in o)details[key]=['estimate','pages'].includes(key)?Number(o[key]):o[key];
        if(fb)details.private=!!o.private;
@@ -285,13 +302,11 @@ export function editors(app){
          app.openLibrary(result.result[0].id);
        }else if(!editing&&!task&&v.name!=='item')navigate('item/'+result.result[0].id)
      },editing?'保存修改':'创建',doc,kind==='project'?'project':task&&projectPage?'task':'');
-     const form=dlg.querySelector('form');
-     if(task)protectTask(form);
      if(!editing)form.elements.kind.onchange=e=>{
        const title=form.elements.title.value;
        // Switching type carries the title to the replacement form.
-       if(task&&[...form.elements].some(el=>!['kind','title'].includes(el.name)&&editorFieldChanged(el))&&
-          !window.confirm('切换类型会保留标题，放弃其他任务修改。要切换吗？')){
+       if([...form.elements].some(el=>!['kind','title'].includes(el.name)&&editorFieldChanged(el))&&
+          !window.confirm('切换类型会保留标题，放弃其他'+labels[kind]+'修改。要切换吗？')){
          e.target.value=kind;
          return;
        }
@@ -733,7 +748,7 @@ export function editors(app){
      const period=({day:'日',week:'周',month:'月'})[r.unit];
      const span=fmt(r.first)+(r.last===r.first?'':' 至 '+fmt(r.last));
      const planned=r.unit!=='month'&&r.baselineAt&&r.original.length?' · 原计划兑现 '+r.done.length+' / '+r.original.length:'';
-     show('确认'+period+'复盘',brief(span+' · 完成 '+r.actual.length+' 项'+planned+' · 投入 '+r.minutes+' 分钟')+
+     showRecord('复盘','确认'+period+'复盘',brief(span+' · 完成 '+r.actual.length+' 项'+planned+' · 投入 '+r.minutes+' 分钟')+
        area('实际结果、偏差与原因','reflection','',4,'required')+area('接下来的决定','followup','',2)+
        field('新行动（可选）','newTitle','','text','maxlength="240"')+
        two(select('所属项目','parent',choices(pending(s))),field('加入日计划（可留空）','scheduled',shift(s.today,1),'date'))+
@@ -799,5 +814,5 @@ export function editors(app){
    if(type==='scan')return api('/scan','POST',{}).then(()=>app.refresh()).then(()=>toast('已检查正文'));
  }
  const pending=s=>s.byKind.project.filter(active);
- return {show,action,confirm};
+ return {show,showRecord,action,confirm};
 }

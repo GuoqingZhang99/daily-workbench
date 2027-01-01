@@ -6,8 +6,8 @@ filters:
 formulas:
   openNote: 'link(file, if(title, title, file.name))'
   category: 'if(kind == "book", "阅读", if(kind == "life", "生活", "笔记"))'
-  desk: 'link("http://127.0.0.1:43130/#item/" + body_id, "工作台")'
-  record: 'if(kind == "life", "", link("http://127.0.0.1:43130/#record/" + body_id, "资料页"))'
+  desk: 'link("http://127.0.0.1:43381/#item/" + body_id, "工作台")'
+  record: 'if(kind == "life", "", link("http://127.0.0.1:43381/#record/" + body_id, "资料页"))'
 properties:
   formula.openNote:
     displayName: 正文

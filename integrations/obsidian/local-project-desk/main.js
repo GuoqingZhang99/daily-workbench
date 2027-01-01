@@ -4,7 +4,7 @@
 const { Plugin, ItemView, Modal, PluginSettingTab, Setting, SecretComponent, Notice, requestUrl } = require('obsidian');
 
 const VIEW = 'local-project-desk-view';
-const ROOT = 'http://127.0.0.1:43130';
+const ROOT = 'http://127.0.0.1:43381';
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const isId = value => typeof value === 'string' && UUID.test(value);
 const active = item => !item.archived && !['done', 'cancelled', 'closed'].includes(item.state);

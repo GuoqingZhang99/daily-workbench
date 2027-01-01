@@ -23,7 +23,7 @@ function calendarOptions(){
     <div class="sp-calendar-options">
       <label><input type="checkbox" data-sp-action="titles" aria-describedby="sp-title-scope" disabled>显示 Google 事件标题</label>
       <a class="sp-calendar-link" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener noreferrer">打开 Google 日历 <span aria-hidden="true">↗</span></a>
-      <small id="sp-title-scope">默认显示标题，关闭后只看忙闲。本浏览器的正式版和 Apple 版分别记住选择。</small>
+      <small id="sp-title-scope">默认显示标题，关闭后只看忙闲。当前浏览器会记住本工作区的选择。</small>
     </div>`;
 }
 function connections(s,v){

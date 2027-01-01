@@ -16,30 +16,21 @@ function section(s,v){
   return v.name;
 }
 
-// The shell validates these coordinates before a one-time renderer change.
-// Enumerate only display fields; no card IDs, search terms or drafts.
-function sectionMode(s,v){
-  const fit=v.name==='fitness'?v:v.name==='item'&&v.fitReturn;
-  if(fit)return ['fitness',fit.fitDate||s.today,fit.fitDay||'',fit.fitTab||'week'].join(':');
-  if(v.name==='review')return ['review',v.date||s.today,v.tab||'day'].join(':');
-  if(v.name!=='records')return '';
-  if(v.id!=='cards')return 'records:'+(v.tab||'all');
-  const kind=document.querySelector('.lib-switch [data-lib=kind][aria-pressed=true]')?.dataset.libId;
-  const group=document.querySelector('[data-lib-filter=group]')?.value;
-  return ['cards',kind||'all',group||'kind'].join(':');
-}
-
 // A disabled submit button may mean either validation or a pending write.
 // Only a form that actually submitted can be in the latter state.
 function watchSectionEditor(){
   const modal=document.getElementById('modal');
   if(!modal)return;
   const pending=new WeakSet();
-  modal.addEventListener('submit',event=>pending.add(event.target),true);
+  modal.addEventListener('submit',event=>{
+    if(event.target.querySelector('[type=submit]:enabled'))pending.add(event.target);
+  },true);
+  modal.addEventListener('desk:submit-end',event=>pending.delete(event.target),true);
   window.addEventListener('desk:check-editor',event=>{
     const form=modal.open&&modal.querySelector('form');
     if(!form)return;
-    const saving=pending.has(form)&&form.querySelector('[type=submit]:disabled');
+    const saving=form.matches('[aria-busy=true]')||pending.has(form)&&!!form.querySelector('[type=submit]:disabled');
+    if(event.detail)event.detail.saving=saving;
     if(saving||[...form.elements].some(editorFieldChanged))event.preventDefault();
   });
 }
@@ -114,7 +105,6 @@ export async function mountWorkspacePane(route,refresh){
     rendered(s,v){
       const frame=window.frameElement;
       if(!frame)return;
-      frame.sectionMode=sectionMode(s,v);
       frame.currentSection=section(s,v);
       if(v.name==='calendar')frame.dispatchEvent(new CustomEvent('desk:calendar-date',
         {detail:{today:s.today,date:v.date}}));

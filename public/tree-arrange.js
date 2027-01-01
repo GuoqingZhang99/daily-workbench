@@ -111,27 +111,36 @@ export function bindArrange(root,ctx){
     const [kind,id]=(el.dataset.cmd||el.dataset.action||'').split(':');
     setRow(el,el.dataset.content||id,kind);
   }
-  const agenda=root.querySelector('.schedule .slots,.agenda');
-  agenda.dataset.deskAgenda=day;
-  const slots=new Map(d.slots.filter(x=>x.date===day).map(x=>[x.id,x]));
-  for(const el of agenda.querySelectorAll('.slot')){
-    // An external calendar can contain several events starting at the same
-    // minute. Anchor drops to the row's ID, never the first matching clock.
-    const slotId=el.dataset.deskSlot||el.dataset.content||el.dataset.cmd?.slice('google:'.length);
-    const slot=slots.get(slotId);
-    if(!slot)continue;
-    appointments.set(el,slot);
-    if(slot.google)continue;
-    const [kind,id]=slotCommand(slot).split(':'),item=lookup(kind,id);
-    if(canBook(kind,item)&&!slot.done&&!slot.private){
-      sources.set(el,{kind,item,slot});el.draggable=true;
+  // The ledger may compare a target date without changing the task list's day.
+  // Replace just the schedule bindings so editing a date cannot blur a cell.
+  let agenda;
+  const agendaDay=()=>ctx.agendaDay?.()||day;
+  function refreshAgenda(){
+    for(const el of appointments.keys())sources.delete(el);
+    appointments.clear();
+    agenda=root.querySelector('.schedule .slots,.agenda');
+    const date=agendaDay();
+    agenda.dataset.deskAgenda=date;
+    const slots=new Map(d.slots.filter(x=>x.date===date).map(x=>[x.id,x]));
+    for(const el of agenda.querySelectorAll('.slot')){
+      // An external calendar can contain several events starting at the same
+      // minute. Anchor drops to the row's ID, never the first matching clock.
+      const slotId=el.dataset.deskSlot||el.dataset.content||el.dataset.cmd?.slice('google:'.length);
+      const slot=slots.get(slotId);
+      if(!slot)continue;
+      appointments.set(el,slot);
+      if(slot.google)continue;
+      const [kind,id]=slotCommand(slot).split(':'),item=lookup(kind,id);
+      if(canBook(kind,item)&&!slot.done&&!slot.private){
+        sources.set(el,{kind,item,slot});el.draggable=true;
+      }
     }
+    for(const el of agenda.querySelectorAll('[data-desk-slot][draggable=true]'))addGrip(el);
+    bindFocus(root,{...ctx,day:date});
   }
-  bindFocus(root,ctx);
   for(const el of root.querySelectorAll('.week [data-cmd^="day:"]'))el.dataset.dropday=el.dataset.cmd.split(':')[1];
   for(const el of root.querySelectorAll('[data-gap]'))el.dataset.deskTime=clock(+el.dataset.gap);
-  for(const el of root.querySelectorAll('[draggable=true]')){
-    if(!el.matches('[data-desk-row],[data-desk-section-drag],[data-desk-slot]'))continue;
+  function addGrip(el){
     const grip=document.createElement('span');
     grip.dataset.dragGrip='';
     grip.setAttribute('aria-hidden','true');
@@ -139,6 +148,8 @@ export function bindArrange(root,ctx){
       canSchedule(sources.get(el))?'拖动换序或排期，Alt 加回车安排时间':'拖动排序';
     el.append(grip);
   }
+  for(const el of root.querySelectorAll('[data-desk-row],[data-desk-section-drag]'))addGrip(el);
+  refreshAgenda();
   const sameGroup=(a,b)=>{
     const x=sources.get(a),y=sources.get(b);
     return x?.group&&x.group===y?.group&&x.kind===y.kind;
@@ -171,7 +182,7 @@ export function bindArrange(root,ctx){
       if(dest===source)return false;
       const bounds=dest.getBoundingClientRect();
       after=y>=bounds.top+bounds.height/2;
-      when={date:dayCell?.dataset.dropday||day,anchor:appointments.get(dest),after,
+      when={date:dayCell?.dataset.dropday||agendaDay(),anchor:appointments.get(dest),after,
         minute:dest.dataset.deskTime?minute(dest.dataset.deskTime):null,end:dest.dataset.end?+dest.dataset.end:null};
       indicate(dropHint(d,record,when),bounds);
       dest.dataset.trialDrop=dayCell||dest===agenda||dest.dataset.deskTime?'area':after?'after':'before';return true;
@@ -201,11 +212,17 @@ export function bindArrange(root,ctx){
       if(!visible.has(a)||!visible.has(b)||a===b)return;
       // A temporary project sort must not commit every untouched row to the
       // display order. Move only the chosen project among its visible peers.
-      const ids=record.kind==='project'&&ctx.resetProjectSort?.()
-        ?list.filter(x=>visible.has(x.id)).map(x=>x.id):displayed;
-      ids.splice(ids.indexOf(a),1);ids.splice(ids.indexOf(b)+Number(after),0,a);
-      const map=new Map(list.map(x=>[x.id,x]));
-      let i=0;list.forEach((x,j)=>{if(visible.has(x.id))list[j]=map.get(ids[i++])});
+      const move=ids=>{
+        ids.splice(ids.indexOf(a),1);
+        ids.splice(ids.indexOf(b)+Number(after),0,a);
+        return ids;
+      };
+      if(!ctx.reorder?.(record.kind,visible,move)){
+        const ids=move(record.kind==='project'&&ctx.resetProjectSort?.()
+          ?list.filter(x=>visible.has(x.id)).map(x=>x.id):displayed);
+        const map=new Map(list.map(x=>[x.id,x]));
+        let i=0;list.forEach((x,j)=>{if(visible.has(x.id))list[j]=map.get(ids[i++])});
+      }
       if(record.kind==='task'||row.matches('.topic-row')){
         sorting.order='default';sorting.desc=false;sorted?.();
       }
@@ -232,7 +249,7 @@ export function bindArrange(root,ctx){
     const handle=e.target.closest(selector);if(!handle)return;
     if(e.key==='Enter'&&canSchedule(sources.get(handle))){
       e.preventDefault();e.stopPropagation();
-      return prepareDrop(ctx,sources.get(handle),{date:day});
+      return prepareDrop(ctx,sources.get(handle),{date:agenda.contains(handle)?agendaDay():day});
     }
     if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
     const k=handle.dataset.deskSectionDrag||handle.dataset.deskRow;if(!k)return;
@@ -250,4 +267,5 @@ export function bindArrange(root,ctx){
     dest=group[group.indexOf(handle)+dir];if(!dest)return;
     source=handle;after=dir>0;commit();
   };
+  return refreshAgenda;
 }

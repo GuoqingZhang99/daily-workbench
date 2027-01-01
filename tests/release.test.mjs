@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {deskServer} from '../server/http.mjs';
+import {dailyPort,deskServer} from '../server/http.mjs';
 import {initializeWorkspace} from '../server/main.mjs';
 import {Store} from '../server/store.mjs';
 import {extensions} from '../server/extensions.mjs';
@@ -40,10 +40,25 @@ test('starting data belongs to one editable workspace and is not restored on res
 });
 
 test('eight layouts and all personal page assets load from one loopback service',async t=>{
+  assert.equal(dailyPort,43381);
   const root=mkdtempSync(join(tmpdir(),'workbench-release-'));
   const app=deskServer({root,port:0,extensions:store=>extensions(store,{dataRoot:root}),connectGoogle:false});
   t.after(async()=>{await app.close();rmSync(root,{recursive:true,force:true})});
   const origin=await app.listen(),get=path=>fetch(origin+'/'+path);
+  const login=await fetch(origin+'/api/session',{headers:{'x-desk-client':'web'}});
+  assert.equal(login.status,200);
+  const session=await login.json();
+  assert.equal(session.workbench,'daily-workbench');
+  assert.equal(session.workspace,app.store.workspace);
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  const details=headers=>fetch(origin+'/api/home-details',{headers:{cookie,...headers}});
+  assert.equal((await details({})).status,403);
+  const initial=await details({'x-desk-token':session.csrf});
+  assert.equal(initial.status,200);
+  const home=await initial.json();
+  assert.equal(home.workspace,session.workspace);
+  assert.equal(home.example,false);
+  assert.deepEqual(home.data,{execution:{currentId:'',byTask:{},orderByDay:{}},matters:[],entries:[]});
   const start=await get('');
   assert.equal(start.status,200);
   assert.match(await start.text(),/data-workspace-pane/);

@@ -1,9 +1,9 @@
 cff-version: 1.2.0
-message: "引用时请注明 GuoqingZhang99、Daily Workbench、所用版本或提交标识以及仓库链接。"
+message: "引用时请注明 gqz04、Daily Workbench、所用版本以及仓库链接。"
 type: software
 title: Daily Workbench
 authors:
-  - name: GuoqingZhang99
-version: "0.7.2"
-date-released: 2026-12-30
-repository-code: "https://github.com/GuoqingZhang99/daily-workbench"
+  - name: gqz04
+version: "1.0.0"
+date-released: 2027-01-01
+repository-code: "https://github.com/gqz04/daily-workbench"

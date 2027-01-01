@@ -69,7 +69,7 @@ export function applyFrameTheme(value){
 function themeController(key){
   const media=window.matchMedia('(prefers-color-scheme: dark)');
   const clean=new AbortController(),signal=clean.signal,locals=new Map();
-  let button,picker,anchor,local,config,persisted=true;
+  let button,surface,picker,anchor,local,config,persisted=true;
   function load(view){
     let raw;
     try {raw=localStorage.getItem(view?key+'.'+view.id:key)} catch {persisted=false}
@@ -84,6 +84,13 @@ function themeController(key){
   const current=()=>config.views().find(view=>view.selected);
   function reflect(){
     const globalName=label(palettes,prefs.palette)+' · '+label(modes,prefs.mode);
+    if(surface){
+      const next=dark()?'light':'dark';
+      surface.title='切换到'+label(modes,next)+'模式';
+      surface.setAttribute('aria-label',surface.title);
+      surface.innerHTML=icon(next);
+      surface.hidden=false;
+    }
     if(button){
       button.title='全局外观 · '+globalName;
       button.setAttribute('aria-expanded',String(!!picker?.open&&!local));
@@ -113,10 +120,10 @@ function themeController(key){
       el.setAttribute('aria-pressed',String(+el.dataset.wbRow===(value.row??view.rows[1])));
     }
     const effective=dark()?'夜间':'日间';
-    const surface=prefs.mode==='system'?'跟随系统 · '+effective:effective;
+    const surfaceLabel=prefs.mode==='system'?'跟随系统 · '+effective:effective;
     let message=view?view.name+'跟随全局':'全局配色';
     if(local)message=inherited?'跟随全局':'仅用于'+view.name;
-    message=!local&&override?view.name+'单独使用'+label(palettes,override):message+' · '+color+' · '+surface;
+    message=!local&&override?view.name+'单独使用'+label(palettes,override):message+' · '+color+' · '+surfaceLabel;
     picker.querySelector('[role=status]').textContent=persisted?message:'浏览器未允许保存，仅本次生效';
     picker.querySelector('[data-wb-inherit]').hidden=!!local||!override;
     picker.querySelector('[data-wb-reset]').hidden=!!local;
@@ -183,13 +190,16 @@ function themeController(key){
     else if(!local&&data.wbChooseMode)value.mode=data.wbChooseMode;
     else if(!local&&'wbReset' in data)prefs=parse(null);
     else return;
+    save(targetView);
+    if(inherit)picker.querySelector('[data-wb-choose-palette][aria-pressed=true]')?.focus({preventScroll:true});
+  }
+  function save(view){
     try {
-      if(targetView)localStorage.setItem(key+'.'+targetView.id,JSON.stringify(value));
+      if(view)localStorage.setItem(key+'.'+view.id,JSON.stringify(choice(view)));
       else localStorage.setItem(key,JSON.stringify(prefs));
       persisted=true;
     } catch {persisted=false}
     apply();position();
-    if(inherit)picker.querySelector('[data-wb-choose-palette][aria-pressed=true]')?.focus({preventScroll:true});
   }
   function open(trigger,template=false){
     if(!picker){
@@ -226,6 +236,13 @@ function themeController(key){
     key,open,apply,
     mount(options){
       config=options;
+      if(config.surface&&config.surface!==surface){
+        surface=config.surface;
+        surface.addEventListener('click',()=>{
+          prefs.mode=dark()?'light':'dark';
+          save();
+        },{signal});
+      }
       const el=config.button;
       if(el&&el!==button){
         button=el;button.type='button';button.setAttribute('data-wb-theme','');
@@ -243,10 +260,10 @@ function themeController(key){
 // Header replacements reuse a controller. A different workspace gets new
 // listeners and its own global preference and per-layout overrides.
 let active;
-export function mountTheme({button,scope,preview=false,views=()=>[],settings,onApply}){
+export function mountTheme({button,surface,scope,preview=false,views=()=>[],settings,onApply}){
   const key='desk:'+(preview?'preview':String(scope))+':workbench-theme.v1';
   if(active?.key!==key){active?.dispose();active=themeController(key)}
-  active.mount({button,views,settings,onApply});
+  active.mount({button,surface,views,settings,onApply});
   return active;
 }
 export function openTheme(trigger,template=false){

@@ -14,6 +14,24 @@ export function dailyDrag({root,dialog,d,day,periods,render,refresh,notify,h,ope
   let layout=initial(),lastKind;
   const snapshot=()=>JSON.stringify([d.tasks,d.slots,d.feedback]);
   const find=(kind,id)=>d[kind].find(t=>t.id===id);
+  // Both the drag proposal and the feedback detail can create a follow-up.
+  // Remove only that task and its optional slot. The command layer verifies
+  // the creating frame's original relationship and acknowledged revisions.
+  function undoFollowup(original,taskId,slotId=''){
+    if(!original||original.taskId||original.link||original.taskIds?.length)return;
+    return ()=>{
+      const receipt=find('feedback',original.id),task=find('tasks',taskId);
+      const slot=slotId&&find('slots',slotId);
+      if(!task||task.rev>1||task.state!=='待办'||receipt?.taskId!==task.id||receipt.status!=='跟进中'||
+        receipt.taskIds?.some(id=>id!==task.id)||d.slots.some(s=>s!==slot&&s.taskId===task.id)||
+        slotId&&(!slot||slot.taskId!==taskId||slot.done||slot.google||slot.readOnly))return false;
+      Object.assign(receipt,{link:original.link||'',taskId:original.taskId||'',taskIds:original.taskIds||[],
+        status:original.status,resolved:original.resolved,undoFollowupId:task.id});
+      if(slot)d.slots.splice(d.slots.indexOf(slot),1);
+      d.tasks.splice(d.tasks.indexOf(task),1);
+      refresh();return true;
+    };
+  }
   function undoBooking(before){
     // A successful save enriches the rows with revision numbers and plan dates.
     // Compare only the chosen time block. Never replace the current database view.
@@ -23,22 +41,19 @@ export function dailyDrag({root,dialog,d,day,periods,render,refresh,notify,h,ope
     const row=d.slots.find(s=>!same(s,prior.get(s.id)));
     if(!row)return;
     const committed={...row},old=prior.get(row.id);
-    const followup=!old&&row.sourceKind==='feedback'&&!tasks.some(t=>t.id===row.taskId)&&
-      feedback.find(f=>f.id===row.sourceId&&f.status==='待处理'&&!f.taskId&&!f.link&&!f.taskIds?.length);
+    if(!old&&row.sourceKind==='feedback'&&!tasks.some(t=>t.id===row.taskId)){
+      return undoFollowup(feedback.find(f=>f.id===row.sourceId),row.taskId,row.id);
+    }
+    const expected=(old?.rev||0)+1;
     return ()=>{
       const current=find('slots',committed.id);
       if(!same(current,committed)||current.done||current.google||current.readOnly)return false;
-      if(followup){
-        const receipt=find('feedback',followup.id),task=find('tasks',committed.taskId);
-        if(!task||task.rev>1||task.state!=='待办'||receipt?.taskId!==task.id||receipt.status!=='跟进中'||
-          receipt.taskIds?.some(id=>id!==task.id)||d.slots.some(s=>s!==current&&s.taskId===task.id))return false;
-        Object.assign(receipt,{link:'',taskId:'',taskIds:[],status:followup.status,undoFollowupId:task.id});
-        d.tasks.splice(d.tasks.indexOf(task),1);
-      }
+      const rev=d.live?.currentRevision?.(committed.id);
+      if(rev!=null&&rev!==expected)return false;
       if(old){
         const minutes=toMinutes(old.end)-toMinutes(old.start);
         if(issue(old.date,old.start,minutes,old.id))return false;
-        Object.assign(current,{date:old.date,start:old.start,end:old.end});
+        Object.assign(current,{date:old.date,start:old.start,end:old.end,minutes});
       }else d.slots.splice(d.slots.indexOf(current),1);
       refresh();return true;
     };
@@ -181,5 +196,5 @@ export function dailyDrag({root,dialog,d,day,periods,render,refresh,notify,h,ope
     commit(){const id=dest?.id;clear();move(moving,id,after)},
     finish:clear
   });
-  return {paint,prepareCalendar,order:ops.order,issue};
+  return {paint,prepareCalendar,order:ops.order,issue,undoFollowup,feedbackHidden:ops.feedbackHidden};
 }

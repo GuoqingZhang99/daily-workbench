@@ -115,3 +115,106 @@ dialog .mt-actions:has(.template-full){flex-wrap:wrap}
   :root button.template-toggle{width:28px;min-width:28px}
   :root .template-tabs{gap:0}
 }
+
+/* Only the five new frames use this bar. The shared rail and the other
+   three homepages are not part of the selector. Keep each native shortcut. */
+html[data-preview-five]{
+ --top:44px;
+ --five-bar-edge:clamp(18px,2.45vw,43px);
+ --five-bar-fg:var(--wb-dim,#536179);
+ --five-bar-accent:var(--wb-fg,#484ebe);
+ --five-bar-bg:var(--wb-panel,#fff);
+ --five-bar-fill:color-mix(in srgb,var(--five-bar-accent) 8%,var(--five-bar-bg));
+ --five-bar-border:color-mix(in srgb,var(--wb-stroke,#dbe1eb) 83%,transparent);
+}
+html[data-preview-five][data-wb-surface=dark]{
+ --five-bar-accent:var(--wb-night,#b5bcff);
+ --five-bar-fill:color-mix(in srgb,var(--five-bar-accent) 16%,var(--five-bar-bg));
+}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top):has(>.template-tabs){
+ display:flex;align-items:center;box-sizing:border-box;height:var(--top);min-height:var(--top);
+ gap:10px;min-width:0;padding:0 var(--five-bar-edge);background:var(--five-bar-bg);
+ border-bottom:1px solid var(--five-bar-border);
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.grow,.sp,.crumb,.breadcrumb){display:none}
+html[data-preview-five] .template-tabs{margin:0;gap:4px;flex:none;justify-content:start}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top) .template-tabs button[data-shortcut]{
+ gap:7px;font-family:inherit;line-height:1.25;font-size:13.25px;font-weight:500;min-height:31px;
+ padding-inline:10px;border-radius:7px;color:var(--five-bar-fg);white-space:nowrap
+}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top) .template-tabs button[data-shortcut][aria-current]{
+ color:var(--five-bar-accent);background:var(--five-bar-fill);font-weight:600
+}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.find,.searchb,.finder,.search,.assistant,.aib,.asst){
+ display:inline-flex;flex:none;align-items:center;justify-content:center;height:30px;
+ min-height:30px;padding:0 9px;gap:6px;font-size:12.5px;color:var(--five-bar-fg);font-weight:450;
+ border-radius:7px;min-width:0;box-sizing:border-box;white-space:nowrap;
+}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.find,.searchb,.finder,.search){
+ width:clamp(250px,23vw,390px);padding-inline:10px;margin-inline:auto;
+ background:var(--wb-soft,#f5f7fa);border:1px solid var(--five-bar-border);justify-content:flex-start;gap:8px;
+}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.find,.searchb,.finder,.search)>:is(span,em,kbd){display:inline-flex}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.find,.searchb,.finder,.search)>:is(kbd,.w:last-child){
+ margin-left:auto;font:inherit;font-size:11px;line-height:1.5;background:transparent;
+ color:var(--five-bar-fg);border:0;box-shadow:none;white-space:nowrap
+}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.assistant,.aib,.asst){
+ background:var(--five-bar-fill);color:var(--five-bar-accent);font-weight:550;
+ margin-inline:0;
+}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.assistant,.aib,.asst) span{display:inline-flex}
+html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>button:hover{
+ background:color-mix(in srgb,var(--five-bar-accent) 12%,var(--five-bar-bg));color:var(--five-bar-accent)
+}
+html[data-preview-five] #top.running>.run{margin-left:auto;flex:0 1 auto}
+html[data-preview-five] #top.running>.find{width:32px;border:0;padding:0;margin:0;justify-content:center}
+html[data-preview-five] #top.running>.find :is(em,kbd){display:none}
+@media(min-width:1200px){
+ html[data-preview-five=matrix] #side:not(.drawer){top:var(--top);height:calc(100dvh - var(--top))}
+}
+@media(max-width:949px){
+ html[data-preview-five]{--five-bar-edge:clamp(14px,2vw,22px)}
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.find,.searchb,.finder,.search){
+   margin-inline:auto 0;width:32px;padding:0;justify-content:center;background:transparent;border:none
+ }
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.find,.searchb,.finder,.search)>:is(span:not(.i,.ic),em,kbd){display:none}
+ html[data-preview-five] #top.running>.run .el{display:none}
+}
+@media(max-width:760px){
+ html[data-preview-five]{--five-bar-edge:10px;--top:43px}
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top):has(>.template-tabs){gap:5px}
+ html[data-preview-five] .template-tabs{gap:1px}
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top) .template-tabs button[data-shortcut]{
+   font-size:13px;gap:0;padding:0 8px
+ }
+}
+@media(max-width:600px){
+ html[data-preview-five]{--five-bar-edge:7px}
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top):has(>.template-tabs){gap:3px}
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.assistant,.aib,.asst){
+   width:31px;min-height:31px;padding:0;gap:0
+ }
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>:is(.assistant,.aib,.asst) span:not(.i,.ic){display:none}
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top) .template-tabs button[data-shortcut]{padding:0 6px}
+ html[data-preview-five] #top.running>.find{display:none}
+}
+@media(max-width:380px){
+ html[data-preview-five]{--five-bar-edge:5px}
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top):has(>.template-tabs){gap:2px}
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top) .template-tabs button[data-shortcut]{
+   padding-inline:4px;font-size:12px;min-width:0
+ }
+ html[data-preview-five] #top.running>.asst{display:none}
+}
+@media(max-width:320px){
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top) .template-tabs button[data-shortcut]{
+   font-size:11.5px;padding-inline:3px
+ }
+ html[data-preview-five] :is(#top.top,#desk .bar,#work .top)>button{width:26px;min-width:26px}
+ html[data-preview-five] #top.running>.run{gap:3px;padding-inline:4px 0}
+}
+@media(prefers-reduced-motion:reduce){
+ html[data-preview-five] :is(.template-tabs,.template-toggle,button,input,select){transition:none!important;animation-duration:1ms!important}
+}

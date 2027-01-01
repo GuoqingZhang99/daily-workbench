@@ -236,11 +236,34 @@ function undoFollowup(row,id,ctx,resolve,prior,tasks){
     !items.get(e.dst)?.details.trashedAt);
   // An ordinary task deletion also resets the card label in some layouts.
   // Only the explicit undo of a new, unedited, single follow-up can reset it.
-  if(!previous||tasks.has(previous.id)||row.taskId||row.link||row.status!=='待处理'||
+  const receipt=ctx.followups?.get(task);
+  const original=valueOf(feedbackStates,row.status);
+  const stale=()=>{throw Error('跟进任务或关联已变化，无法撤销这次转换。')};
+  if(!previous||tasks.has(previous.id)||row.taskId||row.link||row.taskIds?.length||
      item?.rev!==1||item.state!=='open'||responses.length!==1||
-     responses[0].src!==id||responses[0].dst!==task)
-    throw Error('跟进任务或关联已变化，无法撤销这次转换。');
-  ctx.add({op:'decide',id,state:'inbox'});
+     responses[0].src!==id||responses[0].dst!==task)stale();
+  if(!ctx.followups){
+    // No local creation receipt. Preserve the historical link as in the
+    // standalone command API, which only supports inbox rollback.
+    if(original!=='inbox')stale();
+    ctx.add({op:'decide',id,state:'inbox'});
+    return;
+  }
+  // Only an explicit undo in the creating frame may unlink this exact
+  // relation. A normal trip to the recycle bin never removes any links.
+  if(!receipt||receipt.id!==id||receipt.state!==original||receipt.taskRev!==item.rev||
+      receipt.feedbackRev!==items.get(id)?.rev||items.get(id)?.state!=='following')stale();
+  const active=ctx.state.commitments.filter(c=>c.active&&c.target===task).map(c=>c.unit+':'+c.first).sort();
+  const slots=ctx.state.slots.filter(s=>s.target===task);
+  if(slots.length!==receipt.slots.length||slots.some(s=>!receipt.slots.some(([k,rev])=>s.id===k&&s.rev===rev))||
+     active.length!==receipt.commitments.length||active.some((s,i)=>s!==receipt.commitments[i])||
+     ctx.state.edges.some(e=>e.role!=='responds'&&(e.src===task||e.dst===task))||
+     ctx.state.activities?.some(a=>a.target===task))stale();
+  ctx.add({op:'link',id,target:task,role:'responds',remove:true});
+  if(original!=='following'){
+    const note=original==='closed'||original==='verify'?'撤销新建的跟进任务，恢复此前的反馈状态。':'';
+    ctx.add({op:'decide',id,state:original,...(note?{note}:{})});
+  }
 }
 
 function feedbackAction(old,row,ctx,resolve,linked,taskChanges,prior,tasks){
